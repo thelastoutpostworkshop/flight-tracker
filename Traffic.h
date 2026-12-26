@@ -44,6 +44,8 @@ struct AirportPicker {
   int rows[4]={-1,-1,-1,-1};
   int total=0, offset=0, choice=-1;
   bool canada=false, digits=false;
+  Page returnTo=Page::Airports;
+  uint32_t requestedAt=0;
   const char* keys(int row) const;
   void refresh(int first=0);
 };
@@ -52,6 +54,16 @@ struct View {
   AirportPicker picker{};
   const char* homeLabel="YUL";
   Action airportTap(int x,int y);
+  bool confirmRouteAirport(const Route& pair,const char* code);
+  bool phoneRequest() const {
+    return page==Page::AirportConfirm && (picker.returnTo==Page::Live || picker.returnTo==Page::Radar);
+  }
+  bool viewingFlight() const {
+    return page==Page::Detail || (page==Page::AirportConfirm && picker.returnTo==Page::Detail);
+  }
+  bool liveRoute() const {
+    return !history && !lost && !demo && !status && age<30 && *route.from && *route.to;
+  }
   bool loadingFeed() const;
   bool setStation(Center center,const char* name); // true when a fresh feed is needed
   const Traffic* traffic = nullptr;

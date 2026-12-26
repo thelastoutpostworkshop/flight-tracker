@@ -34,14 +34,12 @@ bool save(Store& prefs,const char* key,const Settings& home,const char* code) {
 template<class Store>
 airports::Airport recall(Store& prefs,const char* key,const Settings& home) {
   Choice choice{};
-  int idx;
   if (prefs.getBytesLength(key)!=sizeof choice ||
       prefs.getBytes(key,&choice,sizeof choice)!=sizeof choice ||
       choice.home.lat!=home.center.lat || choice.home.lon!=home.center.lon ||
       choice.label[8] || strcmp(choice.label,home.label) ||
-      !validCode(choice.code) || !airports::begin() ||
-      !airports::search(choice.code,false,0,&idx,1)) return {};
-  auto a=airports::get(idx);
+      !validCode(choice.code)) return {};
+  auto a=airports::get(airports::byCode(choice.code));
   return !strcmp(a.code(),choice.code)?a:airports::Airport{};
 }
 } // namespace tracker::station

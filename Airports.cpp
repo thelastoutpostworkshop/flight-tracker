@@ -168,6 +168,14 @@ Airport get(int index) {
   return {f[0],f[1],f[2],f[3],f[4],lat,lon};
 }
 
+int byCode(const char* code) {
+  if (!code || !*code || !begin()) return -1;
+  int index=-1;
+  if (!search(code,false,0,&index,1)) return -1;
+  const auto a=get(index);
+  return !strcmp(a.iata,code) || !strcmp(a.icao,code) ? index : -1;
+}
+
 int search(const char* query,bool canadaOnly,int offset,int* out,int capacity) {
   if (!list) return 0;
   char key[keyLength];

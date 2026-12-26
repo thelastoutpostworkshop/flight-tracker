@@ -13,6 +13,8 @@ struct Airport {
 bool begin();
 int count();
 Airport get(int index);
+// Exact IATA or ICAO only. A matching city or airport prefix is not sufficient.
+int byCode(const char* code);
 // Returns the total number of matches. Writes at most capacity indices starting
 // at offset. An empty query preserves the curated order from the directory.
 int search(const char* query,bool canadaOnly,int offset,int* out,int capacity);

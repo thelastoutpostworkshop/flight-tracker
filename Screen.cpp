@@ -599,21 +599,24 @@ void routeView(const View& v) {
   const auto& a=v.detail;
   const auto& o=v.options;
   bool live=!v.history && !v.lost && !v.status && !v.demo;
-  bool has=live && *r.from && *r.to;
+  bool has=v.liveRoute();
   auto pass=approach(a,v.age);
   char s[96];
   if (has) {
     for (int i=0;i<2;++i) {
-      int x=i?322:10;
+      int x=i?330:10;
+      box(x-8,84,156,70,active);
       auto country=i?r.toCountry:r.fromCountry;
-      if (!drawFlag(frame,x,93,country)) text(x,107,caption,country,dim);
-      text(x+32,109,metric,i?r.to:r.from,aqua);
-      fit(x,130,146,caption,i?r.toName:r.fromName,ink);
+      if (!drawFlag(frame,x,91,country)) text(x,105,caption,country,dim);
+      text(x+32,107,metric,i?r.to:r.from,ink);
+      fit(x,127,140,caption,i?r.toName:r.fromName,ink);
+      text(x,147,caption,tr("Track airport","Suivre l'aéroport"),aqua);
+      arrow(x+132,142,1,aqua);
     }
     RouteMap map;
-    if (routeMap(r,a,map)) {
+    if (routeMap(r,a,map,126.f/32)) {
       auto x=[](RoutePoint p){ return 176+int(lroundf(126*p.x)); };
-      auto y=[](RoutePoint p){ return 98+int(lroundf(42*p.y)); };
+      auto y=[](RoutePoint p){ return 96+int(lroundf(32*p.y)); };
       box(161,84,156,70,panel);
       for (int i=1;i<=16;++i) {
         const auto& f=map.path[i-1];const auto& t=map.path[i];
@@ -637,8 +640,7 @@ void routeView(const View& v) {
       snprintf(s,sizeof s,"ETA ~%02u:%02u UTC",unsigned(minutes/60%24),unsigned(minutes%60));
       fit(290,179,183,body,s,gold);
     }
-    text(10,149,caption,tr("Possible route","Trajet possible"),dim);
-    if (*r.flightNumber) text(323,149,caption,r.flightNumber,blue);
+    center(239,148,caption,tr("Possible route","Trajet possible"),dim);
   } else {
     auto movement=live && v.age+a.seen<=20 ? yulMovement(a):Movement::Unknown;
     const char* info=movement==Movement::Arrival?tr("Likely YUL arrival","Arrivée YUL possible"):
@@ -705,6 +707,7 @@ void card(const View& v) {
   button(378,0,102,40,tr("Locate","Localiser"),aqua);
   char title[38];
   const char* tag=v.history?tr("History","Historique"):v.lost?tr("Last seen","Perdu"):v.demo?"DEMO":v.status?tr("Stale","Ancien"):"";
+  if (v.detailTab==1 && v.liveRoute() && strcmp(v.route.flightNumber,a.callsign)) tag=v.route.flightNumber;
   snprintf(title,sizeof title,"%s%s%s",a.callsign,*tag?"   /   ":"",tag);
   center(240,27,sizeOf(metric,title)>265?body:metric,title,gold);
   for (int i=0;i<4;i++) {
@@ -994,7 +997,8 @@ void airportKeys(const View& v) {
 void confirmAirport(const View& v) {
   auto a=airports::get(v.picker.choice);
   button(0,0,105,44,tr("< Back","< Retour"),aqua);
-  center(240,29,body,tr("Tracking location","Point de suivi"),dim);
+  center(240,29,body,v.phoneRequest()?tr("Phone request","Demande du téléphone"):
+         tr("Tracking location","Point de suivi"),dim);
   if (!drawFlag(frame,431,14,a.country)) text(431,28,body,a.country,blue);
   text(19,90,hero,a.code(),gold);
   fit(148,88,306,metric,cityName(a),ink);
@@ -1008,8 +1012,9 @@ void confirmAirport(const View& v) {
   center(240,210,caption,v.demo?tr("This airport will be selected in setup","Cet aéroport sera présélectionné"):
          tr("Your saved home stays the same","Votre point de base est conservé"),dim);
   button(0,225,148,47,tr("Cancel","Annuler"),ink);
-  box(150,225,330,47,aqua);
-  center(315,254,body,v.demo?tr("Wi-Fi setup","Réglages Wi-Fi"):tr("Track airport","Suivre cet aéroport"),background);
+  bool waiting=v.phoneRequest() && v.now-v.picker.requestedAt<800;
+  box(150,225,330,47,waiting?panel:aqua);
+  center(315,254,body,v.demo?tr("Wi-Fi setup","Réglages Wi-Fi"):tr("Track airport","Suivre cet aéroport"),waiting?dim:background);
 }
 
 void settingsPage(const View& v) {

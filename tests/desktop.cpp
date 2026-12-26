@@ -534,6 +534,10 @@ int main(int argc, char** argv) {
   v.age=0; v.detail.seen=1; v.clockReady=true;
   render(argv[1],"route-fixture",v);
   v.options.french=true;
+  render(argv[1],"route-fr",v);
+  assert(v.tap(415,114)==Action::Repaint && v.page==Page::AirportConfirm);
+  assert(!strcmp(airports::get(v.picker.choice).code(),"YQB"));
+  assert(v.tap(57,247)==Action::Repaint && v.page==Page::Detail && v.detailTab==1);
   v.detailTab=0;
   render(argv[1],"detail-fr",v);
   v.page=Page::Stats;

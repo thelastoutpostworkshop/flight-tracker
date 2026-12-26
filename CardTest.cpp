@@ -1,4 +1,5 @@
 #include "TouchTest.h"
+#include "Airports.h"
 #include "Screen.h"
 #include <cmath>
 #include <cstring>
@@ -30,8 +31,11 @@ void TouchTest::cards(uint16_t* frame) {
   v.update(sample);
   v.open(a);
   expect(v.page==Page::Detail && v.detailTab==0);
-  v.route={"YUL","YQB","Montreal","Quebec City","CA","CA","AC123",
-           45.4706,-73.7408,46.7911,-71.3933};
+  auto route=[&]() {
+    v.route={"YUL","YQB","Montreal","Quebec City","CA","CA","AC123",
+             45.4706,-73.7408,46.7911,-71.3933};
+  };
+  route();
   auto render=[&]() {
     draw(scratch,v);
     ++renders;
@@ -121,5 +125,74 @@ void TouchTest::cards(uint16_t* frame) {
   expect(v.page==Page::Detail && v.detailTab==0);
   tap(48,20);
   expect(v.page==Page::Radar);
+
+  // Start from the list so returning to Radar by mistake is detectable.
+  tap(142,247);
+  tap(421,49);
+  route();
+  tap(75,118);
+  expect(v.page==Page::Detail && !v.detailTab && v.back==Page::Flights);
+  tap(181,62);
+  swipe(405,118,111,118,2);
+  tap(181,62);
+  auto stay=[&](int x,int y=118) {
+    auto action=tap(x,y);
+    expect((action==Action::None || action==Action::Repaint) &&
+           v.page==Page::Detail && v.detailTab==1 && v.back==Page::Flights);
+  };
+  stay(240); stay(160); stay(319); stay(405,156);
+  v.status="Offline"; stay(75); v.status=nullptr;
+  v.age=30; stay(405); v.age=0;
+  v.history=true; stay(75); v.history=false;
+  v.demo=true; stay(405); v.demo=false;
+  v.lost=true; stay(75); v.lost=false;
+  v.route.from[0]=0; stay(75);
+  strcpy(v.route.from,"ZZZ"); stay(75);
+  strcpy(v.route.from,"QUEB"); stay(75); // city prefix, no exact airport code
+  route();
+
+  const Center original=v.origin;
+  auto confirm=[&](int x,int y,const char* code) {
+    expect(tap(x,y)==Action::Repaint && v.page==Page::AirportConfirm);
+    auto airport=airports::get(v.picker.choice);
+    expect(!strcmp(airport.iata,code) || !strcmp(airport.icao,code));
+    expect(v.origin.lat==original.lat && v.origin.lon==original.lon);
+  };
+  v.age=29;
+  confirm(159,82,"YUL");
+  v.age=0;
+  a.altitude=11200;
+  v.update(sample);
+  expect(tap(38,18)==Action::Repaint && v.page==Page::Detail && v.detailTab==1 &&
+         v.back==Page::Flights && !v.lost && v.detail.altitude==11200);
+  confirm(320,155,"YQB");
+  sample.count=0;
+  v.update(sample);
+  expect(tap(75,246)==Action::Repaint && v.page==Page::Detail && v.detailTab==1 &&
+         v.back==Page::Flights && v.lost && !strcmp(v.detail.hex,a.hex));
+  tap(38,18);
+  expect(v.page==Page::Flights);
+
+  // Only the bottom confirmation commits. Reuse the synthetic scan buffer.
+  sample.count=1;
+  v.update(sample);
+  tap(421,49);
+  tap(181,62);
+  route();
+  strcpy(v.route.to,"CYQB");
+  confirm(405,118,"CYQB");
+  expect(tap(330,246)==Action::TrackAirport);
+  auto site=airports::get(v.picker.choice);
+  expect(!strcmp(site.code(),"YQB") && v.setStation({site.lat,site.lon},site.code()));
+  expect(v.page==Page::Radar && !v.traffic && !v.count() &&
+         v.origin.lat==46.7911 && v.origin.lon==-71.3933 && !strcmp(v.label,"YQB"));
+  sample.count=0;
+  strcpy(a.hex,"DE0002");
+  a.lat=site.lat+.016667; a.lon=site.lon;
+  sample.add(a,v.origin);
+  v.status=nullptr;
+  v.update(sample);
+  expect(v.count()==1 && !strcmp(v.at(0).hex,"DE0002") && fabsf(v.at(0).distance-1)<.01f);
+  render();
 }
 } // namespace tracker

@@ -1,5 +1,6 @@
 #include "../Options.h"
 #include "../Details.h"
+#include "../Airports.h"
 #include "../Photos.h"
 #include "../WebDashboard.h"
 #include "../WebGuard.h"
@@ -149,6 +150,36 @@ void testWeb() {
     assert(!strstr(body,"45.43061") && !strstr(body,"-73.79082") && !strstr(body,"43.6777"));
     assert(data["photo"]==true && data["photoLink"]==image.link && data["credit"]==image.credit);
     assert(!snapshot(count) && snapshot(count+1)==count);
+    // An authenticated phone can only propose an endpoint of the selected
+    // live flight. The same physical confirmation handles both screens.
+    v.now=0xffffe000u;
+    v.liveLeft=300;
+    const auto oldCenter=v.origin;
+    auto ask=[&](const char* code) { return proposeAirport(v,a,&route,a.callsign,code); };
+    assert(ask("YQB")==404 && ask("YULX")==404 && ask("")==404);
+    assert(proposeAirport(v,a,nullptr,a.callsign,"YUL")==404);
+    assert(proposeAirport(v,a,&route,"OLD123","YUL")==404);
+    v.age=30; assert(ask("YUL")==404); v.age=0;
+    v.sleeping=true; assert(ask("YUL")==409); v.sleeping=false;
+    v.page=Page::Detail; assert(ask("YUL")==409);
+    v.page=Page::Live;
+    assert(ask("YYZ")==202 && v.phoneRequest() && v.picker.returnTo==Page::Live);
+    assert(ask("YUL")==409 && !strcmp(airports::get(v.picker.choice).code(),"YYZ"));
+    assert(v.tap(330,249)==Action::None); // accidental tap as the dialog appears
+    v.advance(v.now+30000);
+    assert(v.page==Page::Live && !v.phoneRequest());
+    assert(ask("YUL")==202 && v.tap(62,243)==Action::Repaint && v.page==Page::Live);
+    assert(ask("YUL")==409);
+    v.advance(v.now+1000);
+    assert(ask("YUL")==202);
+    v.liveLeft=0;
+    v.advance(v.now+1000);
+    assert(v.page==Page::Radar && ask("YYZ")==409);
+    v.liveLeft=120;
+    assert(ask("YYZ")==202 && v.phoneRequest());
+    v.advance(v.now+1100);
+    assert(v.tap(340,244)==Action::TrackAirport && !strcmp(airports::get(v.picker.choice).code(),"YYZ"));
+    assert(v.origin.lat==oldCenter.lat && v.origin.lon==oldCenter.lon);
     strcpy(image.hex,"C01235");
     v.age=29;
     assert(snapshot(sizeof body) && !deserializeJson(data,body));

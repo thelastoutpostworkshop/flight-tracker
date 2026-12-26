@@ -144,7 +144,7 @@ void View::update(const Traffic& fresh) {
   for (int i=0;i<total;++i)
     if (!strcmp(at(i).hex,keep)) { selected=i; found=true; break; }
   if (follow && !found) home();
-  if (page==Page::Detail && !history) {
+  if (viewingFlight() && !history) {
     int index=fresh.find(detail.hex);
     lost=index<0;
     if (!lost) {
@@ -161,7 +161,7 @@ void View::clear() {
   home();
   traffic=nullptr;
   total=selected=pageStart=0;
-  if (page==Page::Detail && !history) lost=true;
+  if (viewingFlight() && !history) lost=true;
 }
 
 bool View::estimated(const Aircraft& a) const {
@@ -299,6 +299,10 @@ bool View::advance(uint32_t ms) {
     changed=true;
   }
   if (notice[0] && now-noticeStart>=5000) { notice[0]=0; changed=true; }
+  if (phoneRequest() && (!liveLeft || now-picker.requestedAt>=30000)) {
+    page=liveLeft?picker.returnTo:Page::Radar;
+    changed=true;
+  }
   uint32_t idle=now-lastTouch;
   bool rest=page!=Page::Setup && page!=Page::Live && (options.sleep==1 ? idle>=300000 :
     options.sleep==2 ? idle>=900000 : options.sleep==3 && night() && idle>=30000);
@@ -379,11 +383,32 @@ bool View::setStation(Center center,const char* name) {
   return true;
 }
 
+// Resolve the displayed code locally and pin the choice until confirmation.
+// A newer scan can update the flight behind the dialog, never its airport.
+bool View::confirmRouteAirport(const Route& pair,const char* code) {
+  if (demo || status || age>=30 || !*pair.from || !*pair.to || !code ||
+      (strcmp(code,pair.from) && strcmp(code,pair.to))) return false;
+  const int choice=airports::byCode(code);
+  if (choice<0) return false;
+  picker=AirportPicker{};
+  picker.choice=choice;
+  picker.returnTo=page;
+  picker.requestedAt=now;
+  notice[0]=0;
+  page=Page::AirportConfirm;
+  return true;
+}
+
 Action View::airportTap(int x,int y) {
   auto& p=picker;
   if (page==Page::AirportConfirm) {
-    if (y<48 || (y>=navTop && x<150)) page=Page::Airports;
-    else if (y>=navTop && p.choice>=0) return demo?Action::Configure:Action::TrackAirport;
+    if (y<48 || (y>=navTop && x<150)) page=p.returnTo;
+    else if (y>=navTop && p.choice>=0) {
+      // A tap aimed at the previous screen must not accept a phone request.
+      if (phoneRequest() && (now-p.requestedAt<800 || now-p.requestedAt>=30000 || !liveLeft))
+        return Action::None;
+      return demo?Action::Configure:Action::TrackAirport;
+    }
     return Action::Repaint;
   }
   if (page==Page::AirportKeys) {
@@ -473,6 +498,10 @@ Action View::tap(int x,int y) {
   if (page==Page::Detail) {
     if (y<42 && x<104) page=back;
     else if (y>=42 && y<82) detailTab=x/120;
+    else if (detailTab==1 && y>=82 && y<156 && (x<160 || x>=320) && liveRoute()) {
+      if (!confirmRouteAirport(route,x<160?route.from:route.to))
+        announce(options.french?"Aéroport hors annuaire":"Airport not in directory");
+    }
     else if (y>=navTop && book) {
       if (x>=320) {
         if (!book->toggleWatch(detail)) return Action::None;

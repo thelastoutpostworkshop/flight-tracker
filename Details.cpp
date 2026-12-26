@@ -16,6 +16,15 @@ const Aircraft* visibleAircraft(const View& v,const char* hex) {
   return nullptr;
 }
 
+int proposeAirport(View& v,const Aircraft& plane,const Route* route,
+                   const char* callsign,const char* code) {
+  if (!v.liveLeft || v.sleeping || (v.page!=Page::Radar && v.page!=Page::Live) ||
+      v.now-v.lastTouch<800) return 409;
+  if (!route || !callsign || strcmp(plane.callsign,callsign) ||
+      visibleAircraft(v,plane.hex)!=&plane || !v.confirmRouteAirport(*route,code)) return 404;
+  return 202;
+}
+
 size_t detailSnapshot(const View& v,const Aircraft& a,const Route& route,
                       const Photo* photo,bool pending,char* out,size_t capacity) {
   if (!out || !capacity || visibleAircraft(v,a.hex)!=&a) return 0;
