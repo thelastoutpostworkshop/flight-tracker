@@ -6,7 +6,6 @@
 #include "WebDashboard.h"
 #include "LivePageData.h"
 #include "WebGuard.h"
-#include "WebUpdate.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WebServer.h>
@@ -144,7 +143,6 @@ void show() {
   if (lan && server.method()==HTTP_GET) return reply(200,entry,true);
   if (lan && (!*prior.ssid || !web::sessionMatches(token,server.arg("token").c_str())))
     return reply(403,"Scan the current QR on the tracker.");
-  const bool enabled=!lan && ota::available();
   const Options& o=currentOptions;
   char config[512];
   snprintf(config,sizeof config,
@@ -162,9 +160,6 @@ void show() {
   html.replace("@lat",String(prior.center.lat,6));
   html.replace("@lon",String(prior.center.lon,6));
   html.replace("@options",config);
-  html.replace("@capacity",String(web::slotSize));
-  html.replace("@slot",enabled ? "Dual app slots ready" : "Install the OTA layout by USB first");
-  html.replace("@disabled",enabled ? "" : "disabled");
   reply(200,html,true);
 }
 
@@ -220,7 +215,6 @@ void submit() {
   if (!localHost() || server.arg("token")!=token) return reply(403,"Scan the current dashboard QR.");
   if (lan && (!*prior.ssid || !server.hasArg("keep") || server.hasArg("ssid") || server.hasArg("pass")))
     return reply(403,"Use Change Wi-Fi on the tracker.");
-  if (progress()>=0) return reply(409,"Firmware update in progress.");
   Options o=currentOptions;
   if (!readOptions(o)) return reply(400,"Check your display and tracking options.");
   Settings s;
@@ -259,7 +253,7 @@ void submit() {
 } // namespace
 
 // The viewer and setup server share no routes or authentication state. This
-// keeps live flight access separate from settings and firmware uploads.
+// keeps live flight access separate from settings.
 namespace {
 WebServer viewer(80);
 web::LiveGate gate;
@@ -435,7 +429,6 @@ bool begin(const Settings& current,const Options& options,int airport,bool useLa
   saved = false;
   static bool routes = false;
   if (!routes) {
-    ota::routes(server,token);
     server.on("/", HTTP_GET, show);
     server.on("/settings",HTTP_POST,show);
     server.on("/airports.tsv",HTTP_GET,[]{
@@ -460,7 +453,6 @@ bool restarting() { return active && saved; }
 bool onLan() { return active && lan; }
 bool named() { return hasName; }
 const char* setupKey() { return token; }
-bool accessPointHost() { return accessPointClient(); }
 bool takeSettings(Settings& home,Options& options) {
   if (!onLan() || !saved || millis()-savedAt<600) return false;
   home=prior;
@@ -478,17 +470,12 @@ bool tick() {
       randomKey(token);
     }
   }
-  if (!saved || progress()==100) server.handleClient();
-  if (ota::advance()) {
-    savedAt = millis();
-    saved = true;
-  }
-  return saved && millis() - savedAt >= (progress()==100 ? 2200u : 600u);
+  if (!saved) server.handleClient();
+  return saved && millis()-savedAt>=600;
 }
 
 void end() {
   active = false;
-  ota::close();
   server.client().stop();
   server.stop();
   stopName();

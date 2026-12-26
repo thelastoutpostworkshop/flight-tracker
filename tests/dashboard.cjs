@@ -12,10 +12,10 @@ const fs=require('node:fs');
   const token='0123456789abcdef01234567', expired='f'.repeat(24);
   const local='http://flight-tracker.local/',ip='http://192.168.1.42/';
   const opts={theme:0,brightness:3,sleep:0,altitude:0,zoom:1,cycle:0,metric:0,labels:1,trails:1,estimate:1,alerts:1,sound:0,autoDim:1,utcOffset:-5,nightStart:22,nightEnd:7,map:0,category:0,retention:1,watch:'',autoZoom:0,french:0,eastern:1};
-  const tokens={options:JSON.stringify(opts),token:'mock-test',paired:'true',keep:'Keep saved Wi-Fi',label:'YUL',lat:'45.470600',lon:'-73.740800',capacity:'1966080',slot:'Dual app slots ready',disabled:''};
+  const tokens={options:JSON.stringify(opts),token:'mock-test',paired:'true',keep:'Keep saved Wi-Fi',label:'YUL',lat:'45.470600',lon:'-73.740800'};
   function setupPage(french,lan){
     const values={...tokens,options:JSON.stringify({...opts,french:+french,...(lan?{lan:1}:{})})};
-    if(lan)Object.assign(values,{disabled:'disabled',slot:'Install the OTA layout by USB first',token});
+    if(lan)values.token=token;
     return source.replace(/@(\w+)/g,(m,key)=>key in values?values[key]:m);
   }
   const catalog=fs.readFileSync('AirportData.h','ascii').split('airportData[] = {')[1].split('};')[0];
@@ -79,7 +79,7 @@ const fs=require('node:fs');
       let photos=0,details=0;
       const sent=[];
       let airportStatus=202;
-      let saved,uploads=0,showLive=false,requests=0,mode='normal',frSetup=false,lan=false,directory=0;
+      let saved,showLive=false,requests=0,mode='normal',frSetup=false,lan=false,directory=0;
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/*',async r=>{
         const req=r.request(), path=new URL(req.url()).pathname;
@@ -146,8 +146,6 @@ const fs=require('node:fs');
           saved=new URLSearchParams(req.postData());
           return r.fulfill({body:lan?'Saved. The tracker is still connected.':'Saved settings.'});
         }
-        if(path==='/update'){assert.equal(req.headers()['x-session'],'mock-test');uploads++;return r.fulfill({body:'OK'});}
-        if(path==='/progress'){assert.equal(req.headers()['x-session'],'mock-test');return r.fulfill({body:'100'});}
         return r.abort();
       });
       await page.goto('http://tracker.test/');
@@ -275,17 +273,13 @@ const fs=require('node:fs');
       assert.equal(saved.get('zoom'),'2');assert.equal(saved.get('label'),'JFK');assert.equal(saved.has('map'),true);
       assert.equal(saved.has('pass'),false);
       assert.equal(saved.has('airport'),false);
-      await page.locator('#firmwareTab').tap();
-      await page.locator('[name=image]').setInputFiles({name:'demo.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(65536+4096)});
-      await page.locator('#update input[type=checkbox]').check();
-      await page.locator('#update button').tap();
-      await page.waitForFunction(()=>document.querySelector('progress').value===100);
-      assert.equal(uploads,2);assert.deepEqual(errors,[]);
+      assert.equal(await page.locator('#firmwareTab,#updates,[name=image]').count(),0);
+      assert.deepEqual(errors,[]);
       assert.equal(saved.get('watch'),'A388');assert.equal(saved.get('token'),'mock-test');
       assert.equal(saved.get('category'),'4');assert.equal(saved.get('retention'),'2');
       frSetup=true;mode='unavailable';
       await page.reload();
-      assert.equal(await page.locator('#settingsTab').textContent(),'Réglages');
+      assert.equal(await page.locator('#location summary').textContent(),'Point de suivi');
       assert.match(await page.locator('[name=metric] option').nth(2).textContent(),/Impérial/);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.locator('#canada').tap();
@@ -305,8 +299,6 @@ const fs=require('node:fs');
       await page.locator('#closeAir').tap();
       assert.equal(await input.inputValue(),'');
       assert.equal(await field('label').inputValue(),'YYZ');
-      await page.locator('#firmwareTab').tap();
-      assert.equal(await page.locator('#update button').textContent(),'Installer le micrologiciel');
       frSetup=false; mode='catalog';
       await page.reload();
       await page.locator('#canada').tap();
@@ -363,7 +355,6 @@ const fs=require('node:fs');
         assert.equal(saved.get('token'),token);assert.equal(saved.get('label'),'YQB');
         assert.equal(saved.get('metric'),'2');
         assert(saved.has('keep')&&!saved.has('ssid')&&!saved.has('pass'));
-        assert.equal(uploads,2);
       }
       lan=frSetup=false;showLive=true;
       await page.addInitScript(()=>{
@@ -596,7 +587,7 @@ const fs=require('node:fs');
       mode='offline';await rescan();
       await page.waitForFunction(()=>document.getElementById('warning').textContent.includes('hors ligne'));
       assert.deepEqual(errors,[]);
-      console.log('PASS',w,'airport search, shortcuts, offline fallback, localized controls, backup/restore, mock OTA, LAN setup, three unit systems, automatic QR session, clean URLs, lock, filters, four details, airport requests, touch swipes, attribution and stale data');
+      console.log('PASS',w,'airport search, shortcuts, offline fallback, localized controls, backup/restore, LAN setup, three unit systems, automatic QR session, clean URLs, lock, filters, four details, airport requests, touch swipes, attribution and stale data');
       await page.close();
     }
   }finally{await browser.close();}

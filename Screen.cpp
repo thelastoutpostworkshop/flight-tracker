@@ -285,11 +285,15 @@ void scope(const View& v) {
     occupied[used++]={369,0,111,153};
     occupied[used++]={0,218,110,54};
     occupied[used++]={370,218,110,54};
-    occupied[used++]={145,232,190,40};
+    occupied[used++]={145,230,190,42};
   } else {
-    occupied[used++]={0,0,90,22};
+    occupied[used++]={0,0,90,36};
     occupied[used++]={0,184,177,41};
     occupied[used++]={176,184,56,41};
+  }
+  if (*v.notice) {
+    int noticeWidth=sizeOf(body,v.notice)+22;
+    occupied[used++]={240-noticeWidth/2,3,noticeWidth,29};
   }
   for (int j=n-1;j>=0;--j) {
     int i=j ? (j<=v.selected?j-1:j) : v.selected;
@@ -310,9 +314,10 @@ void scope(const View& v) {
     }
     plane(px[i],py[i],t,chosen ? gold : altitudeColor(a),chosen ? 1.15f : n>16?.76f:1,shape(a));
   }
+  v.labelPage=v.page;
+  v.labelCount=0;
   if (v.options.labels) {
-    int drawn=0;
-    for (int j=0;j<n && drawn<(full?10:3);++j) {
+    for (int j=0;j<n && v.labelCount<(full?View::maxLabels:3);++j) {
       int i=j ? (j<=v.selected?j-1:j) : v.selected;
       auto& a=v.at(i);
       if (px[i]<0 || py[i]<0 || px[i]>=w || py[i]>=h) continue;
@@ -333,7 +338,9 @@ void scope(const View& v) {
         for (int k=0;k<used;++k) if (pos.overlaps(occupied[k])) { clear=false; break; }
         if (!clear) continue;
         occupied[used++]=pos;
-        ++drawn;
+        auto& hit=v.labels[v.labelCount++];
+        hit.x=pos.x; hit.y=pos.y; hit.w=tw; hit.h=th;
+        strcpy(hit.hex,a.hex);
         box(pos.x,pos.y,tw,th,bar);
         Color c=i==v.selected?gold:altitudeColor(a);
         box(pos.x,pos.y,2,th,c);
@@ -949,8 +956,10 @@ void airportList(const View& v) {
     if (current) box(0,y,4,44,aqua);
     center(43,y+29,metric,a.code(),current?gold:aqua);
     if (!drawFlag(frame,85,y+14,a.country)) text(87,y+27,caption,a.country,dim);
-    fit(126,y+18,254,body,cityName(a),ink);
+    bool mapped=mapRegion({a.lat,a.lon},ranges[0]);
+    fit(126,y+18,mapped?207:254,body,cityName(a),ink);
     fit(126,y+36,314,caption,a.name,dim);
+    if (mapped) center(361,y+18,caption,tr("Map","Carte"),aqua);
     if (*a.icao) text(392,y+18,caption,a.icao,blue);
     arrow(462,y+21,1,aqua);
   }
@@ -983,8 +992,10 @@ void airportKeys(const View& v) {
   if (p.rows[0]>=0) {
     auto a=airports::get(p.rows[0]);
     center(41,74,metric,a.code(),gold);
-    fit(85,64,340,body,cityName(a),ink);
+    bool mapped=mapRegion({a.lat,a.lon},ranges[0]);
+    fit(85,64,mapped?300:340,body,cityName(a),ink);
     fit(85,82,350,caption,a.name,dim);
+    if (mapped) center(409,64,caption,tr("Map","Carte"),aqua);
     arrow(457,68,1,aqua);
   } else center(240,74,body,tr("No matching airports","Aucun aéroport trouvé"),ink);
   for (int r=0;r<3;++r) {
@@ -1016,7 +1027,20 @@ void confirmAirport(const View& v) {
   fit(20,121,440,body,a.name,blue);
   char line1[85];
   snprintf(line1,sizeof line1,"%s   /   %s      %.5f, %.5f",a.country,*a.icao?a.icao:"--",a.lat,a.lon);
-  fit(20,150,446,body,line1,dim);
+  // An airport near the edge of a map may need a closer zoom.
+  Center site{a.lat,a.lon};
+  int widest=2;
+  while (widest>=0 && !mapRegion(site,ranges[widest])) --widest;
+  char hint[32];
+  const char* layer=widest<0 ? tr("Radar only","Radar seul") : tr("Offline map","Carte hors ligne");
+  if (widest>=0 && widest<2) {
+    snprintf(hint,sizeof hint,tr("Map at %d %s","Carte à %d %s"),
+             int(lroundf(ranges[widest]*v.options.distanceFactor())),v.options.distanceUnit());
+    layer=hint;
+  }
+  int left=460-sizeOf(caption,layer);
+  text(20,150,sizeOf(body,line1)>left-30?caption:body,line1,dim);
+  text(left,150,caption,layer,widest<0?dim:aqua);
   box(0,168,480,55,panel);
   center(240,190,body,v.demo?tr("Connect to Wi-Fi for live flights","Connexion Wi-Fi pour les vols en direct"):
          tr("Remember this airport","Mémoriser cet aéroport"),ink);
@@ -1104,21 +1128,14 @@ void draw(uint16_t* pixels,const View& v) {
   }
 }
 
-void drawSetup(uint16_t* pixels,const char* network,const char* key,int seconds,int progress,
-               const char* error,const View& v) {
+void drawSetup(uint16_t* pixels,const char* network,const char* key,int seconds,const View& v) {
   french=v.options.french;
   frame=pixels;
   palette(false);
   box(0,0,width,height,background);
-  if (progress>=0 || !network || error) {
+  if (!network) {
     text(18,32,metric,tr("Wi-Fi & web dashboard","Wi-Fi et tableau de bord"),ink);
-    if (progress>=0) {
-      center(240,87,metric,progress<50?tr("Receiving update","Réception en cours"):tr("Installing update","Installation en cours"),ink);
-      box(42,116,396,10,line);
-      box(42,116,396*progress/100,10,aqua);
-      center(240,170,body,tr("Keep power connected","Laisser branché"),gold);
-      if (progress>=50) return;
-    } else center(240,126,metric,error?error:key,error?gold:dim);
+    center(240,126,metric,key,dim);
     button(0,navTop,width,47,tr("Cancel","Annuler"),aqua);
     return;
   }

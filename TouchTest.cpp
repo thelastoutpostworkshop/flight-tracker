@@ -403,5 +403,49 @@ void TouchTest::run(uint16_t* frame) {
     v.sleeping=true;
     expect(tap(250,246)==Action::Repaint && !v.sleeping && int(v.page)==page);
   }
+
+  // Two isolated flights leave room for outward labels. Tap well beyond
+  // the 20 px icon radius, first on a callsign and then on an altitude.
+  v.clear();
+  v.options=Options{};
+  v.options.estimate=false;
+  sample.count=2;
+  for (int i=0;i<2;++i) {
+    sample.planes[i].distance=6;
+    sample.planes[i].east=i?6:-6;
+    sample.planes[i].north=0;
+  }
+  v.update(sample);
+  for (Page scope:{Page::Radar,Page::Full}) {
+    v.page=scope;
+    v.options.map=scope==Page::Full;
+    v.options.labels=true;
+    v.selected=0;
+    draw(frame,v);
+    ++renders;
+    v.position(1,x,y);
+    x+=42;
+    if (scope==Page::Full) y+=8;
+    expect(tap(x,y)==Action::Repaint && v.selected==1 && v.page==scope);
+    expect(tap(x,y)==Action::Repaint && v.page==Page::Detail && !strcmp(v.detail.hex,v.at(1).hex));
+    expect(tap(30,17)==Action::Repaint && v.page==scope);
+    v.options.labels=false;
+    draw(frame,v);
+    ++renders;
+    expect(tap(x,y)==Action::None && v.page==scope);
+  }
+  // Full-screen taps use the identity at touch-down even if the next
+  // frame moves the label away before the finger lifts.
+  v.options.labels=true;
+  v.selected=0;
+  draw(frame,v);
+  ++renders;
+  uint8_t press[]={0x81,0,uint8_t(x),uint8_t(x>>8),uint8_t(y),uint8_t(y>>8)};
+  expect(input.report(press,v)==Action::None);
+  sample.planes[1].north=10;
+  draw(frame,v);
+  ++renders;
+  press[0]=0x80;
+  expect(!*v.labelAt(x,y) && input.report(press,v)==Action::Repaint && v.selected==1 && v.page==Page::Full);
 }
 } // namespace tracker

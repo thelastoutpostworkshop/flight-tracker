@@ -37,13 +37,10 @@ bool onLan();
 bool named();
 const char* setupKey();
 bool takeSettings(Settings& home,Options& options);
-bool accessPointHost();
 const char* name();
 const char* password();
 bool tick();  // True once the settings are saved and the phone has had time to receive the reply.
 bool restarting();
-int progress();       // -1 idle, 0–49 receiving, 50–100 installing.
-const char* error();  // nullptr if there is no firmware upload error.
 void end();
 }
 }

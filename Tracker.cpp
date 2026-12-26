@@ -7,13 +7,11 @@
 #include "Connection.h"
 #include "Health.h"
 #include "Airports.h"
-#include "Recovery.h"
+#include "Map.h"
 #include "Speaker.h"
 #include "Routes.h"
 #include "Photos.h"
 #include "Details.h"
-#include "WebGuard.h"
-#include "WebUpdate.h"
 #include "Workshop.h"
 #include <Preferences.h>
 #include <new>
@@ -26,12 +24,9 @@
 #include <esp_app_desc.h>
 #include <time.h>
 
-// Defer Arduino's default OTA acceptance until hardware initialization.
-extern "C" bool verifyRollbackLater() { return true; }
-
 namespace tracker {
 namespace {
-constexpr char version[] = "1.2.2";
+constexpr char version[] = "1.3.0";
 constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -365,10 +360,9 @@ void live(uint32_t now) {
 void display(uint32_t now) {
   if (ui.page==Page::Setup) {
     const char* wait = setupFailed ? "Could not start Wi-Fi" : "Starting setup...";
-    ui.setupCancelOnly=!setupOpen || portal::progress()>=0 || portal::error();
+    ui.setupCancelOnly=!setupOpen;
     drawSetup(pixels,setupOpen ? portal::name() : nullptr,setupOpen ? portal::password() : wait,
-              now-setupStart<setupMs ? int((setupMs-(now-setupStart)+999)/1000) : 0,
-              portal::progress(),portal::error(),ui);
+              now-setupStart<setupMs ? int((setupMs-(now-setupStart)+999)/1000) : 0,ui);
   } else draw(pixels,ui);
   lcd.draw16bitRGBBitmap(0,0,pixels,width,height);
   ++frames;
@@ -462,7 +456,6 @@ void begin() {
   digitalWrite(backlight,LOW);
   if (!lcd.begin(32000000) || lcd.width()!=width || lcd.height()!=height) {
     Serial.println("[boot] NV3041A failed");
-    verifyImage(false,false,false,false);
     return;
   }
   // Keep both 64-plane scans in PSRAM so TLS and Wi-Fi retain internal RAM.
@@ -472,7 +465,6 @@ void begin() {
     pixels=static_cast<uint16_t*>(ps_malloc(width*height*sizeof(uint16_t)));
   }
   if (!pixels) {
-    verifyImage(false,false,false,false);
     lcd.fillScreen(0);
     lcd.setTextSize(2);
     lcd.setTextColor(0xffff);
@@ -488,7 +480,7 @@ void begin() {
   Serial.printf("[boot] Flight Tracker %s build=%s NV3041A=480x272 GT911=%s PSRAM=%lu\n",
                 version,build,panelReady?"OK":"FAIL",(unsigned long)ESP.getPsramSize());
   Serial.printf("[check] parser + touch reports + framebuffer %s\n",checksPassed?"PASS":"FAIL");
-  Serial.printf("[boot] %s OTA=%s\n",web::marker,portal::ota::available()?"ready":"unavailable");
+  Serial.printf("[boot] %d offline map regions, USB updates\n",mapRegionCount());
   configured = loadSettings(settings);
   loadOptions(ui.options);
   appliedRetention=ui.options.retention;
@@ -514,7 +506,6 @@ void begin() {
   display(millis());
   pwm=ledcAttach(backlight,5000,8);
   light();
-  verifyImage(true,panelReady,checksPassed,!configured || jobs);
   diagnostics();
 }
 
@@ -538,7 +529,7 @@ void tick() {
   if (ui.phoneRequest() && (!portal::liveOpen() || WiFi.status()!=WL_CONNECTED)) ui.liveLeft=0;
   if (ui.advance(now)) needsDraw=true;
   receive(now);
-  if (now-lastTouch>=10 && portal::progress()<50) {
+  if (now-lastTouch>=10) {
     lastTouch=now;
     Action action=pollTouch();
     if (action!=Action::None) { ++taps; needsDraw=true; }
@@ -612,16 +603,13 @@ void tick() {
       journal::poll();
     }
     if (setupOpen) {
-      int before=portal::progress();
       portal::tick();
-      if (portal::progress()!=before) needsDraw=true;
       if (portal::restarting()) { display(millis()); return; }
     }
     if (setupOpen && !ui.setupLan && !setupPaired && WiFi.softAPgetStationNum()) {
       setupPaired=ui.setupLink=true;
       needsDraw=true;
     }
-    if (portal::progress()>=0) setupStart=now;
     if (now-setupStart>=setupMs) { cancelSetup(); now=millis(); }
   } else if (ui.demo) {
     if (now-lastDemo>=500) {

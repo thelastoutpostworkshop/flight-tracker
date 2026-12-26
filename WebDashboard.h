@@ -54,21 +54,20 @@ constexpr char form[] = R"HTML(<!doctype html>
 <style>
 :root{color-scheme:dark;--bg:#071625;--panel:#112739;--muted:#abc4d8;--mint:#69e6ce;--edge:#304759}
 *{box-sizing:border-box}body{margin:auto;max-width:37rem;padding:1rem;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:#f3f9ff}
-header,nav,.row,.stats{display:flex;align-items:center;gap:.6rem}header{padding:.65rem 0 1rem}h1{font-size:1.45rem;margin:0}
+header,.row{display:flex;align-items:center;gap:.6rem}header{padding:.65rem 0 1rem}h1{font-size:1.45rem;margin:0}
 header span{margin-left:auto}header span,small,p{color:var(--muted);font-size:.9rem}p{margin:.4rem 0 .8rem}
-nav{border-bottom:1px solid var(--edge);margin-bottom:1rem}nav button{background:none;border:0;border-radius:0}
-nav [aria-pressed=true]{color:var(--mint);border-bottom:3px solid}button,input,select{min-width:0;border-radius:.5rem;border:1px solid var(--edge);padding:.65rem;font:inherit;color:inherit;background:var(--bg);width:100%}
+button,input,select{min-width:0;border-radius:.5rem;border:1px solid var(--edge);padding:.65rem;font:inherit;color:inherit;background:var(--bg);width:100%}
 input,select{margin-top:.2rem}button{font-weight:650;cursor:pointer}
-article,details{background:var(--panel);padding:1rem;margin-bottom:.75rem;border-radius:.8rem}
+details{background:var(--panel);padding:1rem;margin-bottom:.75rem;border-radius:.8rem}
 summary{cursor:pointer;font-weight:700}details[open] summary{margin-bottom:.75rem}
 .row>*{flex:1;min-width:0}label{display:block;margin:.45rem 0}
 input[type=checkbox]{margin:0 .35rem 0 0;width:1.1rem;height:1.1rem;vertical-align:text-bottom;accent-color:var(--mint)}
 .check{padding:.4rem 0}.go{background:var(--mint);border:0;color:#052432}.go:disabled{opacity:.55}
 footer{position:sticky;bottom:0;background:var(--bg);padding:.5rem 0}output{display:block;color:#ffd083;padding:.35rem 0}
-[hidden]{display:none!important}a{color:var(--mint)}h2{font-size:1.1rem;margin:0 0 .5rem}
+[hidden]{display:none!important}a{color:var(--mint)}
 button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #ffbe60}
 #backupHelp{font-size:.85rem}#watch{text-transform:uppercase}summary{min-height:1.8rem}
-button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;accent-color:var(--mint)}
+button[data-pos]{padding:.65rem .2rem;color:var(--mint)}
 #zones{gap:.25rem}#zones button{padding:.6rem .1rem;font-size:.86rem}
 #zones [aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#123b43}
 #airport{margin:.4rem 0}#airport::placeholder{color:var(--muted)}#shortcuts .row{gap:.35rem}
@@ -79,8 +78,7 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 #pages button:disabled{opacity:.45}#pages{gap:.25rem;margin:.4rem 0}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#69e6ce" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8"/><path d="M16 16L26 6"/></svg>
-<h1>Flight Tracker</h1><span>v1.2.2</span></header>
-<nav id="sections"><button aria-pressed="true" id="settingsTab">Settings</button><button aria-pressed="false" id="firmwareTab">Firmware</button></nav>
+<h1>Flight Tracker</h1><span>v1.3.0</span></header>
 <p id="lanNote" hidden></p>
 <form id="setup" method="post" action="/save" autocomplete="off">
 <input type="hidden" name="token" value="@token">
@@ -151,17 +149,6 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 <output role="status" id="result"></output>
 </details>
 <footer><output role="status" id="saved"></output><button class="go">Save and restart</button></footer></form>
-<article hidden id="updates">
-<h2>Wireless update</h2>
-<p>JC4827W543C &middot; 4 MB flash &middot; <span id="slot">@slot</span></p>
-<p>Choose <strong>flight-tracker.ino.bin</strong> from a trusted build for this board. The tracker checks file integrity and compatibility.</p>
-<p>Keep the tracker powered. This restarts the device. Unsaved settings will be lost.</p>
-<form id="update">
-<label>Application file<input type="file" required name="image" accept=".bin"></label>
-<label class="check"><input type="checkbox" required>I trust this firmware and want to install it.</label>
-<progress hidden max="100" value="0"></progress>
-<output role="status" id="state"></output><button class="go" @disabled>Install firmware</button>
-</form></article>
 <script>
 const $=id=>document.getElementById(id), setup=$('setup'), f=setup.elements;
 const cfg=@options, paired=@paired;
@@ -389,18 +376,12 @@ $('restore').onchange=async e=>{
   }catch{$('result').value=invalid}
 };
 setup.addEventListener('invalid',e=>{const section=e.target.closest('details');if(section)section.open=true},true);
-function tab(firmware){
-  setup.hidden=firmware; $('updates').hidden=!firmware;
-  $('settingsTab').setAttribute('aria-pressed',!firmware); $('firmwareTab').setAttribute('aria-pressed',firmware);
-}
 if(cfg.lan){
   f.keep.hidden=true;setup.prepend(f.keep);
-  $('network').remove();$('sections').remove();$('updates').remove();
+  $('network').remove();
   $('lanNote').hidden=false;
   $('lanNote').textContent=say('To switch networks, tap Change Wi-Fi on the tracker.','Pour changer de réseau, touchez « Changer de Wi-Fi » sur l’appareil.');
   setup.querySelector('.go').textContent=say('Save settings','Enregistrer les réglages');
-}else{
-  $('settingsTab').onclick=()=>tab(false); $('firmwareTab').onclick=()=>tab(true);
 }
 setup.onsubmit=async e=>{
   e.preventDefault();
@@ -414,40 +395,10 @@ setup.onsubmit=async e=>{
     button.disabled=res.ok;
   }catch{$('saved').value=say('Connection lost. Check the tracker.','Connexion perdue. Vérifiez l’appareil.');button.disabled=false}
 };
-if(!cfg.lan){
-const form=$('update'), state=$('state'), meter=form.querySelector('progress');
-function progress(n){
-  meter.hidden=false;meter.value=n;
-  state.value=n===100?say('Installed. Restarting…','Installé. Redémarrage…'):
-    (n<50?say('Uploading… ','Transfert… '):say('Installing… ','Installation… '))+n+'%';
-}
-form.onsubmit=async e=>{
-  e.preventDefault();
-  const file=form.elements.image.files[0], button=form.querySelector('.go');
-  if(!file || file.size<4096 || file.size>@capacity || file.size%16) {state.value=say('Check the application file size.','Vérifiez la taille du fichier.');return}
-  button.disabled=$('settingsTab').disabled=true;
-  try{
-    for(let i=0;i<file.size;i+=65536){
-      progress(Math.floor(50*i/file.size));
-      const res=await fetch('/update',{method:'POST',
-        headers:{'Content-Type':'application/octet-stream','X-Session':f.token.value,'X-Offset':i,'X-Size':file.size},
-        body:file.slice(i,i+65536)});
-      if(!res.ok) throw new Error(await res.text());
-    }
-    progress(50);
-    while(meter.value<100){
-      await new Promise(done=>setTimeout(done,400));
-      const res=await fetch('/progress',{cache:'no-store',headers:{'X-Session':f.token.value}}), data=await res.text();
-      if(!res.ok) throw new Error(data);
-      progress(Number(data));
-    }
-  }catch(error){state.value=error.message+say(' Check the tracker.',' Vérifiez l’appareil.');button.disabled=$('settingsTab').disabled=false}
-};
-}
 if(cfg.french){
   document.documentElement.lang='fr-CA';
   const fr={
-    'Settings':'Réglages','Firmware':'Micrologiciel','Keep saved Wi-Fi':'Garder le réseau enregistré',
+    'Keep saved Wi-Fi':'Garder le réseau enregistré',
     'Stay in demo mode':'Garder le mode démo','Network name':'Nom du réseau','Password':'Mot de passe',
     'Use a secured 2.4 GHz network.':'Utilisez un réseau sécurisé à 2,4 GHz.',
     'Tracking location':'Point de suivi','Worldwide':'Monde','Previous':'Précédent','Next':'Suivant','Close':'Fermer',
@@ -468,12 +419,7 @@ if(cfg.french){
     'Sound needs a compatible speaker on the board.':'Le son nécessite un haut-parleur compatible.',
     'Backup & restore':'Sauvegarde et restauration','Download backup':'Télécharger la copie','Restore from backup':'Restaurer une copie',
     'Save the current form, including coordinates, to a private JSON file. Wi-Fi credentials, favorites and history are excluded.':'Le fichier JSON privé contient les réglages et les coordonnées. Il exclut le réseau Wi-Fi, les favoris et l’historique.',
-    'Save and restart':'Enregistrer et redémarrer','Wireless update':'Mise à jour sans fil',
-    'Dual app slots ready':'Deux partitions prêtes','Install the OTA layout by USB first':'Installez les partitions par USB',
-    'Choose':'Sélectionnez','from a trusted build for this board. The tracker checks file integrity and compatibility.':'pour cette carte, à partir d’une source fiable. L’appareil vérifie l’intégrité et la compatibilité.',
-    'Application file':'Fichier de l’application','Install firmware':'Installer le micrologiciel',
-    'I trust this firmware and want to install it.':'Je fais confiance à ce fichier et je veux l’installer.',
-    'Keep the tracker powered. This restarts the device. Unsaved settings will be lost.':'Gardez l’appareil alimenté. Le redémarrage effacera les réglages non enregistrés.'
+    'Save and restart':'Enregistrer et redémarrer'
   };
   const nodes=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   while(nodes.nextNode()){

@@ -87,6 +87,14 @@ struct View {
   char notice[32]{};
   uint32_t noticeStart = 0;
   uint8_t visible[maxPlanes]{}, total = 0;
+  // The renderer chooses which labels fit. Keep its final rectangles with
+  // this view, keyed by aircraft ID so a fresh scan can reorder the list.
+  struct LabelHit { int16_t x,y,w,h; char hex[9]; };
+  static constexpr int maxLabels=10;
+  mutable LabelHit labels[maxLabels]{};
+  mutable int labelCount=0;
+  mutable Page labelPage=Page::Radar;
+  const char* labelAt(int x,int y) const;
   // Viewport state never changes the station or measured aircraft distances.
   int panX=0,panY=0;
   bool follow=false;
@@ -131,7 +139,7 @@ struct View {
   bool advance(uint32_t ms);
   void open(const Aircraft& a, bool archived = false);
   void announce(const char* message);
-  Action tap(int x, int y);
+  Action tap(int x, int y, const char* pressedLabel=nullptr);
 };
 
 // GT911 reports starting at 0x814e. Full-screen taps commit on release so a
@@ -141,6 +149,7 @@ struct Touch {
   bool control=false, released=false, wasAuto=false, cardActive=false;
   int swipe=0;
   int startX=0,startY=0,baseX=0,baseY=0;
+  char startLabel[9]{};
   float span=0, midX=0, midY=0, initialNM=0;
   float lastSpan=0, lastX=0, lastY=0;
   Action report(const uint8_t* bytes, View& view, int length=6);

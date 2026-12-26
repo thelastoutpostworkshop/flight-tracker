@@ -23,7 +23,7 @@ With saving enabled, the tracker keeps up to **1**, **7** or **30** local dates.
 
 The first nonempty live scan creates a checkpoint on an unused journal. Later scans trigger an update about once an hour, with an additional save before a controlled restart. Sudden power loss can lose changes since the last completed checkpoint. Demo data and automated touch tests use isolated memory. Favorites and preferences have separate storage keys.
 
-The 4 MB `min_spiffs` profile reserves 128 KiB at `0x3D0000`. This firmware uses that partition directly, without mounting a filesystem. Two alternating banks each hold one checkpoint. The writer processes a sector at a time, writes the header last, then rereads and validates the data. On boot the tracker chooses the newest complete checkpoint with a valid checksum. A failed update leaves the previous bank intact.
+The 4 MB [USB layout](../partitions.csv) reserves 128 KiB at `0x3D0000`. This firmware uses that partition directly, without mounting a filesystem. Two alternating banks each hold one checkpoint. The writer processes a sector at a time, writes the header last, then rereads and validates the data. On boot the tracker chooses the newest complete checkpoint with a valid checksum. A failed update leaves the previous bank intact.
 
 The tracker claims this partition only when every byte is erased or it already carries the tracker journal marker. Do not upload a filesystem image over a journal you want to keep. The on-device journal holds unencrypted aircraft positions, times and identifiers. Treat the flash and any backups as private.
 

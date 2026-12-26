@@ -28,6 +28,8 @@ On **Radar**, tap **Details** or tap the selected plane again. Swipe left or rig
 
 A dash means the reading is unavailable. The route line connects the airports directly. Arrival time assumes the aircraft keeps its current ground speed and flies directly to the destination. The tracker shows UTC and the phone shows local time. [How to read flight details](docs/info.md)
 
+**Upgrading to v1.3?** Use [USB installation](docs/development.md#install-over-usb). The extra maps use the flash space previously reserved for wireless updates.
+
 ## Connect for the first time
 
 A new tracker shows simulated flights marked **DEMO**. Use these flights to try the map, spotting log and flight cards. The clock, live phone radar, photos and route lookups need Wi-Fi. If your tracker already shows **LIVE**, your saved network is working.
@@ -50,6 +52,58 @@ Tap the location in the top-left corner of **Radar** or open **More → Airports
 - **Track airport** remembers your choice across restarts. If you select YQB today, the tracker starts at YQB next time. **Home** returns to your saved location and remembers that choice too.
 - To change **Home**, use [Tracking location on your phone](docs/web.md#choose-a-home-airport). Changing Home starts the tracker there. Switching airports keeps your clock settings, favorites and spotting totals. Trails start fresh when you move.
 
+## Offline maps
+
+Look for **Map** beside an airport in the search results. Tap the airport to see the widest preset that fits on the full screen. **Offline map** means all three ranges work. **Map at 25 NM** means you can use 25 or 10 NM. **Radar only** means you can still track flights on the compass.
+
+The tracker has **55 built-in maps**. Each covers a region around the airport listed below, including nearby airports. For example, Montréal–Trudeau's map also covers Saint-Hubert and Mirabel. At 10 NM, **943 airports** in the directory have full-screen map coverage. The maps stay on the tracker. Live flights need Wi-Fi.
+
+| Vancouver (YVR) | San Francisco (SFO) | Amsterdam (AMS) |
+| --- | --- | --- |
+| ![Vancouver with sample flights](docs/map-YVR.png) | ![San Francisco Bay with sample flights](docs/map-SFO.png) | ![Amsterdam Schiphol with sample flights](docs/map-AMS.png) |
+
+### Canada · 18 maps
+
+| Province | Airport and search code |
+| --- | --- |
+| Québec | Montréal–Trudeau **YUL**, Québec City **YQB**, Saguenay–Bagotville **YBG**, Sept-Îles **YZV**, Rouyn-Noranda **YUY**, Gaspé **YGP** |
+| Ontario | Ottawa **YOW**, Toronto Pearson **YYZ** |
+| British Columbia | Vancouver **YVR**, Kelowna **YLW** |
+| Alberta | Calgary **YYC**, Edmonton **YEG** |
+| Saskatchewan | Saskatoon **YXE**, Regina **YQR** |
+| Manitoba | Winnipeg **YWG** |
+| New Brunswick | Moncton **YQM** |
+| Nova Scotia | Halifax **YHZ** |
+| Newfoundland and Labrador | St. John's **YYT** |
+
+### United States · 21 maps
+
+| Area | Airport and search code |
+| --- | --- |
+| Northeast | Boston **BOS**, New York Kennedy **JFK**, Philadelphia **PHL** |
+| Washington and Southeast | Washington Dulles **IAD**, Atlanta **ATL**, Charlotte **CLT**, Nashville **BNA**, Orlando **MCO**, Miami **MIA** |
+| Midwest | Chicago O'Hare **ORD**, Detroit **DTW**, Minneapolis–St. Paul **MSP** |
+| Texas | Dallas–Fort Worth **DFW**, Houston Bush **IAH** |
+| Mountain West and Southwest | Denver **DEN**, Salt Lake City **SLC**, Las Vegas **LAS**, Phoenix **PHX** |
+| Pacific Coast | Seattle–Tacoma **SEA**, San Francisco **SFO**, Los Angeles **LAX** |
+
+### Europe · 16 maps
+
+| Country | Airport and search code |
+| --- | --- |
+| Austria | Vienna **VIE** |
+| Denmark | Copenhagen **CPH** |
+| France | Paris Charles de Gaulle **CDG** |
+| Germany | Berlin Brandenburg **BER**, Frankfurt **FRA**, Munich **MUC** |
+| Ireland | Dublin **DUB** |
+| Italy | Milan Malpensa **MXP**, Rome Fiumicino **FCO** |
+| Netherlands | Amsterdam Schiphol **AMS** |
+| Portugal | Lisbon **LIS** |
+| Spain | Barcelona **BCN**, Madrid **MAD** |
+| Switzerland | Zürich **ZRH** |
+| Türkiye | Istanbul **IST** |
+| United Kingdom | London Heathrow **LHR** |
+
 ## Explore the touchscreen
 
 | Tap | What you'll find |
@@ -64,7 +118,8 @@ Tap the location in the top-left corner of **Radar** or open **More → Airports
 
 ![Radar with sample flights around YUL](docs/radar.png)
 
-- Tap **Map** to show the area around Montréal, Québec City, Toronto Pearson, London Heathrow or New York JFK. Other areas use the compass. The small target is your tracking point.
+- Tap a **plane or its label** to select it. Tap the selected plane, callsign or altitude again to open its flight details.
+- Tap **Map** to show the [offline map](#offline-maps) around your airport. The small target is your tracking point. Tap **Radar** to switch back to the compass.
 - Tap **Full** to enlarge the map. Put two fingers around the area you want to see. Spread them to zoom in or pinch them together to zoom out. The point between your fingers stays in place until you reach a map edge. Drag with one finger to pan.
 - Pinching lets you stop anywhere between 10 and 50 nautical miles. Tap the range button to cycle through **10, 25 and 50 NM**. After a restart the tracker uses the closest preset on the zoom scale.
 - Select a plane and tap **Follow** to keep it centered. Tap **Center** to return to the current tracking point. Tap **Fit off** to adjust the range automatically. Tap **Auto off** to cycle through aircraft every 10, 20 or 30 seconds. Cycling pauses while following a plane.

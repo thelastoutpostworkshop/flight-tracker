@@ -2,8 +2,10 @@
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import csv
+import gzip
 import json
 import math
+import re
 import urllib.request
 import time
 
@@ -32,6 +34,43 @@ AREAS = {
             ("Montmorency", 46.8888889, -71.1458333))
 }
 
+# Use the same centers as the touchscreen directory. The original five maps
+# retain their hand-picked runways, landmark points and placement.
+HUBS = (
+    "YOW YVR YYC YEG YWG YHZ YYT YXE YQR YLW YQM YBG YZV YUY YGP "
+    "ATL DFW DEN ORD LAX SFO SEA LAS MCO MIA CLT PHX IAH BOS MSP DTW IAD SLC BNA PHL "
+    "CDG AMS FRA MAD FCO BCN MUC ZRH LIS DUB CPH IST VIE MXP BER"
+).split()
+
+
+def regions(runways):
+    data = (ROOT / "AirportData.h").read_text(encoding="ascii").split("airportData[] = {", 1)[1]
+    raw = gzip.decompress(bytes(map(int, re.findall(r"\d+", data))))
+    directory = {}
+    for row in raw.decode("ascii").splitlines():
+        code, icao, _, _, _, lat, lon = row.split("\t")
+        if code and icao:
+            directory[code] = (icao, float(lat), float(lon))
+    result = [Region(name, *config) for name, config in AREAS.items()]
+    for name in HUBS:
+        ident, lat, lon = directory[name]
+        area = Region(name, (lat, lon), [ident], None)
+        # Keep up to ten nearby airports with long runways. Select by length
+        # then distance and keep the focus airport first for label placement.
+        nearby = []
+        for other, y, x in directory.values():
+            if other == ident or abs(lat-y) > 1.3 or abs(lon-x) > 4:
+                continue
+            length = max((int(r["length_ft"] or 0) for r in runways.get(other, [])), default=0)
+            if length < 4500:
+                continue
+            east, south = area.project([x, y])
+            if abs(east) < DX-5 and abs(south) < DY-5:
+                nearby.append((-length, math.hypot(east, south), other))
+        area.airports.extend(airport for _, _, airport in sorted(nearby)[:10])
+        result.append(area)
+    return result
+
 
 def fetch(item):
     name, url = item
@@ -52,9 +91,10 @@ def fetch(item):
 
 
 class Region:
-    def __init__(self, name):
+    def __init__(self, name, center, airports, landmark):
         self.name = name
-        (self.lat, self.lon), self.airports, self.landmark = AREAS[name]
+        self.lat, self.lon = center
+        self.airports, self.landmark = airports, landmark
         self.phi = math.radians(self.lat)
         self.city_mask = np.zeros((2 * DY * RES + 1, 2 * DX * RES + 1), np.uint8)
         self.cities = []
@@ -108,7 +148,7 @@ class Region:
         if not feature.get("geometry") or not feature.get("bbox"):
             return
         west, south, east, north = feature["bbox"]
-        if (east < self.lon - 3.6 or west > self.lon + 3.6 or
+        if (east < self.lon - 4 or west > self.lon + 4 or
                 north < self.lat - 1.3 or south > self.lat + 1.3):
             return
         props, geom = feature["properties"], feature["geometry"]
@@ -120,8 +160,10 @@ class Region:
                 cv2.fillPoly(self.city_mask, shapes, 255)
         elif layer == "populated_places_simple":
             x, y = self.project(coords)
-            if abs(x) < DX and abs(y) < DY and props["pop_max"] > 20000:
-                self.cities.append((props["pop_max"], props["nameascii"], x, y))
+            if abs(x) < DX and abs(y) < DY and (props["pop_max"] > 20000 or not self.landmark):
+                name = props["nameascii"]
+                if name and name.isascii() and len(name) <= 20:
+                    self.cities.append((props["pop_max"], name, x, y))
         elif props["name"] in {"Thames", "Grand", "Richelieu", "Delaware", "Gatineau"}:
             # Supplement small rivers where the sensor's water mask is discontinuous.
             for path in coords if geom["type"] == "MultiLineString" else [coords]:
@@ -168,13 +210,11 @@ class Region:
         out.append(f"constexpr Runway strips{n}[] = {{")
         for airport in self.airports:
             strips = []
-            for r in runways:
-                if (r["airport_ident"] == airport and r["closed"] == "0" and
-                        r["le_latitude_deg"] and r["he_latitude_deg"]):
-                    xy = self.project([[r[end+"_longitude_deg"], r[end+"_latitude_deg"]]
-                                       for end in ("le", "he")])
-                    if np.all(np.abs(xy) < [DX, DY]):
-                        strips.append(xy)
+            for r in runways.get(airport, []):
+                xy = self.project([[r[end+"_longitude_deg"], r[end+"_latitude_deg"]]
+                                   for end in ("le", "he")])
+                if np.all(np.abs(xy) < [DX, DY]):
+                    strips.append(xy)
             assert strips, airport
             # Use ICAO airport codes to avoid conflating ICAO and IATA identifiers.
             for i, strip in enumerate(strips):
@@ -183,21 +223,31 @@ class Region:
         out.append("};")
         out.append(f"constexpr City cities{n}[] = {{")
         self.cities.sort(reverse=True)
+        assert self.cities, n
         for _, name, x, y in self.cities:
-            assert name.isascii() and len(name) <= 20
-            out.append(f'  {{{round(x*100)},{round(y*100)},"{name}"}},')
+            out.append(f'  {{{round(x*100)},{round(y*100)},{json.dumps(name)}}},')
         out.append("};")
-        name, lat, lon = self.landmark
-        x, y = self.project([lon, lat])
+        landmark = "0,0,nullptr"
+        if self.landmark:
+            name, lat, lon = self.landmark
+            x, y = self.project([lon, lat])
+            landmark = f'{round(x*100)},{round(y*100)},"{name}"'
         return ('  {{' + str(self.lat) + ',' + str(self.lon) + '},polygons' + n +
                 ',rivers' + n + ',countOf(rivers' + n + ')-1,strips' + n + ',countOf(strips' +
                 n + '),cities' + n + ',countOf(cities' + n + '),{' +
-                f'{round(x*100)},{round(y*100)},"{name}"' + '}},')
+                landmark + '}, "' + n + '"},')
 
 
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
-    areas = [Region(name) for name in AREAS]
+    path = fetch(("runways.csv", "https://ourairports.com/data/runways.csv"))
+    runways = {}
+    with path.open(encoding="utf-8-sig") as file:
+        for r in csv.DictReader(file):
+            if r["closed"] == "0" and all(r[end+"_"+axis+"_deg"] for end in ("le","he")
+                                         for axis in ("longitude","latitude")):
+                runways.setdefault(r["airport_ident"], []).append(r)
+    areas = regions(runways)
     out = ["// Generated by tools/map_data.py. See docs/map.md.",
            "// Water source: EC JRC/Google. Natural Earth urban areas, places and rivers.",
            "// Airport runways from OurAirports. For display only.",
@@ -207,9 +257,6 @@ def main():
         for f in json.loads(path.read_bytes())["features"]:
             for area in areas:
                 area.add(f, layer)
-    path = fetch(("runways.csv", "https://ourairports.com/data/runways.csv"))
-    with path.open(encoding="utf-8") as file:
-        runways = list(csv.DictReader(file))
     records = [area.emit(out, runways) for area in areas]
     out.extend(["constexpr Region regions[] = {", *records, "};"])
     (ROOT / "MapData.h").write_text("\n".join(out)+"\n", encoding="ascii")

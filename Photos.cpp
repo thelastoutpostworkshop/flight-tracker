@@ -159,7 +159,7 @@ static size_t download(const char* url,uint8_t* dest,size_t capacity,uint32_t st
   esp_http_client_config_t cfg{};
   cfg.url=url;
   cfg.crt_bundle_attach=esp_crt_bundle_attach;
-  cfg.user_agent="FlightTracker/1.2 (ESP32-S3)";
+  cfg.user_agent="FlightTracker/1.3 (ESP32-S3)";
   cfg.timeout_ms=std::min<uint32_t>(3000,budget-elapsed);
   cfg.disable_auto_redirect=true;
   cfg.buffer_size=2048;

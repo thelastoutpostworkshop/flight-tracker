@@ -22,7 +22,6 @@ void testWeb();
 void stress();
 void testJournal();
 void testConnection();
-void testRecovery();
 
 namespace {
 Aircraft contact(unsigned id, double lat, double lon = 0, float seen = 0) {
@@ -331,7 +330,7 @@ void render(const std::string& dir, const char* name, const View& v) {
   static uint16_t buffer[count + 2 * width];
   std::fill_n(buffer, count + 2 * width, 0xbeef);
   auto* frame = buffer + width;
-  if (v.page == Page::Setup) drawSetup(frame,"Flight-TEST","EXAMPLE23456",240,-1,nullptr,v);
+  if (v.page == Page::Setup) drawSetup(frame,"Flight-TEST","EXAMPLE23456",240,v);
   else draw(frame, v);
   for (int i = 0; i < width; ++i)
     assert(buffer[i] == 0xbeef && frame[count+i] == 0xbeef);
@@ -380,7 +379,6 @@ int main(int argc, char** argv) {
   testMap();
   testJournal();
   testConnection();
-  testRecovery();
   static uint16_t cache[width*height];
   cacheMap(cache);
   if (!touchSuite()) return 1;
@@ -438,6 +436,13 @@ int main(int argc, char** argv) {
     picker.book=nullptr;
     picker.update(*v.traffic); // Synthetic east/north offsets for a map preview only.
     render(argv[1],"map-yqb",picker);
+    for (const char* code: {"YVR","SFO","AMS"}) {
+      auto a=airports::get(airports::byCode(code));
+      assert(picker.setStation({a.lat,a.lon},a.code()));
+      picker.page=Page::Full;
+      picker.update(*v.traffic);
+      render(argv[1],(std::string("map-")+code).c_str(),picker);
+    }
     picker.options.french=true;
     picker.page=Page::Airports;
     picker.picker=AirportPicker{};

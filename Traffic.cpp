@@ -160,6 +160,7 @@ void View::update(const Traffic& fresh) {
 void View::clear() {
   home();
   traffic=nullptr;
+  labelCount=0;
   total=selected=pageStart=0;
   if (viewingFlight() && !history) lost=true;
 }
@@ -452,7 +453,16 @@ Action View::airportTap(int x,int y) {
   return Action::Repaint;
 }
 
-Action View::tap(int x,int y) {
+const char* View::labelAt(int x,int y) const {
+  if (options.labels && page==labelPage)
+    for (int i=0;i<labelCount;++i) {
+      const auto& b=labels[i];
+      if (x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h) return b.hex;
+    }
+  return "";
+}
+
+Action View::tap(int x,int y,const char* pressedLabel) {
   if (x<0 || x>=480 || y<0 || y>=272) return Action::None;
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
@@ -653,12 +663,21 @@ Action View::tap(int x,int y) {
   } else if (page==Page::Radar && y>=184 && x>=176 && x<232) {
     home(); page=Page::Full;
   } else if (page==Page::Full || x<232) {
-    int best=20*20, hit=-1;
-    for (int i=0;i<total;++i) {
-      int px,py;
-      position(i,px,py);
-      int d=(x-px)*(x-px)+(y-py)*(y-py);
-      if (d<best) { best=d; hit=i; }
+    int hit=-1;
+    if (!pressedLabel) pressedLabel=labelAt(x,y);
+    if (*pressedLabel) {
+      // A label takes priority over a nearby icon's touch margin. Ignore
+      // the tap if the aircraft disappeared while the finger was down.
+      for (int i=0;i<total;++i)
+        if (!strcmp(pressedLabel,at(i).hex)) { hit=i; break; }
+    } else {
+      int best=20*20;
+      for (int i=0;i<total;++i) {
+        int px,py;
+        position(i,px,py);
+        int d=(x-px)*(x-px)+(y-py)*(y-py);
+        if (d<best) { best=d; hit=i; }
+      }
     }
     if (hit<0) return Action::None;
     if (selected==hit) open(at(hit));
@@ -719,7 +738,7 @@ Action Touch::report(const uint8_t* b, View& v,int length) {
     bool tap=pending && !multi && !dragged && v.page==Page::Full;
     held=pending=multi=dragged=released=false;
     span=0;
-    return tap ? v.tap(startX,startY):Action::None;
+    return tap ? v.tap(startX,startY,startLabel):Action::None;
   }
   bool first=!held;
   held=true;
@@ -735,6 +754,8 @@ Action Touch::report(const uint8_t* b, View& v,int length) {
     control=(y<49 && (x<100 || x>=380)) || (y>=105 && y<150 && (x<100 || x>=380)) ||
             (y>=218 && (x<110 || x>=370)) || (y>=230 && x>=146 && x<334);
     startX=x; startY=y;
+    // A moving flight may have a different label position on release.
+    strcpy(startLabel,v.labelAt(x,y));
     v.camera(baseX,baseY);
     baseX-=v.cx(); baseY-=v.cy();
   }

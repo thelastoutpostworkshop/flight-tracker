@@ -20,10 +20,9 @@ for (const paired of [false,true]) {
   for (const [,id] of html.matchAll(/\bid="([^"]+)"/g)) ids[id]=element();
   const airports = Array.from(html.matchAll(/data-pos="([^"]+)">([^<]+)</g),
                              ([,pos,textContent])=>({dataset:{pos},textContent}));
-  const meter = element(), install = element(), save = element();
-  ids.setup.elements=ids.update.elements=fields;
+  const save = element();
+  ids.setup.elements=fields;
   ids.setup.querySelector=()=>save;
-  ids.update.querySelector=name=>name==='progress'?meter:install;
   fields.token.value='example-token';
   const context = {
     document:{getElementById:id=>ids[id],querySelectorAll:()=>airports,createElement:element},
@@ -39,11 +38,11 @@ for (const paired of [false,true]) {
         'XYZ\tBAD\tUS\tFake\tInvalid\t0\t-181',
         'MALFORMED'
       ].join('\n')};
-      return {ok:true,text:async()=>url==='/progress'?'100':'OK'};
+      return {ok:true,text:async()=>'OK'};
     }
   };
   vm.runInNewContext(source.replace('@paired',String(paired))
-                    .replace('@options',JSON.stringify(opts)).replace('@capacity','1966080'),context);
+                    .replace('@options',JSON.stringify(opts)),context);
   assert.equal(fields.ssid.disabled,paired);
   fields.keep.checked=!paired; fields.keep.onchange();
   assert.equal(fields.pass.disabled,!paired);
@@ -102,18 +101,6 @@ for (const paired of [false,true]) {
   }
   await ids.setup.onsubmit(event);
   assert.equal(calls.shift()[0],'/save');
-  ids.firmwareTab.onclick();
-  assert(ids.setup.hidden && !ids.updates.hidden);
-  fields.image.files=[new Blob([new Uint8Array(4*1024*1024)])];
-  await ids.update.onsubmit(event);
   assert.equal(calls.length,0);
-  fields.image.files=[new Blob([new Uint8Array(65536+4096)])];
-  await ids.update.onsubmit(event);
-  assert.deepEqual(calls.map(([url])=>url),['/update','/update','/progress']);
-  assert.equal(calls[0][1].headers['X-Session'],'example-token');
-  assert.equal(calls[1][1].headers['X-Offset'],65536);
-  assert.equal(calls[1][1].body.size,4096);
-  assert.equal(calls[2][1].headers['X-Session'],'example-token');
-  assert.equal(meter.value,100);
 }
-console.log('PASS dashboard controls, three unit systems, airport shortcuts, upload size, session, chunks and status');
+console.log('PASS dashboard controls, three unit systems, airport shortcuts, backup validation and settings submission');

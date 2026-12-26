@@ -32,6 +32,7 @@ struct Region {
   const City* cities;
   int cityCount;
   City landmark;
+  const char* code;
 };
 template<typename T, size_t N> constexpr int countOf(const T (&)[N]) { return int(N); }
 #include "MapData.h"
@@ -210,7 +211,7 @@ struct Plot {
       label(x,y,c.name,pal.town);
       --maxCities;
     }
-    if (scale>=3.5f) {
+    if (scale>=3.5f && region.landmark.name) {
       const City& c=region.landmark;
       int x=xAt(c.x),y=yAt(c.y);
       for (int i=-3; i<=3; ++i) {
@@ -231,7 +232,9 @@ struct Plot {
 bool project(const Region& region,Center origin,float pixelsPerNM,float& x,float& y) {
   // The small offsets for custom centers are applied in the preset's local tangent plane.
   double d=origin.lon-region.origin.lon, a=origin.lat-region.origin.lat;
-  if (fabs(d)>3.5 || fabs(a)>1.3) return false;
+  // Cheap rejection before trigonometry. Allow for the shorter degrees of
+  // longitude in northern Canada and Europe.
+  if (fabs(a)>1.3 || fabs(d)>6) return false;
   constexpr double rad=3.141592653589793/180;
   double p=region.origin.lat*rad,q=origin.lat*rad;
   double east=cos(q)*sin(d*rad);
@@ -244,38 +247,68 @@ bool project(const Region& region,Center origin,float pixelsPerNM,float& x,float
   }
   return true;
 }
+
+struct Coverage {
+  const Region* region=nullptr;
+  float x=0,y=0;
+};
+
+// Prefer the nearest projection to the station among the maps which cover
+// the entire viewport. Ranking by station (not pan) keeps the map stable
+// during a drag. Use this same choice for the picker, panning and drawing.
+Coverage coverage(Center origin,int cx,int cy,float scale,Area clip) {
+  Coverage best;
+  if (!(scale>0 && scale<=100) || !std::isfinite(origin.lat) || !std::isfinite(origin.lon))
+    return best;
+  const float w=extentX*scale,h=extentY*scale;
+  float nearest=0;
+  for (const auto& region:regions) {
+    float x=cx,y=cy;
+    if (!project(region,origin,scale,x,y)) continue;
+    if (x-w>clip.l || x+w<clip.r || y-h>clip.t || y+h<clip.b) continue;
+    float distance2=(x-cx)*(x-cx)+(y-cy)*(y-cy);
+    if (!best.region || distance2<nearest) {
+      best={&region,x,y};
+      nearest=distance2;
+      if (!nearest) break;
+    }
+  }
+  return best;
+}
 } // namespace
+
+const char* mapRegion(Center origin,float rangeNM) {
+  if (!(rangeNM>0)) return nullptr;
+  auto match=coverage(origin,240,136,117.f/rangeNM,{0,0,480,272});
+  return match.region ? match.region->code : nullptr;
+}
+
+int mapRegionCount() { return countOf(regions); }
+const char* mapRegionCode(int index) {
+  return index>=0 && index<mapRegionCount() ? regions[index].code : nullptr;
+}
 
 void limitMapPan(Center origin,float pixelsPerNM,int& dx,int& dy) {
   // At wide ranges a small offset can otherwise alternate the atlas and
   // compass. Constrain only maps that already cover the centered viewport.
-  for (const auto& region:regions) {
-    float x=240,y=136;
-    if (!project(region,origin,pixelsPerNM,x,y)) continue;
-    const float w=extentX*pixelsPerNM,h=extentY*pixelsPerNM;
-    if (x>w || x+w<480 || y>h || y+h<272) continue;
-    dx=std::clamp(dx,int(ceilf(480-x-w)),int(floorf(w-x)));
-    dy=std::clamp(dy,int(ceilf(272-y-h)),int(floorf(h-y)));
-    return;
-  }
+  auto match=coverage(origin,240,136,pixelsPerNM,{0,0,480,272});
+  if (!match.region) return;
+  const float w=extentX*pixelsPerNM,h=extentY*pixelsPerNM;
+  dx=std::clamp(dx,int(ceilf(480-match.x-w)),int(floorf(w-match.x)));
+  dy=std::clamp(dy,int(ceilf(272-match.y-h)),int(floorf(h-match.y)));
 }
 
 bool drawMap(uint16_t* pixels, Center origin, int cx, int cy, float pixelsPerNM,
              int left, int top, int right, int bottom, bool day) {
-  if (!pixels || !(pixelsPerNM>0 && pixelsPerNM<=100) || left<0 || top<0 ||
-      right>480 || bottom>272 || left>=right || top>=bottom ||
-      !std::isfinite(origin.lat) || !std::isfinite(origin.lon)) return false;
-  for (const auto& region: regions) {
-    float x=cx, y=cy;
-    if (!project(region,origin,pixelsPerNM,x,y)) continue;
-    if (x-extentX*pixelsPerNM>left || x+extentX*pixelsPerNM<right ||
-        y-extentY*pixelsPerNM>top || y+extentY*pixelsPerNM<bottom) continue;
-    const Palette& pal=day ? light : dark;
-    for (int j=top; j<bottom; ++j) std::fill(pixels+480*j+left,pixels+480*j+right,pal.land);
-    Plot plot{pixels,{left,top,right,bottom},x,y,pixelsPerNM,pal};
-    plot.features(region);
-    return true;
-  }
-  return false;
+  if (!pixels || left<0 || top<0 || right>480 || bottom>272 ||
+      left>=right || top>=bottom) return false;
+  Area clip{left,top,right,bottom};
+  auto match=coverage(origin,cx,cy,pixelsPerNM,clip);
+  if (!match.region) return false;
+  const Palette& pal=day ? light : dark;
+  for (int j=top; j<bottom; ++j) std::fill(pixels+480*j+left,pixels+480*j+right,pal.land);
+  Plot plot{pixels,clip,match.x,match.y,pixelsPerNM,pal};
+  plot.features(*match.region);
+  return true;
 }
 } // namespace tracker

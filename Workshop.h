@@ -9,6 +9,7 @@
 #include "TouchTest.h"
 #include "TestCommand.h"
 #include "Airports.h"
+#include "Map.h"
 #include "LastAirport.h"
 #include "WebGuard.h"
 #include "Details.h"
@@ -172,6 +173,7 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
     const bool live=!current.demo && current.clockReady && current.traffic &&
                     !current.status && current.age<30;
     auto m=response["metrics"].to<JsonObject>();
+    m["regions"]=mapRegionCount();
     m["gt911"]=sensor;
     m["self"]=selfCheck;
     m["live"]=live;
@@ -218,6 +220,7 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
         m["lat"]=a.lat;
         m["lon"]=a.lon;
         m["map"]=t->mapped;
+        if (t->mapped) m["region"]=mapRegion({a.lat,a.lon},25);
         m["home"]=t->returnedHome;
         if (t->airportIndex<0) response["message"]="Airport not found";
       } else if (r.kind==Command::Zoom) {
