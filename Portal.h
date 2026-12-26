@@ -13,6 +13,14 @@ bool loadSettings(Settings& s);
 bool saveStation(const Settings& home,const char* code);
 void restoreStation(const Settings& home,View& view);
 
+// Pointers are valid only on the main loop until the next network job.
+struct Extras {
+  const Route* route;
+  const Photo* photo;
+  bool pending;
+};
+Extras lookupDetails(const Aircraft& a,bool request);
+
 namespace portal {
 // A read-only ten-minute view on the station network. tickLive runs from the
 // same loop as drawing, so neither server nor the worker owns the UI snapshot.

@@ -1,0 +1,69 @@
+#include "../Photos.h"
+#include "../Traffic.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+void testPhotos() {
+  using namespace tracker;
+  Aircraft a;
+  char url[128]{};
+  Photo photo;
+  assert(!photos::requestUrl(a,url));
+  strcpy(a.hex,"~A0B1C2");
+  assert(!photos::requestUrl(a,url));
+  strcpy(a.hex,"A0B1C2");
+  assert(photos::requestUrl(a,url) && !strcmp(url,"https://airport-data.com/api/ac_thumb.json?m=A0B1C2&n=1"));
+  strcpy(a.registration,"C-TEST");
+  assert(photos::requestUrl(a,url) && strstr(url,"&r=C-TEST"));
+  strcpy(a.registration,"C-TEST&x=x");
+  assert(!photos::requestUrl(a,url));
+
+  std::string origin="https://airport-data.com/";
+  std::string image=origin+"images/aircraft/thumbnails/000/123/123456.jpg";
+  std::string link=origin+"aircraft/photo/000123456";
+  auto parse=[&](const std::string& pic,const std::string& page,const std::string& author) {
+    std::string payload=R"({"status":200,"count":1,"data":[{"image":")"+pic+
+      R"(","link":")"+page+R"(","photographer":")"+author+R"("}]})";
+    return photos::metadata(payload.data(),payload.size(),photo,url);
+  };
+  assert(parse(image,link,"Test only"));
+  assert(image==url && link==photo.link && !strcmp(photo.credit,"Test only"));
+  assert(parse(origin+"images/aircraft/thumbnails/001/234/001234567.jpg",
+               origin+"aircraft/photo/001234567","Test"));
+  assert(!parse("https://airport-data.com.example/pic.jpg",link,"Test"));
+  assert(!parse(image+"?x=y",link,"Test"));
+  assert(!parse(origin+"images/aircraft/thumbnails/../123/123456.jpg",link,"Test"));
+  assert(!parse(image,link+"2","Test"));
+  assert(!parse(image,origin+"aircraft/photo/000123457","Test"));
+  assert(!parse(image,"javascript:alert()","Test"));
+  assert(!parse(image,link,""));
+  assert(!parse(image,link,std::string(81,'A')));
+  assert(!parse(image,link,"abc\\u0000def"));
+  assert(!photos::metadata("{}",2,photo,url));
+
+  // Minimal marker structure for dimension checks only, no third-party image.
+  uint8_t header[]={255,216,255,224,0,2,255,192,0,11,8,0,133,0,199,1,1,17,0,
+                    255,218,0,8,1,1,0,0,63,0,0,255,217};
+  int w=0,h=0;
+  assert(photos::dimensions(header,sizeof header,w,h) && w==199 && h==133);
+  for (size_t n=0;n<sizeof header;++n) assert(!photos::dimensions(header,n,w,h));
+  header[7]=194;
+  assert(!photos::dimensions(header,sizeof header,w,h));
+  header[7]=192;
+  header[13]=2;
+  assert(!photos::dimensions(header,sizeof header,w,h));
+  header[5]=255;
+  assert(!photos::dimensions(header,sizeof header,w,h));
+
+  uint16_t pixels[]={0xf800,0x07e0,0x001f,0xffff};
+  photos::fit(pixels,2,2,photo);
+  assert(!photo.pixels[0] && !photo.pixels[127]);
+  assert(photo.pixels[28]==0xf800 && photo.pixels[99]==0x07e0);
+  assert(photo.pixels[71*128+28]==0x001f && photo.pixels[71*128+99]==0xffff);
+  photo.size=12;
+  strcpy(photo.hex,"A0B1C2");
+  assert(!fetchPhoto(a,photo) && !photo.size && !photo.hex[0]);
+  std::puts("PASS: photo identifiers, host and credit validation, bounded baseline JPEG and RGB565 fitting");
+}

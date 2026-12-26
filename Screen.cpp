@@ -3,6 +3,7 @@
 #include "Book.h"
 #include "Map.h"
 #include "Airports.h"
+#include "Photos.h"
 #include "Insights.h"
 #include <algorithm>
 #include <cstdio>
@@ -316,7 +317,7 @@ void scope(const View& v) {
       int tw=sizeOf(caption,a.callsign)+9, th=full?31:17;
       char alt[18]="--";
       if (std::isfinite(a.altitude))
-        snprintf(alt,sizeof alt,"%.0f %s",a.altitude*(v.options.metric?.3048:1),v.options.metric?"m":"ft");
+        snprintf(alt,sizeof alt,"%.0f %s",a.altitude*(v.options.meters()?.3048:1),v.options.meters()?"m":"ft");
       if (full) tw=std::max(tw,sizeOf(caption,alt)+9);
       int side=px[i]>=x ? 1:-1;
       Rect spots[]={{px[i]+14,py[i]-th/2,tw,th},{px[i]-14-tw,py[i]-th/2,tw,th},
@@ -352,7 +353,7 @@ void scope(const View& v) {
     if (mapped) { box(5,44,88,59,bar); box(379,44,96,63,bar); }
     button(5,5,88,38,tr("< Back","< Retour"),ink);
     char s[25];
-    snprintf(s,sizeof s,"%d %s",int(lroundf(v.range()*(v.options.metric?1.852f:1.f))),v.options.metric?"km":"NM");
+    snprintf(s,sizeof s,"%d %s",int(lroundf(v.range()*v.options.distanceFactor())),v.options.distanceUnit());
     button(387,5,88,38,s,blue);
     button(5,110,88,36,v.follow || v.panX || v.panY ? tr("Center","Centrer"):tr("Follow","Suivre"),v.follow?gold:aqua);
     button(387,110,88,36,v.options.autoZoom?tr("Fit on","Ajusté"):tr("Fit off","Ajuster"),v.options.autoZoom?gold:blue);
@@ -363,16 +364,16 @@ void scope(const View& v) {
     text(12,62,body,v.label,ink);
     text(12,80,caption,v.demo?"DEMO":v.status?tr("OFFLINE","HORS LIGNE"):v.options.estimate?tr("LIVE + EST","DIRECT EST"):tr("LIVE","DIRECT"),v.demo || v.status?gold:aqua);
     text(12,97,caption,"adsb.fi",dim);
-    text(388,64,caption,v.options.metric?"< 3048 m":"< 10k ft",aqua);
-    text(388,82,caption,v.options.metric?"3048-7620 m":"10-25k ft",blue);
-    text(388,100,caption,v.options.metric?"> 7620 m":"> 25k ft",violet);
+    text(388,64,caption,v.options.meters()?"< 3048 m":"< 10k ft",aqua);
+    text(388,82,caption,v.options.meters()?"3048-7620 m":"10-25k ft",blue);
+    text(388,100,caption,v.options.meters()?"> 7620 m":"> 25k ft",violet);
     if (n) button(149,234,182,36,v.at(v.selected).callsign,gold);
     else center(240,154,body,tr("No matching flights","Aucun vol correspondant"),ink);
   } else {
     button(4,189,69,32,layer,aqua);
     char range[14];
-    snprintf(range,sizeof range,"%d %s",int(lroundf(v.range()*(v.options.metric?1.852f:1.f))),
-             v.options.metric ? "km":"NM");
+    snprintf(range,sizeof range,"%d %s",int(lroundf(v.range()*v.options.distanceFactor())),
+             v.options.distanceUnit());
     button(77,189,98,32,range,blue);
     button(179,189,50,32,tr("Full","Plein"),aqua);
   }
@@ -426,10 +427,10 @@ void details(const View& v) {
   snprintf(name,sizeof name,"%s   /   %s",a.type[0]?a.type:"----",a.registration[0]?a.registration:a.hex);
   fit(248,76,216,body,name,ink);
   box(248,86,216,1,line);
-  bool m=v.options.metric;
+  bool m=v.options.meters();
   field(248,103,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
-  field(370,103,tr("Speed","Vitesse"),a.speed*(m?1.852f:1.f),m?"km/h":"kt");
-  field(248,151,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
+  field(370,103,tr("Speed","Vitesse"),a.speed*v.options.distanceFactor(),v.options.speedUnit());
+  field(248,151,"Distance",a.distance*v.options.distanceFactor(),v.options.distanceUnit(),true);
   field(370,151,tr("Track","Cap"),a.track,"deg");
   if (std::isfinite(a.rate) && fabsf(a.rate)>=100) {
     int d=a.rate>0?-1:1;
@@ -448,11 +449,11 @@ const char* kindName(Category value) {
 }
 
 void flights(const View& v) {
-  bool m=v.options.metric;
+  bool m=v.options.meters();
   status(v,12);
   text(215,20,caption,m?"ALT  m":"ALT  ft",dim);
-  text(310,20,caption,m?"SPD  km/h":"SPD  kt",dim);
-  text(398,20,caption,m?"DIST  km":"DIST  NM",dim);
+  text(310,20,caption,m?"SPD  km/h":v.options.imperial()?"SPD  mph":"SPD  kt",dim);
+  text(398,20,caption,m?"DIST  km":v.options.imperial()?"DIST  mi":"DIST  NM",dim);
   int n=v.count();
   if (!n) center(240,121,metric,v.status?tr("Waiting for data","En attente"):tr("No aircraft in range","Aucun avion en vue"),ink);
   for (int j=0; j<rowsPerPage && j+v.pageStart<n; ++j) {
@@ -465,7 +466,7 @@ void flights(const View& v) {
     text(145,y+24,caption,a.type,dim);
     char s[20];
     for (int k=0;k<3;++k) {
-      float value=k==0 ? a.altitude*(m?.3048f:1.f) : (k==1?a.speed:a.distance)*(m?1.852f:1.f);
+      float value=k==0 ? a.altitude*(m?.3048f:1.f) : (k==1?a.speed:a.distance)*v.options.distanceFactor();
       if (std::isfinite(value)) snprintf(s,sizeof s,k==2?"%.1f":"%.0f",value);
       else strcpy(s,"--");
       text(215+95*k,y+24,body,s,ink);
@@ -505,7 +506,6 @@ void silhouette(Shape kind,int x,int y,Color c) {
 
 void prediction(const View& v,const Aircraft& a,int y,bool past) {
   auto p=approach(a,v.age);
-  bool m=v.options.metric;
   box(13,y,454,59,panel);
   field(24,y+20,tr("Bearing","Azimut"),p.bearing,"deg");
   bool future=!v.status && !past && std::isfinite(p.seconds);
@@ -513,7 +513,7 @@ void prediction(const View& v,const Aircraft& a,int y,bool past) {
     text(170,y+34,body,tr("No upcoming pass estimate","Aucun passage prévu"),dim);
     return;
   }
-  field(145,y+20,tr("Est. closest","Min. prévu"),p.miss*(m?1.852f:1.f),m?"km":"NM",true);
+  field(145,y+20,tr("Est. closest","Min. prévu"),p.miss*v.options.distanceFactor(),v.options.distanceUnit(),true);
   char eta[24];
   int seconds=lroundf(p.seconds);
   snprintf(eta,sizeof eta,"%d:%02d",seconds/60,seconds%60);
@@ -527,87 +527,205 @@ void overheadPage(const View& v) {
   if (i<0) { center(238,129,metric,tr("No matching aircraft","Aucun avion en vue"),dim); return; }
   auto& a=v.at(i);
   auto p=approach(a,v.age);
-  bool m=v.options.metric;
+  bool m=v.options.meters();
   const char* title=v.status || a.seen+v.age>=30?tr("Last contact","Dernier signal"):a.distance<=2?tr("Overhead","Survol"):p.miss<=2?tr("Next pass","Prochain vol"):tr("Nearest","Plus proche");
   center(183,26,body,title,gold);
   text(14,81,sizeOf(hero,a.callsign)>193?metric:hero,a.callsign,ink);
   fit(15,107,177,body,model(a),blue);
   field(212,70,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
-  field(346,70,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
+  field(346,70,"Distance",a.distance*v.options.distanceFactor(),v.options.distanceUnit(),true);
   prediction(v,a,128,false);
   center(240,212,body,tr("Open aircraft details  >","Voir la fiche  >"),aqua);
 }
 
+// Each card shares the same tabs and actions. Keep values and units inside
+// their own cells even for long callsigns and outlying measurements.
+void datum(int column,int row,const char* label,const char* value,Color c) {
+  int x=120*column+10,y=82+47*row;
+  fit(x,y+15,108,caption,label,dim);
+  fit(x,y+36,108,body,*value?value:"--",c);
+}
+
+void measure(int col,int row,const char* label,float value,const char* unit,int digits=0) {
+  char s[32]="--";
+  if (std::isfinite(value))
+    snprintf(s,sizeof s,"%.*f%s%s",digits,value,*unit?" ":"",unit);
+  datum(col,row,label,s,ink);
+}
+
+void vitals(const Aircraft& a,const Options& o) {
+  bool m=o.meters();
+  measure(0,2,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
+  measure(1,2,tr("Ground speed","Vitesse sol"),a.speed*o.distanceFactor(),o.speedUnit());
+  measure(2,2,"Distance",a.distance*o.distanceFactor(),o.distanceUnit(),1);
+  const char* trend=!std::isfinite(a.rate)?tr("Vertical rate","Taux vertical"):
+    a.rate>=100?tr("Climbing","Montée"):a.rate<=-100?tr("Descending","Descente"):tr("Level","Stable");
+  measure(3,2,trend,a.rate*(m?.00508f:1.f),m?"m/s":"ft/min",m);
+}
+
+void overview(const View& v) {
+  const auto& a=v.detail;
+  if (!drawLogo(frame,10,88,a)) {
+    box(10,88,48,48,active);
+    plane(34,112,45,blue,1.9f,shape(a));
+  }
+  fit(68,105,250,body,*airline(a)?airline(a):tr("Operator unknown","Exploitant inconnu"),ink);
+  fit(68,126,254,body,model(a),blue);
+  char line1[80];
+  snprintf(line1,sizeof line1,"%s     %s",*a.registration?a.registration:"--",*a.type?a.type:"--");
+  fit(11,151,315,body,line1,ink);
+  int age=v.aircraftAge(a);
+  if (age>=0) snprintf(line1,sizeof line1,tr("Built %u   /   ~%d yr","Année %u   /   ~%d ans"),a.year,age);
+  else if (a.year) snprintf(line1,sizeof line1,tr("Built %u","Année %u"),a.year);
+  else snprintf(line1,sizeof line1,"%s",kindName(category(a)));
+  fit(11,171,191,caption,line1,dim);
+  if (special(a)) text(211,151,caption,tr("Special","Spécial"),gold);
+  if (v.photo && v.photo->size && !strcmp(v.photo->hex,a.hex) && !v.history && !v.lost && !v.status) {
+    for (int y=0;y<72;y++) memcpy(frame+(85+y)*width+341,v.photo->pixels+y*128,256);
+    snprintf(line1,sizeof line1,"Airport-Data.com / %.48s",v.photo->credit);
+    fit(206,171,265,caption,line1,dim);
+  } else {
+    silhouette(shape(a),402,123,blue);
+    const char* label=v.history?tr("History","Historique"):v.lost?tr("Last seen","Dernier vol"):
+      v.demo?"DEMO":v.status?tr("Stale","Ancien"):*v.route.from?v.routeLabel:kindName(category(a));
+    fit(326,171,148,caption,label,aqua);
+  }
+  box(0,177,width,46,panel);
+  vitals(a,v.options);
+}
+
 void routeView(const View& v) {
   const auto& r=v.route;
-  auto& a=v.detail;
-  const char* make=manufacturer(a);
-  const char* info=kindName(category(a));
-  Movement guess=v.status || v.history || v.lost || v.demo || v.age+a.seen>20 ?
-      Movement::Unknown:yulMovement(a);
-  if (guess==Movement::Arrival) info=tr("Likely YUL arrival","Arrivée YUL possible");
-  if (guess==Movement::Departure) info=tr("Likely YUL departure","Départ YUL possible");
-  fit(15,64,227,body,*make?make:model(a),blue);
-  fit(260,64,207,body,info,gold);
-  if (*r.from && !v.status && !v.history && !v.lost) {
+  const auto& a=v.detail;
+  const auto& o=v.options;
+  bool live=!v.history && !v.lost && !v.status && !v.demo;
+  bool has=live && *r.from && *r.to;
+  auto pass=approach(a,v.age);
+  char s[96];
+  if (has) {
     for (int i=0;i<2;++i) {
-      int x=15+i*235;
+      int x=i?322:10;
       auto country=i?r.toCountry:r.fromCountry;
-      if (!drawFlag(frame,x,77,country)) text(x,91,caption,country,dim);
-      text(x+35,91,body,i?r.to:r.from,aqua);
-      fit(x,112,221,caption,i?r.toName:r.fromName,ink);
+      if (!drawFlag(frame,x,93,country)) text(x,107,caption,country,dim);
+      text(x+32,109,metric,i?r.to:r.from,aqua);
+      fit(x,130,146,caption,i?r.toName:r.fromName,ink);
     }
-    arrow(223,84,1,dim);
+    RouteMap map;
+    if (routeMap(r,a,map)) {
+      auto x=[](RoutePoint p){ return 176+int(lroundf(126*p.x)); };
+      auto y=[](RoutePoint p){ return 98+int(lroundf(42*p.y)); };
+      box(161,84,156,70,panel);
+      for (int i=1;i<=16;++i) {
+        const auto& f=map.path[i-1];const auto& t=map.path[i];
+        stroke(x(f),y(f),x(t),y(t),aqua);
+      }
+      ring(x(map.path[0]),y(map.path[0]),4,aqua);
+      ring(x(map.path[16]),y(map.path[16]),4,blue);
+      plane(x(map.plane),y(map.plane),a.track,gold,1.05f);
+      text(301,98,caption,"N",dim);
+    } else arrow(240,110,1,aqua);
+    auto p=routeProgress(r,a,v.age);
+    if (std::isfinite(p.fraction)) {
+      box(11,157,458,3,line);
+      box(11,157,lroundf(p.fraction*458),3,aqua);
+      snprintf(s,sizeof s,tr("Est. %.0f%%   /   %.0f %s left","Est. %.0f%%   /   %.0f %s restants"),
+               p.fraction*100,p.remainingNM*o.distanceFactor(),o.distanceUnit());
+      fit(10,179,265,body,s,ink);
+    }
+    if (std::isfinite(p.seconds) && v.clockReady) {
+      uint32_t minutes=(v.utc+uint32_t(lroundf(p.seconds)))/60;
+      snprintf(s,sizeof s,"ETA ~%02u:%02u UTC",unsigned(minutes/60%24),unsigned(minutes%60));
+      fit(290,179,183,body,s,gold);
+    }
+    text(10,149,caption,tr("Possible route","Trajet possible"),dim);
+    if (*r.flightNumber) text(323,149,caption,r.flightNumber,blue);
   } else {
-    center(240,95,body,v.demo?tr("Simulated flight","Vol simulé"):v.history || v.lost || v.status?
-      tr("No current route","Trajet indisponible"):v.routeLabel[0]?v.routeLabel:tr("Looking up...","Recherche..."),dim);
+    auto movement=live && v.age+a.seen<=20 ? yulMovement(a):Movement::Unknown;
+    const char* info=movement==Movement::Arrival?tr("Likely YUL arrival","Arrivée YUL possible"):
+      movement==Movement::Departure?tr("Likely YUL departure","Départ YUL possible"):kindName(category(a));
+    center(240,110,body,info,blue);
+    center(240,135,body,v.demo?tr("Simulated flight","Vol simulé"):!live?tr("No current route","Trajet indisponible"):
+           *v.routeLabel?tr("Route unavailable","Trajet indisponible"):tr("Looking up route...","Recherche du trajet..."),dim);
+    fit(12,174,455,body,model(a),ink);
   }
-  prediction(v,a,123,v.lost || v.history);
-  button(0,184,244,40,tr("<  Aircraft overview","<  Fiche de l'avion"),aqua);
-  char watch[32];
-  bool watching=v.book && v.book->watches(a);
-  snprintf(watch,sizeof watch,watching?tr("Unwatch %s","Retirer %s"):tr("Watch %s","Alerte %s"),a.type);
-  button(246,184,234,40,*a.type?watch:tr("Unknown type","Type inconnu"),watching?gold:*a.type?aqua:dim);
+  box(0,186,width,37,panel);
+  snprintf(s,sizeof s,tr("Bearing %.0f deg","Azimut %.0f deg"),pass.bearing);
+  fit(10,209,137,caption,s,blue);
+  if (!v.history && !v.lost && !v.status && std::isfinite(pass.seconds)) {
+    int t=lroundf(pass.seconds);
+    snprintf(s,sizeof s,tr("Closest ~%.1f %s in %d:%02d","Minimum ~%.1f %s dans %d:%02d"),
+             pass.miss*o.distanceFactor(),o.distanceUnit(),t/60,t%60);
+    fit(155,209,315,body,s,gold);
+  } else fit(155,209,315,caption,tr("No upcoming pass estimate","Aucun passage prévu"),dim);
+}
+
+void telemetry(const Aircraft& a,const Options& o) {
+  bool m=o.meters();
+  float alt=m?.3048f:1.f,spd=o.distanceFactor();
+  box(0,129,width,46,panel);
+  measure(0,0,"Altitude",a.altitude*alt,m?"m":"ft");
+  measure(1,0,tr("Geometric","Géométrique"),a.geometric*alt,m?"m":"ft");
+  measure(2,0,tr("Selected alt.","Alt. choisie"),a.selectedAltitude*alt,m?"m":"ft");
+  measure(3,0,tr("Vertical rate","Taux vertical"),a.rate*(m?.00508f:1.f),m?"m/s":"ft/min",m);
+  measure(0,1,tr("Ground speed","Vitesse sol"),a.speed*spd,o.speedUnit());
+  measure(1,1,tr("Indicated","Indiquée"),a.ias*spd,o.speedUnit());
+  measure(2,1,tr("True airspeed","Vitesse vraie"),a.tas*spd,o.speedUnit());
+  measure(3,1,"Mach",a.mach,"",3);
+  measure(0,2,tr("Track","Route"),a.track,"deg");
+  bool useTrue=std::isfinite(a.heading);
+  measure(1,2,useTrue?tr("True heading","Cap vrai"):tr("Mag. heading","Cap magn."),useTrue?a.heading:a.magHeading,"deg");
+  measure(2,2,tr("Selected hdg.","Cap choisi"),a.selectedHeading,"deg");
+  measure(3,2,tr("Roll","Roulis"),a.roll,"deg",1);
+}
+
+void technical(const View& v) {
+  const auto& a=v.detail;
+  const auto& o=v.options;
+  box(0,129,width,46,panel);
+  text(10,97,caption,tr("Owner / operator","Propriétaire / exploitant"),dim);
+  fit(10,118,270,body,*a.owner?a.owner:"--",ink);
+  fit(286,97,185,caption,a.source,dim);
+  fit(286,118,186,body,a.hex,aqua);
+  datum(0,1,"Squawk",a.squawk,ink);
+  bool normal=!strcmp(a.emergency,"NONE");
+  datum(1,1,tr("Emergency","Urgence"),normal?tr("None","Aucune"):a.emergency,
+        *a.emergency && !normal?gold:ink);
+  measure(2,1,tr("Signal","Signal"),a.rssi,"dBFS",1);
+  measure(3,1,"QNH",o.pressure(a.qnh),o.imperial()?"inHg":"hPa",o.imperial()?2:0);
+  measure(0,2,tr("Wind from","Vent de"),a.windDir,"deg");
+  measure(1,2,tr("Wind speed","Vent"),a.windSpeed*o.distanceFactor(),o.speedUnit());
+  measure(2,2,tr("Air temp.","Temp. air"),o.temperature(a.oat),o.imperial()?"F":"C",1);
+  measure(3,2,tr("Position age","Age position"),v.history || v.lost?NAN:a.seen+v.age,"s",1);
 }
 
 void card(const View& v) {
-  auto& a=v.detail;
-  bool m=v.options.metric;
-  button(0,0,99,41,tr("< Back","< Retour"),aqua);
-  button(380,0,100,41,tr("Locate","Localiser"),aqua);
-  center(240,27,metric,a.callsign,gold);
-  const char* company=airline(a);
-  if (v.insights) routeView(v);
-  else {
-  if (!drawLogo(frame,14,53,a)) {
-    box(14,53,48,48,active);
-    if (*airline(a)) {
-      char code[4]{};
-      memcpy(code,a.callsign,3);
-      center(38,82,body,code,aqua);
-    } else plane(38,77,42,blue,2);
+  const auto& a=v.detail;
+  const char* titles[]={tr("Overview","Aperçu"),tr("Flight","Vol"),tr("Telemetry","Télémétrie"),tr("Technical","Technique")};
+  button(0,0,102,40,tr("< Back","< Retour"),aqua);
+  button(378,0,102,40,tr("Locate","Localiser"),aqua);
+  char title[38];
+  const char* tag=v.history?tr("History","Historique"):v.lost?tr("Last seen","Perdu"):v.demo?"DEMO":v.status?tr("Stale","Ancien"):"";
+  snprintf(title,sizeof title,"%s%s%s",a.callsign,*tag?"   /   ":"",tag);
+  center(240,27,sizeOf(metric,title)>265?body:metric,title,gold);
+  for (int i=0;i<4;i++) {
+    bool activeTab=i==v.detailTab;
+    box(120*i,42,119,38,activeTab?active:panel);
+    if (activeTab) box(120*i,77,119,3,aqua);
+    center(120*i+60,66,body,titles[i],activeTab?aqua:dim);
   }
-  fit(73,71,278,body,*company?company:tr("Operator unknown","Exploitant inconnu"),ink);
-  fit(73,94,278,body,model(a),dim);
-  silhouette(shape(a),412,89,blue);
-  char buf[64];
-  snprintf(buf,sizeof buf,"%s   /   %s   /   %s",a.type[0]?a.type:"--",a.registration[0]?a.registration:"--",a.hex);
-  fit(15,123,325,body,buf,ink);
-  text(15,146,caption,v.history?tr("History","Historique"):v.lost?tr("Last seen","Dernier vol"):v.demo?"Demo":v.status?tr("Stale","Ancien"):tr("Schedule","Trajet"),dim);
-  fit(94,146,224,body,v.history?tr("Saved observation","Vol enregistré"):v.lost?tr("No longer in feed","Signal perdu"):v.demo?tr("Simulated flight","Vol simulé"):
-      v.status?tr("Waiting for feed","En attente"):v.routeLabel[0]?v.routeLabel:tr("Looking up...","Recherche..."),aqua);
-  if (special(a)) text(379,149,body,tr("Special","Spécial"),gold);
-  box(14,156,452,1,line);
-  const char* trend=!std::isfinite(a.rate)?tr("Rate","Taux"):a.rate>=100?tr("Climbing","Montée"):a.rate<=-100?tr("Descending","Descente"):tr("Level","Stable");
-  field(15,177,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
-  field(133,177,tr("Speed","Vitesse"),a.speed*(m?1.852f:1.f),m?"km/h":"kt");
-  field(243,177,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
-  field(352,177,trend,a.rate*(m?.00508f:1.f),m?"m/s":"ft/min",m);
-  center(240,219,caption,tr("Route & pass details  >","Trajet et survol  >"),aqua);
+  switch(v.detailTab) {
+    case 1: routeView(v);break;
+    case 2: telemetry(a,v.options);break;
+    case 3: technical(v);break;
+    default: overview(v);
   }
   bool f=v.book && v.book->favorites.has(a), op=v.book && v.book->favorites.has(a,true);
-  button(0,225,239,47,f?tr("Remove aircraft","Retirer cet avion"):tr("+ Favorite aircraft","+ Avion favori"),f?gold:aqua);
-  button(241,225,239,47,!*company?tr("No airline","Sans compagnie"):op?tr("Remove airline","Retirer la compagnie"):tr("+ Favorite airline","+ Compagnie favorite"),!*company?dim:op?gold:aqua);
+  button(0,225,159,47,f?tr("- Aircraft","- Avion"):tr("+ Aircraft","+ Avion"),f?gold:aqua);
+  button(160,225,159,47,!*airline(a)?tr("No airline","Sans compagnie"):op?tr("- Airline","- Compagnie"):tr("+ Airline","+ Compagnie"),!*airline(a)?dim:op?gold:aqua);
+  bool watching=v.book && v.book->watches(a);
+  char s[32];
+  snprintf(s,sizeof s,"%s %s",watching?tr("Unwatch","Retirer"):tr("Watch","Alerte"),a.type);
+  button(320,225,160,47,*a.type?s:tr("No type","Sans type"),!*a.type?dim:watching?gold:blue);
 }
 
 void logPage(const View& v) {
@@ -765,12 +883,12 @@ void ambientPage(const View& v) {
     fit(82,y+23,248,body,model(a),ink);
     silhouette(shape(a),413,y-2,blue);
     if (slides) fit(82,y+46,250,body,airline(a),dim);
-    bool m=v.options.metric;
+    bool m=v.options.meters();
     box(0,178,480,59,panel);
     box(150,188,1,38,line); box(305,188,1,38,line);
     field(21,199,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
-    field(179,199,tr("Speed","Vitesse"),a.speed*(m?1.852f:1.f),m?"km/h":"kt");
-    field(337,199,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
+    field(179,199,tr("Speed","Vitesse"),a.speed*v.options.distanceFactor(),v.options.speedUnit());
+    field(337,199,"Distance",a.distance*v.options.distanceFactor(),v.options.distanceUnit(),true);
   } else {
     box(0,129,480,64,panel);
     center(240,164,metric,tr("No matching aircraft","Aucun avion en vue"),dim);
@@ -914,7 +1032,7 @@ void settingsPage(const View& v) {
   snprintf(time,sizeof time,"%02d:%02d",v.hour(),int(v.utc/60%60));
   const char* values[]={themes[o.theme],bright,yes(o.autoDim),sleeps[o.sleep],yes(o.labels),
     yes(o.trails),yes(o.estimate),o.cycle?timer:tr("Off","Non"),yes(o.alerts),yes(o.sound),
-    o.metric?meters[o.altitude]:bands[o.altitude],o.metric?tr("Metric","Métrique"):"Aviation",zone,start,end,v.clockReady?time:tr("Not synced","Non réglée")};
+    o.meters()?meters[o.altitude]:bands[o.altitude],o.meters()?tr("Metric","Métrique"):o.imperial()?tr("Imperial","Impérial"):"Aviation",zone,start,end,v.clockReady?time:tr("Not synced","Non réglée")};
   for (int i=0;i<4;++i) {
     button(120*i,0,119,42,tabs[i],v.tab==i?aqua:dim);
     if (i==v.tab) box(120*i,40,119,3,aqua);

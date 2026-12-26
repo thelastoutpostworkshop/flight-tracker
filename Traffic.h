@@ -35,6 +35,7 @@ struct Traffic {
 };
 
 struct Book;
+struct Photo;
 enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live };
 enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome };
 
@@ -67,7 +68,9 @@ struct View {
   bool history = false, lost = false;
   char routeLabel[32]{};
   Route route{};
-  bool insights=false;
+  uint8_t detailTab=0;
+  const Photo* photo=nullptr;
+  int aircraftAge(const Aircraft& a) const;
   int overhead() const;
   char notice[32]{};
   uint32_t noticeStart = 0;
@@ -122,7 +125,8 @@ struct View {
 // pan or pinch cannot accidentally open a flight under the first finger.
 struct Touch {
   bool held=false, pending=false, dragged=false, multi=false;
-  bool control=false, released=false, wasAuto=false;
+  bool control=false, released=false, wasAuto=false, cardActive=false;
+  int swipe=0;
   int startX=0,startY=0,baseX=0,baseY=0;
   float span=0, midX=0, midY=0, initialNM=0;
   float lastSpan=0, lastX=0, lastY=0;

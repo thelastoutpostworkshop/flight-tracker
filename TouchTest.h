@@ -14,6 +14,7 @@ struct TouchTest {
   void expect(bool ok);
   Action tap(int x,int y);
   void run(uint16_t* frame);
+  void cards(uint16_t* frame);
   int anchorError=0;
   uint32_t zoomRenderUs=0, peakRenderUs=0, timedFrames=0;
   void zoom(uint16_t* frame);

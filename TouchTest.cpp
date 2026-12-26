@@ -145,10 +145,10 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.page==Page::Overhead && v.overhead()>=0);
   tap(200,100);
   expect(v.page==Page::Detail && v.back==Page::Overhead);
-  tap(156,144);
-  expect(v.insights);
-  expect(tap(362,204)==Action::Save && book.watches(v.detail));
-  expect(tap(362,204)==Action::Save && !book.watches(v.detail));
+  tap(156,61);
+  expect(v.detailTab==1);
+  expect(tap(372,244)==Action::Save && book.watches(v.detail));
+  expect(tap(372,244)==Action::Save && !book.watches(v.detail));
   tap(22,18); tap(25,18);
   expect(v.page==Page::Flights);
   for (int i=1;i<=6;++i)
@@ -162,7 +162,7 @@ void TouchTest::run(uint16_t* frame) {
   tap(300,88);
   expect(v.page==Page::Detail);
   expect(tap(99,243)==Action::Favorite && book.favorites.has(v.detail));
-  expect(tap(357,243)==Action::Favorite && book.favorites.has(v.detail,true));
+  expect(tap(254,243)==Action::Favorite && book.favorites.has(v.detail,true));
   tap(34,18);
   tap(236,250);
   expect(v.page==Page::Log);
@@ -193,7 +193,12 @@ void TouchTest::run(uint16_t* frame) {
   expect(!v.options.alerts);
   expect(tap(420,111)==Action::Preview && v.options.sound);
   tap(440,159); tap(435,197);
-  expect(v.options.altitude==1 && v.options.metric);
+  expect(v.options.altitude==1 && v.options.meters());
+  const auto selected=v.selected;
+  const auto origin=v.origin;
+  expect(tap(440,197)==Action::Save && v.options.imperial() && !strcmp(v.options.speedUnit(),"mph"));
+  expect(v.options.altitude==1 && v.selected==selected && v.origin.lat==origin.lat && v.origin.lon==origin.lon);
+  expect(tap(240,197)==Action::Save && v.options.meters());
   tap(440,21);
   tap(400,71);
   expect(v.options.utcOffset==-4);

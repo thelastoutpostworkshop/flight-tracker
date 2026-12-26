@@ -12,7 +12,7 @@ for (const paired of [false,true]) {
   const fields={}, ids={}, calls=[];
   function element(){
     const children = [];
-    return {value:'',children,append(...args){children.push(...args)},add(o){children.push(o)},
+    return {value:'',children,options:children,append(...args){children.push(...args)},add(o){children.push(o)},
             replaceChildren(){children.length=0},setCustomValidity(message){this.error=message},
             addEventListener(){},setAttribute(k,v){this[k]=v}};
   }
@@ -49,6 +49,15 @@ for (const paired of [false,true]) {
   assert.equal(fields.pass.disabled,!paired);
   assert.equal(ids.location.hidden,!paired);
   assert.equal(fields.utcOffset.children.length,27);
+  assert.equal(fields.metric.options.length,3);
+  assert.equal(fields.metric.value,1);
+  assert.equal(fields.zoom.options[1].text,'46.3 km');
+  assert.equal(fields.altitude.options[1].text,'Below 3 048 m');
+  fields.metric.value=2;fields.metric.onchange();
+  assert.equal(fields.zoom.options[1].text,'28.8 mi');
+  assert.equal(fields.altitude.options[1].text,'Below 10 000 ft');
+  fields.metric.value=0;fields.metric.onchange();
+  assert.equal(fields.zoom.options[1].text,'25 NM');
   assert.equal(fields.nightStart.value,22);
   assert.equal(ids.radar.children.length,5);
   assert.equal(fields.watch.value,'A320');
@@ -107,4 +116,4 @@ for (const paired of [false,true]) {
   assert.equal(calls[2][1].headers['X-Session'],'example-token');
   assert.equal(meter.value,100);
 }
-console.log('PASS dashboard controls, airport shortcuts, upload size, session, chunks and status');
+console.log('PASS dashboard controls, three unit systems, airport shortcuts, upload size, session, chunks and status');

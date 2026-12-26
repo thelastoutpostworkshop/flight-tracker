@@ -1,0 +1,29 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+namespace tracker {
+struct Aircraft;
+
+// Allocate in PSRAM. The network worker owns this until publication.
+struct Photo {
+  char hex[9]{}, credit[81]{}, link[129]{};
+  uint16_t pixels[128*72]{};
+  size_t size=0;
+  uint8_t jpeg[32768]{};
+};
+
+bool photoEligible(const Aircraft& a);
+// Blocking, network worker only. A failed lookup leaves size and hex empty.
+bool fetchPhoto(const Aircraft& a,Photo& out);
+
+namespace photos {
+#ifdef ARDUINO_ARCH_ESP32
+bool selfTest();
+#endif
+bool requestUrl(const Aircraft& a,char (&url)[128]);
+bool metadata(const char* body,size_t length,Photo& out,char (&image)[128]);
+bool dimensions(const uint8_t* jpeg,size_t length,int& width,int& height);
+void fit(const uint16_t* rgb,int width,int height,Photo& out);
+}
+} // namespace tracker

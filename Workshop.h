@@ -9,13 +9,63 @@
 #include "TouchTest.h"
 #include "TestCommand.h"
 #include "Airports.h"
+#include "LastAirport.h"
+#include "WebGuard.h"
+#include "Details.h"
+#include "WebDashboard.h"
+#include "Photos.h"
 #include "Screen.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <Preferences.h>
 #include <esp_random.h>
 #include <new>
 
 namespace tracker::workshop {
+inline bool stationRoundTrip(JsonDocument& response) {
+  constexpr char ns[]="flight-tracker", airportKey[]="test-airport", optionsKey[]="test-options";
+  // Keep a separate handle for cleanup even if reopening the test fails.
+  // Never replace existing keys, including remnants from an interrupted test.
+  Preferences cleanup,prefs;
+  if (!cleanup.begin(ns,false) || !prefs.begin(ns,false)) {
+    response["message"]="Preferences unavailable";
+    return false;
+  }
+  if (cleanup.isKey(airportKey) || cleanup.isKey(optionsKey)) {
+    response["message"]="Temporary test keys already exist";
+    return false;
+  }
+  const Settings home{};
+  Options options;
+  options.metric=2;
+  bool wrote=station::save(prefs,airportKey,home,"YQB") &&
+             prefs.putBytes(optionsKey,&options,sizeof options)==sizeof options;
+  prefs.end();
+  bool airport=false,units=false;
+  if (wrote && prefs.begin(ns,true)) {
+    auto site=station::recall(prefs,airportKey,home);
+    airport=!strcmp(site.code(),"YQB") && !strcmp(site.icao,"CYQB") &&
+            fabs(site.lat-46.7911)<1e-6 && fabs(site.lon+71.3933)<1e-6;
+    uint8_t raw[sizeof options];
+    Options loaded;
+    units=prefs.getBytes(optionsKey,raw,sizeof raw)==sizeof raw &&
+          web::decodeOptions(loaded,raw,sizeof raw) && loaded.imperial();
+    prefs.end();
+  }
+  bool removedAirport=station::save(cleanup,airportKey,home,"");
+  bool removedOptions=!cleanup.isKey(optionsKey) || cleanup.remove(optionsKey);
+  bool clean=removedAirport && removedOptions &&
+             !cleanup.isKey(airportKey) && !cleanup.isKey(optionsKey);
+  auto m=response["metrics"].to<JsonObject>();
+  m["written"]=wrote;
+  m["airport"]=airport;
+  m["imperial"]=units;
+  m["cleanup"]=clean;
+  if (!clean) response["message"]="Temporary key cleanup failed";
+  else if (!airport || !units) response["message"]="Preferences round trip failed";
+  return airport && units && clean;
+}
+
 inline void request(const char* line,bool sensor,bool selfCheck,const View& current) {
   const auto r=parseRequest(line);
   if (r.kind==Command::Ignore) return;
@@ -24,7 +74,13 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   response["id"]=r.id;
   bool passed=false;
   if (r.kind==Command::Invalid) {
-    response["message"]="Expected touch {}, zoom {}, airport {code, map?} or health {live?}";
+    response["message"]="Expected touch, zoom, cards, station or media with {}, airport {code, map?} or health {live?}";
+  } else if (r.kind==Command::Station) {
+    passed=stationRoundTrip(response);
+  } else if (r.kind==Command::Media) {
+    passed=photos::selfTest();
+    response["metrics"]["jpeg"]=passed;
+    if (!passed) response["message"]="JPEG decoder check failed";
   } else if (r.kind==Command::Health) {
     // Inspect the running tracker without disclosing the station or credentials.
     const bool live=!current.demo && current.clockReady && current.traffic &&
@@ -38,8 +94,28 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
     m["heap"]=ESP.getFreeHeap();
     m["psram"]=ESP.getFreePsram();
     m["uptime_s"]=millis()/1000;
-    passed=sensor && selfCheck && (!r.live || live);
-    if (!passed) response["message"]=!sensor || !selfCheck ? "Startup checks failed":"Waiting for a live feed";
+    // Exercise the real read-only payloads without opening sharing or
+    // sending any identifiers, positions, credentials or photos over USB.
+    bool dashboard=true;
+    if (live && r.live) {
+      const size_t capacity=4096+256*current.count();
+      auto* body=static_cast<char*>(ps_malloc(capacity));
+      dashboard=body && portal::liveSnapshot(current,60,body,capacity)>0;
+      int checked=0;
+      for (int i=0;dashboard && i<current.count();i++) {
+        const auto& plane=current.at(i);
+        const auto extra=lookupDetails(plane,false);
+        const Route empty{};
+        dashboard=detailSnapshot(current,plane,extra.route?*extra.route:empty,
+                                 extra.photo,extra.pending,body,4096)>0;
+        if (dashboard) ++checked;
+      }
+      free(body);
+      m["dashboard"]=dashboard;
+      m["details"]=checked;
+    }
+    passed=sensor && selfCheck && dashboard && (!r.live || live);
+    if (!passed) response["message"]=!sensor || !selfCheck ? "Startup checks failed":!dashboard?"Dashboard payload failed":"Waiting for a live feed";
   } else {
     void* storage=ps_malloc(sizeof(TouchTest));
     auto* buffer=static_cast<uint16_t*>(ps_malloc(width*height*2));
@@ -65,7 +141,8 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
           m["draw_avg_us"]=t->zoomRenderUs/t->timedFrames;
           m["draw_max_us"]=t->peakRenderUs;
         }
-      } else t->run(buffer);
+      } else if (r.kind==Command::Cards) t->cards(buffer);
+      else t->run(buffer);
       m["checks"]=t->checks;
       m["failures"]=t->failures;
       m["first"]=t->first;
@@ -92,7 +169,7 @@ inline void tick(const char* build,bool sensor,bool selfCheck,const View& curren
   static bool discard;
   if (!Serial) return;
   if (millis()-last>=1500 && Serial.availableForWrite()>=128) {
-    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","airport","health"]})" "\n",
+    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","cards","airport","station","media","health"]})" "\n",
                   build,(unsigned long)boot);
     last=millis();
   }

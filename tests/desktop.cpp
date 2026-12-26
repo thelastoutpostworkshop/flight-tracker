@@ -15,6 +15,7 @@ void testFeed();
 void testAirports();
 void testSerial();
 void testStation();
+void testPhotos();
 void testMap();
 void testInfo();
 void testWeb();
@@ -83,6 +84,13 @@ bool touchSuite() {
     return false;
   }
   std::printf("PASS: %d zoom checks, %d frames, %d px max anchor error\n",zoom.checks,zoom.renders,zoom.anchorError);
+  TouchTest cards;
+  cards.cards(scratch);
+  if (cards.failures) {
+    std::fprintf(stderr,"FAIL: flight card check #%d, %d failures out of %d checks\n",cards.first,cards.failures,cards.checks);
+    return false;
+  }
+  std::printf("PASS: %d flight card checks, %d frames\n",cards.checks,cards.renders);
   TouchTest wrongMap;
   wrongMap.airport(scratch,"CYQB",false);
   assert(wrongMap.failures==1 && wrongMap.mapped);
@@ -360,6 +368,7 @@ int main(int argc, char** argv) {
   testAirports();
   testSerial();
   testStation();
+  testPhotos();
   geometry();
   filtersAndSelection();
   zoomTransitions();
@@ -449,8 +458,16 @@ int main(int argc, char** argv) {
   render(argv[1], "map-small", v);
   v.open(v.at(v.selected));
   render(argv[1], "detail", v);
-  v.insights=true;
+  v.detailTab=1;
   render(argv[1], "insights", v);
+  v.detailTab=2;
+  render(argv[1], "telemetry", v);
+  v.detailTab=3;
+  render(argv[1], "technical", v);
+  v.options.metric=2;
+  render(argv[1], "imperial", v);
+  v.options.metric=0;
+  v.detailTab=0;
   v.page=Page::Overhead;
   render(argv[1], "overhead", v);
   v.page = Page::Log;
@@ -511,11 +528,13 @@ int main(int argc, char** argv) {
   render(argv[1],"offline",v);
   v.status=nullptr;
   v.open(v.at(0));
-  v.insights=true;
-  v.route={"YUL","JFK","Montreal","New York","CA","US"};
+  v.detailTab=1;
+  v.route={"YUL","YQB","Montreal","Quebec City","CA","CA","AC418",45.4706,-73.7408,46.7911,-71.3933};
+  v.detail.lat=46.11; v.detail.lon=-72.62; v.detail.track=52;
+  v.age=0; v.detail.seen=1; v.clockReady=true;
   render(argv[1],"route-fixture",v);
   v.options.french=true;
-  v.insights=false;
+  v.detailTab=0;
   render(argv[1],"detail-fr",v);
   v.page=Page::Stats;
   v.statsTab=2;

@@ -1,4 +1,6 @@
 #include "../Options.h"
+#include "../Details.h"
+#include "../Photos.h"
 #include "../WebDashboard.h"
 #include "../WebGuard.h"
 #include <cassert>
@@ -24,6 +26,15 @@ void testWeb() {
   raw[offsetof(Options,french)]=2;
   assert(!decodeOptions(restored,raw,sizeof raw));
   assert(!decodeOptions(restored,raw,sizeof raw+1));
+  memcpy(raw,&o,sizeof raw);
+  raw[offsetof(Options,metric)]=2;
+  assert(decodeOptions(restored,raw,sizeof raw) && restored.imperial() && !restored.meters());
+  assert(fabsf(restored.distanceFactor()*100-115.078f)<.001f);
+  assert(!strcmp(restored.speedUnit(),"mph") && !strcmp(restored.distanceUnit(),"mi"));
+  assert(restored.temperature(0)==32 && fabsf(restored.pressure(1013.25f)-29.92f)<.01f);
+  assert(!decodeOptions(restored,raw,legacySize));
+  raw[offsetof(Options,metric)]=3;
+  assert(!decodeOptions(restored,raw,sizeof raw));
   LiveGate gate;
   const char* pin="01234567";
   assert(!gate.accept(0,true,pin,pin));
@@ -49,6 +60,7 @@ void testWeb() {
     Traffic scan;
     v.traffic=&scan;
     v.preciseNM=18.75f;
+    v.options.metric=2;
     v.total=scan.count=maxPlanes;
     for (int i=0;i<maxPlanes;i++) {
       v.visible[i]=i;
@@ -66,6 +78,7 @@ void testWeb() {
     JsonDocument live;
     assert(!deserializeJson(live,buffer.data()));
     assert(live["planes"].size()==maxPlanes && live["range"]==18.75f);
+    assert(live["metric"].is<int>() && live["metric"]==2);
     assert(live["planes"][63][1]=="A\\\"<TEST>" && live["planes"][0][6].isNull());
     assert(live["planes"][0].size()==11 && live["expires"]==350);
     assert(!strstr(buffer.data(),"42.124") && !strstr(buffer.data(),"-73.414"));
@@ -75,6 +88,80 @@ void testWeb() {
     assert(!snapshot(len) && snapshot(len+1)==len);
     v.demo=true;
     assert(!snapshot(buffer.size()));
+  }
+
+  {
+    View v;
+    Traffic scan;
+    v.traffic=&scan;
+    v.age=3;
+    scan.count=2;
+    v.total=1;
+    v.visible[0]=1;
+    strcpy(scan.planes[0].hex,"C01235");
+    auto& a=scan.planes[1];
+    strcpy(a.hex,"C01234");
+    strcpy(a.callsign,"ACA123");
+    assert(visibleAircraft(v,"C01234")==&a);
+    assert(!visibleAircraft(v,"C01235") && !visibleAircraft(v,nullptr));
+    assert(!visibleAircraft(v,"") && !visibleAircraft(v,"C0123"));
+    Route route;
+    Photo image;
+    char body[4096];
+    JsonDocument data;
+    auto snapshot=[&](size_t n) { return detailSnapshot(v,a,route,&image,true,body,n); };
+    assert(snapshot(sizeof body) && !deserializeJson(data,body));
+    assert(data["hex"]==a.hex && data["callsign"]==a.callsign && data["pending"]==true);
+    assert(data["path"].isNull() && data["plane"].isNull() && data["model"].isNull());
+    assert(data["photo"]==false && data["ageYears"].isNull() && data["bearing"].isNull());
+    assert(data["speed"].isNull() && data["ias"].isNull() && data["selectedHeading"].isNull());
+    v.clockReady=true;
+    v.utc=1735689600; // 2025-01-01 UTC
+    a.year=2020;
+    strcpy(a.type,"A320");
+    strcpy(a.owner,"Operator \"A\" <test>");
+    strcpy(a.emergency,"NONE");
+    strcpy(a.squawk,"0142");
+    strcpy(a.source,"ADSB_ICAO");
+    a.lat=45.43061; a.lon=-73.79082;
+    a.east=-2.1f; a.north=-2.4f; a.distance=3.19f;
+    a.altitude=1200; a.speed=150; a.track=43; a.rate=-700; a.seen=2;
+    a.ias=147; a.qnh=1012; a.rssi=-10; a.oat=0;
+    strcpy(route.from,"YYZ"); strcpy(route.to,"YUL"); strcpy(route.flightNumber,"AC123");
+    route.fromLat=43.6777; route.fromLon=-79.6248;
+    route.toLat=45.4706; route.toLon=-73.7408;
+    strcpy(image.hex,a.hex);
+    strcpy(image.credit,"Photo credit");
+    strcpy(image.link,"https://airport-data.com/aircraft/photo/001");
+    image.size=123;
+    auto count=snapshot(sizeof body);
+    assert(count && count==strlen(body) && !deserializeJson(data,body));
+    assert(data["ageYears"]==5 && data["model"]=="Airbus A320" && data["airline"]=="Air Canada");
+    assert(data["owner"]==a.owner && data["source"]=="ADS-B" && data["emergency"]=="none");
+    assert(data["squawk"]=="0142" && data["qnh"]==1012 && data["oat"]==0 && data["rssi"]==-10);
+    assert(data["seen"]==5 && data["movement"]=="Likely YUL arrival");
+    assert(data["passSeconds"]>60 && data["closest"]<1 && data["bearing"]>180);
+    assert(data["flightNumber"]=="AC123" && data["fraction"]>.9 && data["seconds"]>0);
+    assert(data["path"].size()==17 && data["plane"].size()==2);
+    for (auto xy:data["path"].as<JsonArray>()) {
+      assert(xy.size()==2 && xy[0]>=0 && xy[0]<=1 && xy[1]>=0 && xy[1]<=1);
+    }
+    assert(!strstr(body,"45.43061") && !strstr(body,"-73.79082") && !strstr(body,"43.6777"));
+    assert(data["photo"]==true && data["photoLink"]==image.link && data["credit"]==image.credit);
+    assert(!snapshot(count) && snapshot(count+1)==count);
+    strcpy(image.hex,"C01235");
+    v.age=29;
+    assert(snapshot(sizeof body) && !deserializeJson(data,body));
+    assert(data["photo"]==false && data["credit"].isNull() && data["photoLink"].isNull());
+    assert(data["passSeconds"].isNull() && data["seconds"].isNull() && data["movement"].isNull());
+    v.age=30;
+    assert(!visibleAircraft(v,a.hex) && !snapshot(sizeof body));
+    v.age=0; v.status="Offline";
+    assert(!visibleAircraft(v,a.hex));
+    v.status=nullptr; v.demo=true;
+    assert(!visibleAircraft(v,a.hex));
+    v.demo=false; v.traffic=nullptr;
+    assert(!visibleAircraft(v,a.hex));
   }
 
   assert(acceptsLength(slotSize,slotSize));

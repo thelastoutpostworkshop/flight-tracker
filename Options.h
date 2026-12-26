@@ -4,7 +4,8 @@
 namespace tracker {
 struct Options {
   uint8_t theme=0, brightness=3, sleep=0, altitude=0, zoom=1, cycle=0;
-  bool metric=false, labels=true, trails=true, estimate=true, alerts=true, sound=false, autoDim=true;
+  uint8_t metric=0; // Preserve byte 6: aviation (0), metric (1), imperial (2).
+  bool labels=true, trails=true, estimate=true, alerts=true, sound=false, autoDim=true;
   int8_t utcOffset=-5;
   uint8_t nightStart=22, nightEnd=7;
   bool map=false;
@@ -12,13 +13,20 @@ struct Options {
   uint8_t category=0, retention=1;
   bool autoZoom=false, french=false, eastern=true;
   char watch[7]{};
+  bool meters() const { return metric==1; }
+  bool imperial() const { return metric==2; }
+  float distanceFactor() const { return meters()?1.852f:imperial()?1.15077945f:1.f; }
+  const char* distanceUnit() const { return meters()?"km":imperial()?"mi":"NM"; }
+  const char* speedUnit() const { return meters()?"km/h":imperial()?"mph":"kt"; }
+  float temperature(float c) const { return imperial()?c*1.8f+32:c; }
+  float pressure(float hpa) const { return imperial()?hpa*.029529983f:hpa; }
 };
 
 inline bool validOptions(const Options& o) {
   if (o.watch[6] || o.category>5 || o.retention>3) return false;
   for (const char* p=o.watch; *p; ++p)
     if (!(*p>='A' && *p<='Z') && !(*p>='0' && *p<='9')) return false;
-  return o.theme <= 2 && o.brightness <= 4 && o.sleep <= 3 && o.altitude <= 3 &&
+  return o.metric <= 2 && o.theme <= 2 && o.brightness <= 4 && o.sleep <= 3 && o.altitude <= 3 &&
          o.zoom <= 2 && o.cycle <= 3 && o.utcOffset >= -12 && o.utcOffset <= 14 &&
          o.nightStart <= 23 && o.nightEnd <= 23;
 }

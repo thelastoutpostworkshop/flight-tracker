@@ -11,7 +11,8 @@ constexpr size_t legacySize = 17;
 inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n) {
   static_assert(offsetof(Options,category)==legacySize);
   if (n!=legacySize && n!=sizeof(Options)) return false;
-  constexpr size_t flags[] = {6,7,8,9,10,11,12,16,offsetof(Options,autoZoom),
+  if (n==legacySize && raw[6]>1) return false;
+  constexpr size_t flags[] = {7,8,9,10,11,12,16,offsetof(Options,autoZoom),
                               offsetof(Options,french),offsetof(Options,eastern)};
   for (auto offset:flags) if (offset<n && raw[offset]>1) return false;
   Options candidate;

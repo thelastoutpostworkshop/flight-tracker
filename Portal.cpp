@@ -1,4 +1,6 @@
 #include "Portal.h"
+#include "Details.h"
+#include "Photos.h"
 #include "Airports.h"
 #include "LastAirport.h"
 #include "WebDashboard.h"
@@ -148,7 +150,6 @@ bool readNumber(const char* name, T& field) {
 }
 
 bool readOptions(Options& o) {
-  o.metric = server.hasArg("metric");
   o.labels = server.hasArg("labels");
   o.trails = server.hasArg("trails");
   o.estimate = server.hasArg("estimate");
@@ -163,7 +164,7 @@ bool readOptions(Options& o) {
   watch.trim();
   watch.toUpperCase();
   memset(o.watch,0,sizeof o.watch);
-  return copyField(o.watch,watch) &&
+  return copyField(o.watch,watch) && readNumber("metric",o.metric) &&
          readNumber("category",o.category) && readNumber("retention",o.retention) &&
          readNumber("theme",o.theme) && readNumber("brightness",o.brightness) &&
          readNumber("sleep",o.sleep) && readNumber("altitude",o.altitude) &&
@@ -239,11 +240,36 @@ void landing() {
   viewer.send_P(200,"text/html; charset=utf-8",livePage);
 }
 
-void dispatch() {
+bool authorized() {
   privateHeaders();
   const auto pin=viewer.header("X-View-Code");
-  if (!sample || !gate.accept(millis(),fromLocalPhone(),code,pin.c_str()))
-    return viewer.send(403,"text/plain","Access denied");
+  if (sample && gate.accept(millis(),fromLocalPhone(),code,pin.c_str())) return true;
+  viewer.send(403,"text/plain","Access denied");
+  return false;
+}
+
+void details(bool image) {
+  if (!authorized()) return;
+  if (sample->status || sample->age>=30) return viewer.send(503,"text/plain","No current feed");
+  auto hex=viewer.arg("hex");
+  const auto* plane=visibleAircraft(*sample,hex.c_str());
+  if (!plane) return viewer.send(404,"text/plain","Flight unavailable");
+  auto extra=lookupDetails(*plane,!image);
+  if (image) {
+    if (!extra.photo) return viewer.send(404,"text/plain","No thumbnail");
+    return viewer.send_P(200,"image/jpeg",reinterpret_cast<const char*>(extra.photo->jpeg),extra.photo->size);
+  }
+  constexpr size_t capacity=4096;
+  auto* body=static_cast<char*>(ps_malloc(capacity));
+  const Route empty{};
+  auto n=body?detailSnapshot(*sample,*plane,extra.route?*extra.route:empty,extra.photo,extra.pending,body,capacity):0;
+  if (n) viewer.send_P(200,"application/json",body,n);
+  else viewer.send(503,"text/plain","Details unavailable");
+  free(body);
+}
+
+void dispatch() {
+  if (!authorized()) return;
   const size_t capacity=256u*(1+sample->count());
   auto* body=static_cast<char*>(ps_malloc(capacity));
   const size_t bytes=liveSnapshot(*sample,liveSeconds(),body,capacity);
@@ -267,6 +293,8 @@ bool startLive(const View& v) {
     viewer.collectHeaders(headers,1);
     viewer.on("/",HTTP_GET,landing);
     viewer.on("/traffic",HTTP_GET,dispatch);
+    viewer.on("/detail",HTTP_GET,[]{details(false);});
+    viewer.on("/photo",HTTP_GET,[]{details(true);});
     viewer.onNotFound([]{ viewer.send(404,"text/plain","Unknown request"); });
     routes=true;
   }

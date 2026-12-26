@@ -17,6 +17,15 @@ void testSerial() {
   };
   assert(run("touch","{}").kind==Command::Touch);
   assert(run("zoom","{}").kind==Command::Zoom);
+  assert(run("cards","{}").kind==Command::Cards);
+  assert(run("station","{}").kind==Command::Station);
+  assert(run("media","{}").kind==Command::Media);
+  for (auto name:{"cards","station","media"}) {
+    assert(run(name,"null").kind==Command::Invalid);
+    assert(run(name,"[]").kind==Command::Invalid);
+    assert(run(name,R"({"code":"YQB"})").kind==Command::Invalid);
+    assert(run(name,R"({"key":"last-airport"})").kind==Command::Invalid);
+  }
   assert(run("zoom",R"({"range":10})").kind==Command::Invalid);
   auto r=run("airport",R"({"code":"cyQb","map":true})");
   assert(r.kind==Command::Airport && !strcmp(r.code,"CYQB") && r.map==1);
@@ -47,5 +56,5 @@ void testSerial() {
     bad[bad.find(field)]='X';
     assert(parseRequest(bad.c_str()).kind==Command::Ignore);
   }
-  std::puts("PASS: AMW v1 touch, zoom, airport and health requests, invalid parameters and framing");
+  std::puts("PASS: AMW v1 touch, zoom, cards, airport, station, media and health requests, invalid parameters and framing");
 }

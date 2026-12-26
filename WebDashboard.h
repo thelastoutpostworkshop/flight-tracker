@@ -79,7 +79,7 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 #pages button:disabled{opacity:.45}#pages{gap:.25rem;margin:.4rem 0}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#69e6ce" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8"/><path d="M16 16L26 6"/></svg>
-<h1>Flight Tracker</h1><span>v1.1.1</span></header>
+<h1>Flight Tracker</h1><span>v1.2.0</span></header>
 <nav><button aria-pressed="true" id="settingsTab">Settings</button><button aria-pressed="false" id="firmwareTab">Firmware</button></nav>
 <form id="setup" method="post" action="/save" autocomplete="off">
 <input type="hidden" name="token" value="@token">
@@ -123,6 +123,7 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 <small>Up to 8 letters, digits, spaces or hyphens. Live tracking sends these coordinates to <a href="https://adsb.fi/">adsb.fi</a>.</small>
 </details>
 <details><summary>Radar &amp; flights</summary>
+<label>Units<select name="metric"></select></label>
 <div class="row"><label>Start range<select name="zoom"></select></label>
 <label>Auto cycle<select name="cycle"></select></label></div>
 <label>Altitude filter<select name="altitude"></select></label>
@@ -172,9 +173,19 @@ function check(section,name,label){
   el.className='check'; input.type='checkbox'; input.name=name; input.checked=!!cfg[name];
   el.append(input,label); $(section).append(el);
 }
-menu('zoom',['10 NM','25 NM','50 NM']);
+menu('metric',cfg.french?['Aviation · pi, kt, NM','Métrique · m, km/h, km','Impérial · pi, mph, mi']:['Aviation · ft, kt, NM','Metric · m, km/h, km','Imperial · ft, mph, mi']);
+f.metric.value=Number(cfg.metric||0);
+menu('zoom',['','','']);
 menu('cycle',['Off','10 sec','20 sec','30 sec']);
-menu('altitude',['All aircraft','Below 10,000 ft','10,000 to 25,000 ft','Above 25,000 ft']);
+menu('altitude',['All aircraft','','','']);
+function rangeLabels(){
+  const mode=+f.metric.value,m=mode===1;
+  [10,25,50].forEach((n,i)=>f.zoom.options[i].text=(n*[1,1.852,1.150779][mode]).toFixed(mode?1:0)+[' NM',' km',' mi'][mode]);
+  const a=m?'3 048':'10 000',b=m?'7 620':'25 000',u=m?' m':cfg.french?' pi':' ft';
+  const labels=cfg.french?['Sous '+a,a+' à '+b,'Plus de '+b]:['Below '+a,a+' to '+b,'Above '+b];
+  labels.forEach((s,i)=>f.altitude.options[i+1].text=s+u);
+}
+f.metric.onchange=rangeLabels;rangeLabels();
 menu('category',['All aircraft','Commercial','Cargo','General aviation','Helicopters','Other']);
 menu('retention',['Session only','1 day','7 days','30 days']);
 f.watch.value=cfg.watch;
@@ -190,7 +201,6 @@ check('radar','trails','Flight trails');
 check('radar','estimate','Estimate motion between reports');
 check('display','french','Interface en français');
 check('display','eastern','Automatic Montréal time');
-check('display','metric','Metric units');
 check('display','autoDim','Dim automatically at night');
 check('spotting','alerts','Aircraft alerts');
 check('spotting','sound','Audible alerts');
@@ -201,8 +211,8 @@ function setNetwork(){
 }
 f.keep.checked=paired; f.keep.onchange=setNetwork; setNetwork();
 // Only transfer these specific controls. Never serialize the whole form.
-const fields=['theme','brightness','sleep','altitude','zoom','cycle','utcOffset','nightStart','nightEnd','category','retention'];
-const flags=['map','autoZoom','labels','trails','estimate','metric','autoDim','french','eastern','alerts','sound'];
+const fields=['metric','theme','brightness','sleep','altitude','zoom','cycle','utcOffset','nightStart','nightEnd','category','retention'];
+const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','eastern','alerts','sound'];
 const keys=['version','label','lat','lon','watch',...fields,...flags];
 const say=(en,fr)=>cfg.french?fr:en;
 // The board serves the directory once. Filtering stays entirely on the phone.
@@ -335,6 +345,8 @@ f.lat.oninput=f.lon.oninput=()=>{
 f.label.oninput=()=>{closeSearch();autoCode=''};
 const invalid=say('Invalid tracker settings.','Réglages non valides.');
 function verify(b){
+  if(!Object.prototype.hasOwnProperty.call(b,'metric'))b.metric=+f.metric.value;
+  if(typeof b.metric==='boolean')b.metric=+b.metric;
   const bounded=(v,n)=>Number.isFinite(v) && Math.abs(v)<=n;
   if(!b || b.version!=='flight-tracker/1' || Object.keys(b).length!==keys.length ||
      !keys.every(k=>Object.prototype.hasOwnProperty.call(b,k)) ||
@@ -370,6 +382,7 @@ $('restore').onchange=async e=>{
     for(const k of ['label','watch',...fields]) f[k].value=b[k];
     for(const k of ['lat','lon']) f[k].value=b[k].toFixed(6);
     for(const k of flags) f[k].checked=b[k];
+    rangeLabels();
     $('result').value=say('Review the restored settings, then save and restart.','Vérifiez les réglages, puis enregistrez et redémarrez.');
   }catch{$('result').value=invalid}
 };
@@ -428,13 +441,13 @@ if(cfg.french){
     'Or enter decimal degrees. Use a minus sign for south or west.':'Ou entrez les coordonnées en degrés décimaux. Les valeurs sud et ouest sont négatives.',
     'Display name':'Nom affiché','Up to 8 letters, digits, spaces or hyphens. Live tracking sends these coordinates to':'8 caractères, chiffres, espaces ou traits d’union. Le suivi envoie ces coordonnées à',
     'Radar & flights':'Radar et vols','Start range':'Portée initiale','Auto cycle':'Défilement','Off':'Désactivé',
-    'Altitude filter':'Filtre d’altitude','All aircraft':'Tous les appareils','Below 10,000 ft':'Sous 10 000 pi','10,000 to 25,000 ft':'10 000 à 25 000 pi','Above 25,000 ft':'Plus de 25 000 pi',
+    'Altitude filter':'Filtre d’altitude','All aircraft':'Tous les appareils',
     'Aircraft category':'Catégorie','General aviation':'Aviation générale','Cargo':'Fret','Helicopters':'Hélicoptères','Other':'Autres',
     'Automatic zoom':'Zoom automatique','Geographical map':'Carte géographique','Flight labels':'Étiquettes des vols','Flight trails':'Traces',
     'Estimate motion between reports':'Estimer le mouvement entre les relevés','Display & sleep':'Écran et veille','Theme':'Thème','Brightness':'Luminosité',
     'Night':'Nuit','Day':'Jour','Automatic':'Automatique','Automatic Montréal time':'Heure de Montréal automatique',
     'Automatic Montréal time takes priority over the UTC offset.':'L’heure de Montréal automatique a priorité sur le décalage UTC.',
-    'Metric units':'Unités métriques','Dim automatically at night':'Réduire la luminosité la nuit','Sleep':'Mise en veille',
+    'Units':'Unités','Dim automatically at night':'Réduire la luminosité la nuit','Sleep':'Mise en veille',
     'Never':'Jamais','After 5 minutes':'Après 5 minutes','After 15 minutes':'Après 15 minutes','At night':'La nuit',
     'UTC offset':'Décalage UTC','Night starts':'Début de nuit','Night ends':'Fin de nuit','Spotting alerts':'Alertes',
     'Aircraft alerts':'Alertes de passage','Audible alerts':'Alertes sonores','Watch aircraft type':'Type à surveiller',
@@ -473,9 +486,34 @@ form input{font-size:1.5rem;letter-spacing:.25em;text-align:center;margin-top:.4
 output{color:var(--gold)}output:empty{display:none}.top{border-bottom:1px solid var(--edge);padding:0 0 .8rem}
 main{display:grid;gap:1.5rem;margin-top:1rem}svg{width:100%;display:block;margin:auto;max-height:45vh;touch-action:manipulation}
 svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:pointer}
-#detail{display:grid;gap:.75rem}#detail strong{font-size:1.4rem;color:var(--gold)}
-#values{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}#values span{display:block}
-#values div{font-size:.94rem}#values small{font-size:.78rem}
+#detail{display:grid;gap:.7rem;touch-action:pan-y pinch-zoom;overflow-wrap:anywhere}
+#detail strong{font-size:1.4rem;color:var(--gold)}
+#detail small{display:block;font-size:.76rem}
+#values{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:.9rem;gap:.62rem .3rem}
+#values .wide{grid-column:1/-1}
+#collapse{padding:0;width:2.5rem;height:2.5rem;flex-shrink:0;color:var(--mute);font-size:1.4rem}
+#identity{margin-left:auto;text-align:right}
+#more{padding:.55rem;font-size:.9rem;color:var(--mint)}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);margin:0 -.4rem;border-bottom:1px solid var(--edge)}
+#tabs button{font-size:clamp(.71rem,3.32vw,.86rem);background:none;border:none;color:var(--mute);border-radius:0;padding:0;height:2.7rem}
+#tabs [aria-selected=true]{color:var(--mint);border-bottom:3px solid}
+#sheet{display:grid;gap:.72rem}
+#hero{display:flex;gap:.75rem;align-items:center}
+#hero div{flex:1}
+#hero img{display:block;width:100%;border-radius:.5rem}
+#hero a{color:var(--mute);font-size:.73rem;display:block}
+#flight{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.25rem}
+#flight div:last-child{text-align:right}
+#flight b{font-size:1.15rem}
+#sheet svg{background:var(--bg);border-radius:.5rem;max-height:6.5rem}
+#note{font-size:.8rem;color:var(--mute)}
+#note:empty,#hero:empty{display:none}
+.radar:has(#more[hidden])>svg{max-height:32vh}
+#hero.route{display:grid;gap:.4rem}
+#values.more{grid-template-columns:repeat(3,minmax(0,1fr))}
+#values small{overflow-wrap:normal}
+#sheet #values.more div{font-size:.88rem}
+main>*{min-width:0}
 #rows{margin-top:.8rem;display:grid;gap:.45rem}#rows button{display:grid;align-items:center;gap:.5rem;grid-template-columns:1.2fr 1fr 1fr;text-align:left;background:var(--panel);border-color:transparent}
 #rows button span{text-align:right;font-weight:500}#rows [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 #rows small{display:block;font-weight:450}#lock{background:none;border:none;width:auto;color:var(--mint);font-size:.9rem;padding:.5rem}
@@ -501,8 +539,12 @@ svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:poin
 <circle r="3" stroke="#68edd1" fill="#061523"/></g>
 <text y="-135">N</text><text x="141" y="4">E</text><text y="144">S</text><text x="-141" y="4" id="west">W</text>
 <g id="blips"></g></svg>
-<article id="detail"><div class="row"><strong id="callsign"></strong><span id="identity"></span></div>
-<div id="values"></div></article>
+<article id="detail"><div class="row"><strong id="callsign"></strong><span id="identity"></span><button id="collapse" hidden>×</button></div>
+<nav hidden id="tabs" role="tablist"></nav>
+<div id="sheet" role="tabpanel">
+<div id="hero"></div><div id="values"></div><p id="note" role="status"></p>
+</div>
+<button id="more"></button></article>
 </div>
 <div><div class="row"><h2 id="count"></h2><input type="search" id="search"></div><div id="rows"></div></div>
 </main>
@@ -513,7 +555,7 @@ const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t;
 let fr=navigator.language.startsWith('fr'), code='', chosen='', data=null, timer, expiry, epoch=0;
 const say=(en,frText)=>fr?frText:en;
 function login(message=''){
-  ++epoch;code='';data=null;chosen='';clearTimeout(timer);clearTimeout(expiry);
+  closeDetails();++epoch;code='';data=null;chosen='';clearTimeout(timer);clearTimeout(expiry);
   $('pin').value='';$('search').value='';$('connect').disabled=false;
   $('view').hidden=$('lock').hidden=true;$('login').hidden=false;
   for(const id of ['rows','blips','values','callsign','identity','location']) $(id).replaceChildren();
@@ -532,15 +574,174 @@ function svg(tag,attrs,parent){
   for(const key of Object.keys(attrs)) n.setAttribute(key,attrs[key]);
   parent.append(n);return n;
 }
-const altitude=n=>n===null?'—':data.metric?Math.round(n*.3048)+' m':Math.round(n)+(fr?' pi':' ft');
-const distance=n=>(n*(data.metric?1.852:1)).toFixed(1)+(data.metric?' km':' NM');
+const metric=()=>+data.metric===1,imperial=()=>+data.metric===2;
+const altitude=n=>!Number.isFinite(n)?'—':metric()?Math.round(n*.3048)+' m':Math.round(n)+(fr?' pi':' ft');
+const scaled=n=>n*(metric()?1.852:imperial()?1.150779:1);
+const distance=n=>!Number.isFinite(n)?'—':scaled(n).toFixed(1)+(metric()?' km':imperial()?' mi':' NM');
+let opened='',tab=0,extra=null,photo='',detailReq;
+const tabs=$('tabs'),sheet=$('sheet'),hero=$('hero'),grid=$('values');
+function closeDetails(){
+  detailReq?.abort();detailReq=extra=start=null;opened='';tab=0;photoReset();
+  hero.replaceChildren();grid.replaceChildren();put('note','');
+}
+function photoReset(){
+  if(photo)URL.revokeObjectURL(photo);
+  photo='';
+}
+let start;
+const card=$('detail');
+card.onpointerdown=e=>{
+  if(opened && e.isPrimary && !e.target.closest('button,a')){
+    start=[e.clientX,e.clientY];card.setPointerCapture(e.pointerId);
+  }else start=null;
+};
+card.onpointercancel=()=>start=null;
+card.onpointerup=e=>{
+  if(start && e.isPrimary && opened){
+    const x=e.clientX-start[0];
+    if(Math.abs(x)>40 && Math.abs(x)>1.5*Math.abs(e.clientY-start[1]))switchTab(tab+(x<0?1:-1));
+  }
+  start=null;
+};
+function switchTab(i,focus=false){
+  if(i<0||i>3)return;
+  tab=i;panel();
+  if(focus)tabs.children[i].focus();
+}
+for(let i=0;i<4;i++){
+  const b=el('button','');
+  b.id='tab'+i;b.setAttribute('role','tab');b.setAttribute('aria-controls','sheet');
+  b.onclick=()=>switchTab(i);tabs.append(b);
+}
+tabs.onkeydown=e=>{
+  const dir={ArrowLeft:(tab+3)%4,ArrowRight:(tab+1)%4,Home:0,End:3}[e.key];
+  if(dir!==undefined){e.preventDefault();switchTab(dir,true)}
+};
+function select(id){
+  closeDetails();opened=chosen=id;put('callsign',data.planes.find(p=>p[0]===id)[1]);render();load();
+  card.scrollIntoView({block:'nearest'});
+}
+$('collapse').onclick=()=>{closeDetails();panel();$('more').focus({preventScroll:true})};
+$('more').onclick=()=>{select(chosen);tabs.children[0].focus({preventScroll:true})};
+async function load(){
+  if(!opened||detailReq)return;
+  const req=detailReq=new AbortController(),timeout=setTimeout(()=>req.abort(),6000);
+  const url='?hex='+encodeURIComponent(opened);
+  const get=async path=>{
+    const r=await fetch(path+url,{headers:{'X-View-Code':code},cache:'no-store',signal:req.signal});
+    if(req!==detailReq)throw Error();
+    if(r.status===403)login(say('Session ended.','Session terminée.'));
+    if(!r.ok)throw Error();
+    return r;
+  };
+  let received=false;
+  try{
+    const d=await (await get('/detail')).json();
+    if(req!==detailReq)return;
+    if(d.hex!==opened||d.callsign!==$('callsign').textContent)throw Error();
+    received=true;extra=d;panel();
+    if(d.photo && !photo){
+      const blob=await (await get('/photo')).blob();
+      if(req!==detailReq||blob.type!=='image/jpeg')return;
+      photo=URL.createObjectURL(blob);panel();
+    }
+  }catch{
+    if(!received&&req===detailReq){extra={};photoReset();panel()}
+  }finally{clearTimeout(timeout);if(req===detailReq)detailReq=null}
+}
+const num=Number.isFinite,val=(n,u='',dec=0)=>num(n)?n.toFixed(dec)+u:'—';
+const deg=n=>val(n,'°'),speed=n=>num(n)?val(scaled(n),metric()?' km/h':imperial()?' mph':' kt'):'—';
+function cell(title,value,wide=false){
+  const n=el('div','');
+  if(wide)n.className='wide';
+  n.append(el('small',title),String(value??'—')||'—');grid.append(n);
+}
+function flight(d){
+  if(d.from&&d.to){
+    const line=el('div','');line.id='flight';
+    const place=(code,name)=>{
+      const v=el('div','');v.append(el('b',code),el('small',name||''));return v;
+    };
+    line.append(place(d.from,d.fromName),el('small','→'),place(d.to,d.toName));hero.append(line);
+    if(Array.isArray(d.path)&&d.path.length>1){
+      const map=svg('svg',{viewBox:'0 0 320 92'},hero);
+      const xy=([x,y])=>[14+x*292,12+y*68];
+      for(let x=40;x<320;x+=40)svg('path',{d:'M'+x+' 0v92',stroke:'#153448'},map);
+      for(let y=23;y<92;y+=23)svg('path',{d:'M0 '+y+'h320',stroke:'#153448'},map);
+      const pts=d.path.map(xy);
+      svg('polyline',{points:pts.join(' '),stroke:'#68edd1',fill:'none','stroke-width':2},map);
+      for(const p of [pts[0],pts.at(-1),d.plane&&xy(d.plane)])if(p)
+        svg('circle',{cx:p[0],cy:p[1],r:5,stroke:'#071525','stroke-width':2,fill:p===pts[0]||p===pts.at(-1)?'#68edd1':'#ffbf5e'},map);
+    }
+    cell(say('Progress','Progrès'),num(d.fraction)?val(100*d.fraction,'%'):'—');
+    cell(say('Remaining','Reste'),distance(d.remainingNM));
+    cell(say('Est. arrival¹','Arrivée est.¹'),num(d.seconds)?new Date(Date.now()+d.seconds*1000).toLocaleTimeString(fr?'fr-CA':'en-GB',{hour:'2-digit',minute:'2-digit'}):'—');
+  }
+  cell(say('Bearing','Azimut'),deg(d.bearing));
+  cell(say('Closest','Minimum'),distance(d.closest));
+  cell(say('Closest in','Minimum dans'),num(d.passSeconds)?Math.floor(d.passSeconds/60)+':'+String(Math.floor(d.passSeconds%60)).padStart(2,'0'):'—');
+  put('note',d.from?say('Possible route · ¹Phone time, at current speed','Trajet possible · ¹Heure du téléphone, à vitesse constante'):d.pending?say('Looking up route…','Recherche du trajet…'):say('No route match','Trajet indisponible'));
+}
+function panel(){
+  const p=data?.planes.find(r=>r[0]===chosen);
+  if(!p)return;
+  const [id,call,reg,type,e,n,alt,spd,track,rate,dist]=p,d=extra||{};
+  put('callsign',call);put('identity',[d.flightNumber,type,reg||id].filter(Boolean).join(' · '));
+  hero.replaceChildren();grid.replaceChildren();put('note','');
+  tabs.hidden=$('collapse').hidden=!opened;$('more').hidden=!!opened;
+  $('collapse').setAttribute('aria-label',say('Close details','Fermer la fiche'));
+  put('more',say('Aircraft details  ›','Fiche de l’avion  ›'));
+  const names=fr?['Aperçu','Vol','Télémétrie','Technique']:['Overview','Flight','Telemetry','Technical'];
+  names.forEach((t,i)=>{
+    const b=tabs.children[i];b.textContent=t;b.tabIndex=i===tab?0:-1;b.setAttribute('aria-selected',i===tab);
+  });
+  sheet.setAttribute('aria-labelledby',opened?'tab'+tab:'callsign');
+  hero.className=tab?'route':'';
+  grid.className=tab?'more':'';
+  const basic=()=>{
+    cell('Altitude',altitude(alt));cell(say('Speed','Vitesse'),speed(spd));cell('Distance',distance(dist));cell(say('Track','Route'),deg(track));
+  };
+  if(!opened)return basic();
+  if(tab===0){
+    if(d.photo&&photo){
+      const block=el('div',''),img=el('img','');img.alt=reg||call;img.onerror=()=>block.remove();img.src=photo;
+      const a=el('a','© '+(d.credit||'Airport-Data.com'));
+      if(/^https:\/\/(?:www\.)?airport-data\.com\/aircraft\/photo\//i.test(d.photoLink)){
+        a.href=d.photoLink;a.target='_blank';a.rel='noopener noreferrer';
+      }
+      block.append(img,a);hero.append(block);
+    }
+    const info=el('div','');
+    info.append(el('b',d.airline||reg||call),el('p',d.model||type||'—'));
+    if(d.year)info.append(el('small',d.year+(num(d.ageYears)?' · '+d.ageYears+say(' years',' ans'):'')));
+    hero.append(info);basic();
+    if(d.movement)put('note',fr?({'Likely YUL arrival':'Arrivée YUL possible','Likely YUL departure':'Départ YUL possible'})[d.movement]||d.movement:d.movement);
+  }else if(tab===1)flight(d);
+  else if(tab===2){
+    cell('Altitude',altitude(alt));cell(say('Selected','Sélection'),altitude(d.selectedAltitude));cell(say('Geometric','Géom.'),altitude(d.geometric));
+    cell(say('Ground','Sol'),speed(spd));cell('IAS',speed(d.ias));cell('TAS',speed(d.tas));
+    cell('Mach',val(d.mach,'',3));cell(say('Vertical rate','Taux vert.'),!num(rate)?'—':metric()?val(rate*.00508,' m/s',1):val(rate,fr?' pi/min':' ft/min'));
+    cell(say('Roll','Roulis'),val(d.roll,'°',1));cell(say('Track','Route'),deg(track));cell(say('True hdg','Cap vrai'),deg(d.heading));cell(say('Mag hdg','Cap mag.'),deg(d.magHeading));
+    cell(say('Selected heading','Cap sélectionné'),deg(d.selectedHeading),true);
+  }else{
+    cell(say('Owner / operator','Propriétaire / exploitant'),d.owner,true);
+    cell('HEX',id);cell(say('Squawk','Code XPDR'),d.squawk);cell(say('Emergency','Urgence'),d.emergency==='none'?say('None','Aucune'):d.emergency);
+    cell(say('Wind from','Vent de'),deg(d.windDir));cell(say('Wind','Vent'),speed(d.windSpeed));cell(say('Outside','Extérieur'),imperial()&&num(d.oat)?val(d.oat*1.8+32,' °F'):val(d.oat,' °C'));
+    cell('Source',d.source);cell('Signal',val(d.rssi,' dBFS',1));cell(say('Position age','Âge pos.'),val(d.seen,' s'));
+    cell('QNH',imperial()&&num(d.qnh)?val(d.qnh*.029529983,' inHg',2):val(d.qnh,' hPa',1));
+    cell(say('Manufacturer','Constructeur'),d.manufacturer);
+    cell(say('Category','Catégorie'),fr?({Cargo:'Fret',General:'Privé',Helicopter:'Hélicoptère',Other:'Autre'})[d.category]||d.category:d.category);
+  }
+  if(!extra||!extra.hex)put('note',!extra?say('Loading…','Chargement…'):say('Details unavailable','Détails indisponibles'));
+}
+
 function render(){
   if(!data)return;
   const text=$('search').value.trim().toUpperCase();
   const items=data.planes.filter(p=>p.slice(0,4).some(s=>s.includes(text)));
   const selected=items.find(p=>p[0]===chosen) || items[0];
   if(selected)chosen=selected[0];
-  const select=id=>{chosen=id;render()};
+  if(opened&&(!selected||selected[0]!==opened||selected[1]!==$('callsign').textContent))closeDetails();
   const rows=$('rows'), group=$('blips');
   rows.replaceChildren();group.replaceChildren();
   put('count',items.length+say(items.length===1?' flight':' flights',items.length===1?' vol':' vols'));
@@ -552,14 +753,7 @@ function render(){
     name.append(el('small',type||reg||id));
     btn.append(name,el('span',altitude(alt)),el('span',distance(dist)));
     btn.setAttribute('aria-pressed',active);btn.onclick=()=>select(id);rows.append(btn);
-    if(active){
-      put('callsign',call);put('identity',[type,reg||id].filter(Boolean).join(' · '));
-      const speed=spd===null?'—':data.metric?Math.round(spd*1.852)+' km/h':Math.round(spd)+' kt';
-      const values=$('values');values.replaceChildren();
-      for(const [label,value] of [['Altitude',altitude(alt)],[say('Speed','Vitesse'),speed],['Distance',distance(dist)],[say('Track','Route'),track===null?'—':Math.round(track)%360+'°']]){
-        const cell=el('div','');cell.append(el('small',label),document.createElement('br'),value);values.append(cell);
-      }
-    }
+    if(active)panel();
     const scale=126/data.range;
     const g=svg('g',{transform:'translate('+e*scale+' '+-n*scale+')'},group);
     g.onclick=btn.onclick;
@@ -587,7 +781,7 @@ async function poll(id){
     put('location',data.label+'   /   '+distance(data.range));
     put('age',data.stale?say('Waiting','En attente'):say('LIVE','DIRECT')+' · '+data.age+' s');
     put('expiry','adsb.fi   ·   '+say('Closes in ','Fin dans ')+Math.ceil(data.expires/60)+' min');
-    render();
+    render();load();
     clearTimeout(expiry);expiry=setTimeout(()=>login(say('Session ended.','Session terminée.')),data.expires*1000);
     timer=setTimeout(()=>poll(id),5000);
   }catch{if(id===epoch)login(say('Tracker offline or session ended.','Appareil hors ligne ou session terminée.'))}

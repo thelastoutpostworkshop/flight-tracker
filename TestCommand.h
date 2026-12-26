@@ -3,7 +3,7 @@
 #include <cstring>
 
 namespace tracker::workshop {
-enum class Command { Ignore, Invalid, Touch, Zoom, Airport, Health };
+enum class Command { Ignore, Invalid, Touch, Zoom, Airport, Health, Cards, Station, Media };
 
 struct Request {
   Command kind=Command::Ignore;
@@ -34,6 +34,12 @@ inline Request parseRequest(const char* line) {
     r.kind=Command::Touch;
   } else if (doc["name"]=="zoom" && !params.size()) {
     r.kind=Command::Zoom;
+  } else if (doc["name"]=="cards" && !params.size()) {
+    r.kind=Command::Cards;
+  } else if (doc["name"]=="station" && !params.size()) {
+    r.kind=Command::Station;
+  } else if (doc["name"]=="media" && !params.size()) {
+    r.kind=Command::Media;
   } else if (doc["name"]=="health") {
     if (params.size()) {
       if (params.size()!=1 || !params["live"].is<bool>()) return r;

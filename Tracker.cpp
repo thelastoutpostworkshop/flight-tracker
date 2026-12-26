@@ -10,6 +10,8 @@
 #include "Recovery.h"
 #include "Speaker.h"
 #include "Routes.h"
+#include "Photos.h"
+#include "Details.h"
 #include "WebGuard.h"
 #include "WebUpdate.h"
 #include "Workshop.h"
@@ -29,7 +31,7 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 namespace tracker {
 namespace {
-constexpr char version[] = "1.1.1";
+constexpr char version[] = "1.2.0";
 constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -89,25 +91,36 @@ void light() {
   lastLevel=level;
 }
 
+struct Picture {
+  Photo* data=nullptr;
+  char hex[9]{};
+  uint32_t arrived=0;
+};
+Picture pictures[3];
+int nextPicture=0;
+char phoneHex[9]{};
+uint32_t phoneAt=0;
+
 struct Job {
-  Traffic* destination=nullptr; // nullptr for a callsign lookup
+  Traffic* destination=nullptr;
+  Picture* image=nullptr; // Both null for a callsign lookup.
   Aircraft plane{};
   Center center{};
 };
 struct Lookup {
-  char callsign[10]{};
+  char callsign[10]{},hex[9]{};
   Route route{};
   uint32_t arrived=0;
 };
 Lookup recent[12];
 int nextRoute=0;
-uint32_t lastRoute=0;
+uint32_t lastLookup=0;
 
 // Only the main loop owns the displayed snapshot. The worker receives the
 // other buffer and publishes a result through a queue after all writes finish.
-Traffic buffers[2];
-Traffic* spare = &buffers[1];
-struct Result { const char* error=nullptr; Lookup lookup{}; };
+Traffic* buffers=nullptr;
+Traffic* spare=nullptr;
+struct Result { const char* error=nullptr; Lookup lookup{}; Picture* image=nullptr; };
 QueueHandle_t jobs, results;
 bool busy, discardResult;
 int setupAirport=-1;
@@ -118,8 +131,14 @@ void networkTask(void*) {
       Result result;
       if (job.destination) result.error=fetchFeed(job.center,*job.destination);
       else {
-        strcpy(result.lookup.callsign,job.plane.callsign);
-        fetchRoute(job.plane,result.lookup.route);
+        strcpy(result.lookup.hex,job.plane.hex);
+        if (job.image) {
+          result.image=job.image;
+          fetchPhoto(job.plane,*job.image->data);
+        } else {
+          strcpy(result.lookup.callsign,job.plane.callsign);
+          fetchRoute(job.plane,result.lookup.route);
+        }
       }
       xQueueSend(results,&result,portMAX_DELAY);
     }
@@ -215,6 +234,12 @@ void receive(uint32_t now) {
     // including rate limits received while the user changed airports.
     if (!r.error) return;
   }
+  if (r.image) {
+    strcpy(r.image->hex,r.lookup.hex);
+    r.image->arrived=now;
+    needsDraw=true;
+    return;
+  }
   if (r.lookup.callsign[0]) {
     r.lookup.arrived=now;
     recent[nextRoute]=r.lookup;
@@ -235,28 +260,60 @@ void receive(uint32_t now) {
   needsDraw = true;
 }
 
-// Only a visible, current detail card can request a route. The cache is
-// volatile, includes unsuccessful responses, and never stores a position.
-void routeForSelection(uint32_t now) {
-  if (ui.page!=Page::Detail || ui.history || ui.lost || ui.status || !connection.hasFeed()) return;
-  if (!routeEligible(ui.detail)) {
-    strcpy(ui.routeLabel,"Unavailable");
-    return;
+// Cache misses too, so leaving a card open cannot hammer either service.
+// All slots are main-loop owned. An image slot has no published key while
+// the network task is writing its pixel and JPEG buffers.
+const Lookup* routeFor(const Aircraft& a,uint32_t now) {
+  for (const auto& e:recent)
+    if (*e.hex && !strcmp(e.hex,a.hex) && !strcmp(e.callsign,a.callsign) &&
+        now-e.arrived<900000) return &e;
+  return nullptr;
+}
+
+const Picture* imageFor(const Aircraft& a,uint32_t now) {
+  for (const auto& e:pictures)
+    if (*e.hex && !strcmp(e.hex,a.hex) && now-e.arrived<900000) return &e;
+  return nullptr;
+}
+
+void requestExtras(const Aircraft& a,uint32_t now,bool wantPhoto) {
+  if (busy || now-lastLookup<5000) return;
+  Job job;
+  job.plane=a;
+  if (!routeEligible(a) || routeFor(a,now)) {
+    if (!wantPhoto || !photoEligible(a) || imageFor(a,now)) return;
+    auto& slot=pictures[nextPicture];
+    if (!slot.data) {
+      void* memory=ps_malloc(sizeof(Photo));
+      if (!memory) { lastLookup=now; return; }
+      slot.data=new(memory) Photo;
+    }
+    if (ui.photo==slot.data) ui.photo=nullptr;
+    slot.hex[0]=0;
+    job.image=&slot;
+    nextPicture=(nextPicture+1)%3;
   }
-  for (const auto& hit:recent) {
-    if (strcmp(hit.callsign,ui.detail.callsign) || now-hit.arrived>=900000) continue;
-    ui.route=hit.route;
-    if (hit.route.from[0])
-      snprintf(ui.routeLabel,sizeof ui.routeLabel,"%s  >  %s",hit.route.from,hit.route.to);
-    else strcpy(ui.routeLabel,"Unavailable");
-    return;
+  if (xQueueSend(jobs,&job,0)==pdTRUE) { busy=true; lastLookup=now; }
+}
+
+void refreshDetails(uint32_t now) {
+  if (ui.status || !connection.hasFeed()) return;
+  if (ui.page==Page::Detail && !ui.history && !ui.lost) {
+    const auto& a=ui.detail;
+    const auto detail=lookupDetails(a,false);
+    ui.photo=detail.photo;
+    if (detail.route) {
+      ui.route=*detail.route;
+      snprintf(ui.routeLabel,sizeof ui.routeLabel,"%s  >  %s",ui.route.from,ui.route.to);
+    } else {
+      if (*ui.route.from) ui.route=Route{};
+      strcpy(ui.routeLabel,detail.pending?"":"Unavailable");
+    }
+    requestExtras(a,now,ui.detailTab==0);
   }
-  ui.routeLabel[0]=0;
-  if (!busy && now-lastRoute>=5000) {
-    Job job;
-    job.plane=ui.detail;
-    if (xQueueSend(jobs,&job,0)==pdTRUE) { busy=true; lastRoute=now; }
-  }
+  if (!*phoneHex) return;
+  if (!portal::liveOpen() || now-phoneAt>=12000) { *phoneHex=0; return; }
+  if (const auto* a=visibleAircraft(ui,phoneHex)) requestExtras(*a,now,true);
 }
 
 void live(uint32_t now) {
@@ -274,7 +331,7 @@ void live(uint32_t now) {
   job.destination=spare;
   job.center=ui.origin;
   if (step.fetch && xQueueSend(jobs,&job,0)==pdTRUE) busy=true;
-  routeForSelection(now);
+  refreshDetails(now);
 }
 
 void display(uint32_t now) {
@@ -316,6 +373,19 @@ void diagnostics() {
 }
 } // namespace
 
+Extras lookupDetails(const Aircraft& a,bool request) {
+  uint32_t now=ui.now;
+  if (request) {
+    strcpy(phoneHex,a.hex);
+    phoneAt=now;
+  }
+  const auto* hit=routeFor(a,now);
+  const auto* pic=imageFor(a,now);
+  return {hit && *hit->route.from?&hit->route:nullptr,
+          pic && pic->data->size?pic->data:nullptr,
+          !hit && routeEligible(a)};
+}
+
 void begin() {
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
@@ -329,7 +399,12 @@ void begin() {
     verifyImage(false,false,false,false);
     return;
   }
-  pixels = static_cast<uint16_t*>(ps_malloc(width*height*sizeof(uint16_t)));
+  // Keep both 64-plane scans in PSRAM so TLS and Wi-Fi retain internal RAM.
+  if (void* memory=ps_malloc(2*sizeof(Traffic))) {
+    buffers=new(memory) Traffic[2];
+    spare=&buffers[1];
+    pixels=static_cast<uint16_t*>(ps_malloc(width*height*sizeof(uint16_t)));
+  }
   if (!pixels) {
     verifyImage(false,false,false,false);
     lcd.fillScreen(0);
@@ -425,6 +500,9 @@ void tick() {
         // previous origin. Wait for it to finish, then drop that response.
         discardResult=busy;
         for (auto& entry:recent) entry=Lookup{};
+        for (auto& entry:pictures) entry.hex[0]=0;
+        ui.photo=nullptr;
+        *phoneHex=0;
         connection.relocate(now);
       }
       if (!saved) ui.announce(ui.options.french?"Aéroport non enregistré":"Airport not saved");

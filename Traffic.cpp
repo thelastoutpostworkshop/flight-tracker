@@ -316,10 +316,23 @@ bool View::advance(uint32_t ms) {
   }
   return changed;
 }
+int View::aircraftAge(const Aircraft& a) const {
+  if (!a.year || !clockReady) return -1;
+  time_t t=utc;
+  struct tm d{};
+#ifdef _WIN32
+  if (gmtime_s(&d,&t)) return -1;
+#else
+  if (!gmtime_r(&t,&d)) return -1;
+#endif
+  return d.tm_year+1900-a.year;
+}
+
 void View::open(const Aircraft& a,bool archived) {
   detail=a;
   history=archived;
-  insights=false;
+  detailTab=0;
+  photo=nullptr;
   route=Route{};
   lost=false;
   routeLabel[0]=0;
@@ -458,20 +471,21 @@ Action View::tap(int x,int y) {
     return Action::Save;
   }
   if (page==Page::Detail) {
-    if (y<44 && x<104) page=back;
+    if (y<42 && x<104) page=back;
+    else if (y>=42 && y<82) detailTab=x/120;
     else if (y>=navTop && book) {
-      bool op=x>=240;
+      if (x>=320) {
+        if (!book->toggleWatch(detail)) return Action::None;
+        strcpy(options.watch,book->watch);
+        return Action::Save;
+      }
+      bool op=x>=160;
       if (!book->favorites.toggle(detail,op)) {
         announce(op ? "Unknown airline or list full" : "Aircraft list full");
         return Action::Repaint;
       }
       return Action::Favorite;
-    } else if (insights && y>=183 && x>=246 && book) {
-      if (!book->toggleWatch(detail)) return Action::None;
-      strcpy(options.watch,book->watch);
-      return Action::Save;
-    } else if (y>=44 && y<navTop) insights=!insights;
-    else if (y<44 && x>372 && traffic) {
+    } else if (y<42 && x>372 && traffic) {
       for (int i=0;i<total;++i) if (!strcmp(at(i).hex,detail.hex)) {
         selected=i;
         page=Page::Radar;
@@ -505,7 +519,7 @@ Action View::tap(int x,int y) {
       case 8: o.alerts=!o.alerts; break;
       case 9: o.sound=!o.sound; if (o.sound) return Action::Preview; break;
       case 10: step(o.altitude,4); selected=pageStart=0; filter(); break;
-      case 11: o.metric=!o.metric; break;
+      case 11: step(o.metric,3); break;
       case 12: o.eastern=false; o.utcOffset=(o.utcOffset+12+27+(x<345?-1:1))%27-12; break;
       case 13: step(o.nightStart,24); break;
       case 14: step(o.nightEnd,24); break;
@@ -621,6 +635,35 @@ Action View::tap(int x,int y) {
 Action Touch::report(const uint8_t* b, View& v,int length) {
   if (length<6 || !(b[0]&0x80)) return Action::None;
   int fingers=b[0]&15;
+  // Delay every card action until release. A swipe crossing an action row
+  // must never favorite an aircraft, open a new page twice or start a watch.
+  if (cardActive) {
+    v.lastTouch=v.lastCycle=v.now;
+    if (!fingers) {
+      cardActive=held=false;
+      if (multi || v.page!=Page::Detail) { multi=false; return Action::None; }
+      if (swipe) {
+        v.detailTab=std::clamp(int(v.detailTab)+swipe,0,3);
+        return Action::Repaint;
+      }
+      return dragged ? Action::None : v.tap(startX,startY);
+    }
+    int x=b[2]|b[3]<<8,y=b[4]|b[5]<<8;
+    if (fingers!=1 || x>=480 || y>=272) multi=true;
+    int dx=x-startX,dy=y-startY;
+    if (abs(dx)+abs(dy)>12) dragged=true;
+    if (!multi && !swipe && abs(dx)>=45 && abs(dx)>abs(dy)*3/2) swipe=dx<0?1:-1;
+    return Action::None;
+  }
+  if (!held && fingers && v.page==Page::Detail && !v.sleeping) {
+    startX=b[2]|b[3]<<8; startY=b[4]|b[5]<<8;
+    v.lastTouch=v.lastCycle=v.now;
+    held=cardActive=true;
+    dragged=pending=false;
+    swipe=0;
+    multi=fingers!=1 || startX>=480 || startY>=272;
+    return Action::None;
+  }
   if (fingers<2 && v.pinching) {
     // Finish once even if the GT911 reports a lingering finger before lift.
     v.pinching=false;
@@ -744,10 +787,29 @@ void makeDemo(Traffic& traffic, uint32_t now) {
     strcpy(a.type, s.type);
     strcpy(a.registration, s.reg);
     a.track = s.track;
+    // Illustrative telemetry for the built-in demo only.
+    a.year=uint16_t(2012+index%8);
+    strcpy(a.owner,index==1?"Air Canada":"Demo operator");
+    strcpy(a.squawk,"1432");
+    strcpy(a.emergency,"NONE");
+    strcpy(a.source,"DEMO");
+    a.selectedAltitude=12000;
+    a.heading=fmodf(s.track+4,360);
+    a.selectedHeading=fmodf(s.track+5,360);
+    a.ias=s.speed*.92f;
+    a.tas=s.speed+11;
+    a.mach=a.tas/636;
+    a.windSpeed=18;
+    a.windDir=282;
+    a.oat=-8;
+    a.roll=1.5f;
+    a.rssi=-14.8f;
+    a.qnh=1013.25f;
     a.speed = s.speed;
     float seconds = (now % 120000) * .001f;
     a.rate = s.rate;
     a.altitude = s.altitude + s.rate * seconds / 60;
+    a.geometric=a.altitude+175;
     float nm = a.speed * seconds / 3600;
     a.lat = origin.lat + (s.y + nm*cos(a.track*radians))/60;
     a.lon = origin.lon + (s.x + nm*sin(a.track*radians))/(60*cos(origin.lat*radians));
