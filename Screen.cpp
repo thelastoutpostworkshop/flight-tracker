@@ -92,8 +92,18 @@ void ring(int x, int y, float r, Color c) {
   }
 }
 
-void plane(int x, int y, float track, Color c, float scale = 1) {
+void plane(int x, int y, float track, Color c, float scale = 1, Shape type=Shape::Jet) {
   if (!std::isfinite(track)) { ring(x,y,5,c); box(x-1,y-1,3,3,c); return; }
+  if (type==Shape::Wide) scale*=1.12f;
+  if (type==Shape::Heli) {
+    ring(x,y,6*scale,c);
+    for (int i=-5;i<=10;++i) {
+      int a=x-int(i*sinf(track*rad)),b=y+int(i*cosf(track*rad));
+      box(a-1,b-1,2,2,c);
+      if (i<3) box(a-2,b-2,4,4,c);
+    }
+    return;
+  }
   float u = cosf(track*rad)/scale, v = sinf(track*rad)/scale;
   // Supersample a swept wing, fuselage and tail in aircraft coordinates.
   int bound = int(10*scale);
@@ -102,7 +112,7 @@ void plane(int x, int y, float track, Color c, float scale = 1) {
     for (float dy : {-.25f,.25f}) for (float dx : {-.25f,.25f}) {
       float w = fabsf((i+dx)*u + (j+dy)*v), h = (j+dy)*u - (i+dx)*v;
       bool bodyHit = w < 1.28f && h > -9 + w*w && h < 8;
-      bool wing = w < 8 && h > w*.58f-3 && h < w*.29f+1;
+      bool wing = type==Shape::Prop ? w<8 && h>-3 && h<.3f-w*.16f : w < 8 && h > w*.58f-3 && h < w*.29f+1;
       bool tail = w < 3.7f && h > 4+w*.65f && h < 7+w*.23f;
       if (bodyHit || wing || tail) ++hits;
     }
@@ -179,14 +189,15 @@ struct Rect {
 
 void scope(const View& v) {
   bool full=v.page==Page::Full, day=v.dayMode();
-  int x=v.cx(), y=v.cy(), r=v.scale(), n=v.count();
+  int x,y,r=v.scale(),n=v.count();
+  v.camera(x,y);
   const int w=full ? width:232, h=full ? height:navTop;
   bool mapped=false;
   if (v.options.map) {
-    struct Cache { Center origin{}; int zoom=-1; bool day=false, full=false, covered=false; };
+    struct Cache { Center origin{}; int zoom=-1, x=0,y=0; bool day=false, full=false, covered=false; };
     static Cache key;
     if (!baseMap || key.origin.lat!=v.origin.lat || key.origin.lon!=v.origin.lon ||
-        key.zoom!=v.options.zoom || key.full!=full || key.day!=day) {
+        key.x!=x || key.y!=y || key.zoom!=v.zoom() || key.full!=full || key.day!=day) {
       // Geography is cached. Place names are only painted after symbol
       // placement, so a moving flight never cuts a name in half.
       collecting=true;
@@ -194,7 +205,7 @@ void scope(const View& v) {
       mapped=drawMap(frame,v.origin,x,y,float(r)/v.range(),0,0,w,h,day);
       collecting=false;
       if (baseMap) {
-        key={v.origin,v.options.zoom,day,full,mapped};
+        key={v.origin,v.zoom(),x,y,day,full,mapped};
         if (mapped) memcpy(baseMap,frame,width*h*sizeof(Color));
       }
     } else {
@@ -212,7 +223,7 @@ void scope(const View& v) {
         pixel(x+lroundf(j*u),y+lroundf(j*t),grid);
     }
   } else ring(x,y,r,line);
-  center(x,15,body,"N",ink);
+  center(v.cx(),15,body,"N",ink);
   if (!full) {
     text(8,17,body,v.label,ink);
     if (!mapped) {
@@ -239,7 +250,7 @@ void scope(const View& v) {
   }
   ring(x,y,5,aqua); box(x-1,y-1,3,3,ink);
   // Reserve all symbols and controls before placing the closest labels.
-  Rect occupied[maxPlanes+24];
+  Rect occupied[maxPlanes+32];
   int used=0;
   int px[maxPlanes],py[maxPlanes];
   for (int i=0;i<n;++i) {
@@ -248,8 +259,8 @@ void scope(const View& v) {
   }
   occupied[used++]={x-7,y-7,15,15};
   if (full) {
-    occupied[used++]={0,0,112,106};
-    occupied[used++]={369,0,111,112};
+    occupied[used++]={0,0,112,153};
+    occupied[used++]={369,0,111,153};
     occupied[used++]={0,218,110,54};
     occupied[used++]={370,218,110,54};
     occupied[used++]={145,232,190,40};
@@ -262,14 +273,27 @@ void scope(const View& v) {
     int i=j ? (j<=v.selected?j-1:j) : v.selected;
     bool chosen=i==v.selected;
     auto& a=v.at(i);
-    if (chosen) ring(px[i],py[i],13,gold);
-    plane(px[i],py[i],a.track,chosen ? gold : altitudeColor(a),chosen ? 1.15f : n>16?.76f:1);
+    float e,north,t;
+    v.motion(i,e,north,t);
+    if (chosen) {
+      if (full && v.options.estimate && !v.status && a.seen+v.age<30 &&
+          std::isfinite(t) && a.speed>0 && a.speed<1500) {
+        float reach=a.speed*r/(60*v.range()); // One minute at current ground speed.
+        for (int d=17;d<=int(reach);d+=6) {
+          int u=px[i]+lroundf(d*sinf(t*rad)), z=py[i]-lroundf(d*cosf(t*rad));
+          box(u-1,z-1,2,2,gold);
+        }
+      }
+      ring(px[i],py[i],13,gold);
+    }
+    plane(px[i],py[i],t,chosen ? gold : altitudeColor(a),chosen ? 1.15f : n>16?.76f:1,shape(a));
   }
   if (v.options.labels) {
     int drawn=0;
     for (int j=0;j<n && drawn<(full?10:3);++j) {
       int i=j ? (j<=v.selected?j-1:j) : v.selected;
       auto& a=v.at(i);
+      if (px[i]<0 || py[i]<0 || px[i]>=w || py[i]>=h) continue;
       int tw=sizeOf(caption,a.callsign)+9, th=full?31:17;
       char alt[18]="--";
       if (std::isfinite(a.altitude))
@@ -277,7 +301,9 @@ void scope(const View& v) {
       if (full) tw=std::max(tw,sizeOf(caption,alt)+9);
       int side=px[i]>=x ? 1:-1;
       Rect spots[]={{px[i]+14,py[i]-th/2,tw,th},{px[i]-14-tw,py[i]-th/2,tw,th},
-                    {px[i]-tw/2,py[i]-th-14,tw,th},{px[i]-tw/2,py[i]+14,tw,th}};
+                    {px[i]-tw/2,py[i]-th-14,tw,th},{px[i]-tw/2,py[i]+14,tw,th},
+                    {px[i]+12,py[i]-th-10,tw,th},{px[i]-tw-12,py[i]-th-10,tw,th},
+                    {px[i]+12,py[i]+10,tw,th},{px[i]-tw-12,py[i]+10,tw,th}};
       if (side<0) std::swap(spots[0],spots[1]);
       for (auto pos:spots) {
         if (pos.x<2 || pos.x+tw>w-2 || pos.y<19 || pos.y+th>h-2) continue;
@@ -309,6 +335,8 @@ void scope(const View& v) {
     char s[25];
     snprintf(s,sizeof s,"%d %s",v.options.metric?int(round(v.range()*1.852)):v.range(),v.options.metric?"km":"NM");
     button(387,5,88,38,s,blue);
+    button(5,110,88,36,v.follow || v.panX || v.panY ? "Center":"Follow",v.follow?gold:aqua);
+    button(387,110,88,36,v.options.autoZoom?"Fit on":"Fit off",v.options.autoZoom?gold:blue);
     button(5,226,94,40,layer,aqua);
     if (v.options.cycle) snprintf(s,sizeof s,"Auto %ds",10*v.options.cycle);
     else strcpy(s,"Auto off");
@@ -395,7 +423,7 @@ void flights(const View& v) {
     auto& a=v.at(index);
     bool selected=index==v.selected;
     box(0,y,width,rowHeight-1,selected?active:panel);
-    plane(19,y+19,a.track,selected?gold:altitudeColor(a),.88f);
+    plane(19,y+19,a.track,selected?gold:altitudeColor(a),.88f,shape(a));
     fit(40,y+24,101,sizeOf(body,a.callsign)>101?caption:body,a.callsign,selected?gold:ink);
     text(145,y+24,caption,a.type,dim);
     char s[20];

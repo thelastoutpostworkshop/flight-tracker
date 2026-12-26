@@ -82,12 +82,43 @@ void View::filter() {
 void View::update(const Traffic& fresh) {
   char keep[9]{};
   if (total) strcpy(keep,at(selected).hex);
+  // Blend short corrections over 1.6 seconds. Never bridge a stale gap
+  // or smooth a jump large enough to be a new track.
+  Tween next[maxPlanes]{};
+  if (traffic && options.estimate && !status && now-sampleTime<30000) {
+    for (int i=0;i<total;++i) {
+      int j=fresh.find(at(i).hex);
+      if (j<0) continue;
+      float e,n,t;
+      motion(i,e,n,t);
+      auto& a=fresh.planes[j];
+      if (estimated(a)) {
+        float d=a.speed*a.seen/3600;
+        e-=d*sinf(a.track*radians);
+        n-=d*cosf(a.track*radians);
+      }
+      if (hypotf(e-a.east,n-a.north)>1.5f) continue;
+      float turn=std::isfinite(t) && std::isfinite(a.track) ? remainderf(t-a.track,360.f):0;
+      next[j]={e-a.east,n-a.north,turn};
+    }
+  }
+  memcpy(tween,next,sizeof next);
   traffic=&fresh;
+  if (options.autoZoom) {
+    float need=fresh.count ? fresh.planes[std::min(5,fresh.count-1)].distance:15.f;
+    if (*keep) {
+      int j=fresh.find(keep);
+      if (j>=0) need=std::max(need,fresh.planes[j].distance);
+    }
+    fitZoom=need<=10 ? 0:need<=25 ? 1:2;
+  }
   sampleTime=now;
   selected=0;
   filter();
+  bool found=false;
   for (int i=0;i<total;++i)
-    if (!strcmp(at(i).hex,keep)) { selected=i; break; }
+    if (!strcmp(at(i).hex,keep)) { selected=i; found=true; break; }
+  if (follow && !found) home();
   if (page==Page::Detail && !history) {
     int index=fresh.find(detail.hex);
     lost=index<0;
@@ -99,6 +130,7 @@ void View::update(const Traffic& fresh) {
 }
 
 void View::clear() {
+  home();
   traffic=nullptr;
   total=selected=pageStart=0;
   if (page==Page::Detail && !history) lost=true;
@@ -109,9 +141,9 @@ bool View::estimated(const Aircraft& a) const {
     std::isfinite(a.speed) && std::isfinite(a.track) && a.speed>0 && a.speed<1500;
 }
 
-void View::position(int i,int& x,int& y) const {
+void View::motion(int i,float& e,float& n,float& t) const {
   auto& a=at(i);
-  float e=a.east, n=a.north;
+  e=a.east; n=a.north; t=a.track;
   if (estimated(a)) {
     // Stop at 20 seconds from the reported position, even if polling stalls.
     float secs=std::min(20.f,a.seen+(now-sampleTime)*.001f);
@@ -119,9 +151,41 @@ void View::position(int i,int& x,int& y) const {
     e+=step*sinf(a.track*radians);
     n+=step*cosf(a.track*radians);
   }
-  float k=scale()/std::max(float(range()),hypotf(e,n));
-  x=cx()+lroundf(e*k);
-  y=cy()-lroundf(n*k);
+  if (options.estimate && !status && now-sampleTime<1600) {
+    const auto& delta=tween[visible[i]];
+    float t0=(now-sampleTime)/1600.f;
+    float weight=1-t0*t0*(3-2*t0);
+    e+=delta.east*weight;
+    n+=delta.north*weight;
+    t+=delta.angle*weight;
+  }
+}
+void View::changeZoom(int level) {
+  char keep[9]{};
+  if (total) strcpy(keep,at(selected).hex);
+  options.autoZoom=false;
+  options.zoom=std::clamp(level,0,2);
+  home();
+  filter();
+  for (int i=0;i<total;++i) if (!strcmp(at(i).hex,keep)) selected=i;
+}
+void View::camera(int& x,int& y) const {
+  x=cx(); y=cy();
+  if (page!=Page::Full) return;
+  if (follow && total) {
+    float e,n,t;
+    motion(selected,e,n,t);
+    x-=lroundf(e*scale()/range());
+    y+=lroundf(n*scale()/range());
+  } else { x+=panX; y+=panY; }
+}
+void View::position(int i,int& x,int& y) const {
+  float e,n,t;
+  motion(i,e,n,t);
+  camera(x,y);
+  float k=page==Page::Full ? float(scale())/range():scale()/std::max(float(range()),hypotf(e,n));
+  x+=lroundf(e*k);
+  y-=lroundf(n*k);
 }
 
 int View::hour() const {
@@ -147,7 +211,7 @@ bool View::advance(uint32_t ms) {
     options.sleep==2 ? idle>=900000 : options.sleep==3 && night() && idle>=30000);
   if (rest!=sleeping) { sleeping=rest; changed=true; }
   if (!sleeping && (page==Page::Radar || page==Page::Full) && total>1 &&
-      options.cycle && now-lastCycle>=10000U*options.cycle) {
+      !follow && options.cycle && now-lastCycle>=10000U*options.cycle) {
     selected=(selected+1)%total;
     lastCycle=now;
     changed=true;
@@ -222,8 +286,24 @@ Action View::tap(int x,int y) {
     return Action::Save;
   }
   if (page==Page::Full) {
-    if (x<100 && y<49) { page=Page::Radar; return Action::Repaint; }
-    if (x>=380 && y<49) { options.zoom=(options.zoom+1)%3; filter(); return Action::Save; }
+    if (x<100 && y<49) { home(); page=Page::Radar; return Action::Repaint; }
+    if (x>=380 && y<49) { changeZoom((zoom()+1)%3); return Action::Save; }
+    if (x<100 && y>=105 && y<150) {
+      bool start=!follow && !panX && !panY && total;
+      home(); follow=start;
+      return Action::Repaint;
+    }
+    if (x>=380 && y>=105 && y<150) {
+      options.autoZoom=!options.autoZoom;
+      fitZoom=options.zoom;
+      home();
+      if (options.autoZoom && traffic && traffic->count) {
+        float far=traffic->planes[std::min(5,traffic->count-1)].distance;
+        fitZoom=far<=10?0:far<=25?1:2;
+      }
+      filter();
+      return Action::Save;
+    }
     if (x<110 && y>=218) { options.map=!options.map; return Action::Save; }
     if (x>=370 && y>=218) { options.cycle=(options.cycle+1)%4; return Action::Save; }
     if (y>=230 && x>=146 && x<334 && total) { open(at(selected)); return Action::Repaint; }
@@ -232,8 +312,7 @@ Action View::tap(int x,int y) {
       case 0: page=Page::Radar; break;
       case 1: page=Page::Flights; pageStart=selected/rowsPerPage*rowsPerPage; break;
       case 2:
-        options.zoom=(options.zoom+1)%3;
-        filter();
+        changeZoom((zoom()+1)%3);
         pageStart=selected/rowsPerPage*rowsPerPage;
         return Action::Save;
       case 3: page=Page::Log; logStart=0; break;
@@ -269,7 +348,7 @@ Action View::tap(int x,int y) {
     options.map=!options.map;
     return Action::Save;
   } else if (page==Page::Radar && y>=184 && x>=176 && x<232) {
-    page=Page::Full;
+    home(); page=Page::Full;
   } else if (page==Page::Full || x<232) {
     int best=20*20, hit=-1;
     for (int i=0;i<total;++i) {
@@ -289,12 +368,52 @@ Action View::tap(int x,int y) {
   return Action::Repaint;
 }
 
-Action Touch::report(const uint8_t* b, View& view) {
-  if (!(b[0] & 0x80)) return Action::None;
-  const int fingers = b[0] & 15;
-  const bool tap = !held && fingers == 1;
-  held = fingers != 0;
-  return tap ? view.tap(b[2] | (b[3]<<8), b[4] | (b[5]<<8)) : Action::None;
+Action Touch::report(const uint8_t* b, View& v,int length) {
+  if (length<6 || !(b[0]&0x80)) return Action::None;
+  int fingers=b[0]&15;
+  if (!fingers) {
+    bool tap=pending && !multi && !dragged && v.page==Page::Full;
+    held=pending=multi=dragged=false;
+    span=0;
+    return tap ? v.tap(startX,startY):Action::None;
+  }
+  bool first=!held;
+  held=true;
+  int x=b[2]|b[3]<<8, y=b[4]|b[5]<<8;
+  if (x>=480 || y>=272 || fingers>2) { multi=true; pending=false; return Action::None; }
+  if (first && fingers==1) {
+    if (v.sleeping || v.page!=Page::Full || y<49 || y>=218 ||
+        (y>=105 && y<150 && (x<100 || x>=380))) return v.tap(x,y);
+    v.lastTouch=v.lastCycle=v.now;
+    pending=true;
+    startX=x; startY=y;
+    v.camera(baseX,baseY);
+    baseX-=v.cx(); baseY-=v.cy();
+  }
+  if (v.page!=Page::Full || v.sleeping) return Action::None;
+  if (fingers==2) {
+    if (!first && !pending && !multi) return Action::None;
+    multi=true;
+    if (length<14) return Action::None;
+    int u=b[10]|b[11]<<8, w=b[12]|b[13]<<8;
+    if (u>=480 || w>=272) return Action::None;
+    int d=int(hypotf(u-x,w-y));
+    if (span && abs(d-span)>48) {
+      v.changeZoom(v.zoom()+(d>span?-1:1));
+      v.lastTouch= v.lastCycle=v.now;
+      span=d;
+      return Action::Save;
+    }
+    if (!span) span=d;
+  } else if (pending && !multi && (dragged || abs(x-startX)+abs(y-startY)>8)) {
+    v.follow=false;
+    v.panX=std::clamp(baseX+x-startX,-200,200);
+    v.panY=std::clamp(baseY+y-startY,-110,110);
+    v.lastTouch=v.lastCycle=v.now;
+    dragged=true;
+    return Action::Repaint;
+  }
+  return Action::None;
 }
 
 void makeDemo(Traffic& traffic, uint32_t now) {

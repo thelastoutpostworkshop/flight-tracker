@@ -48,7 +48,18 @@ struct View {
   char notice[32]{};
   uint32_t noticeStart = 0;
   uint8_t visible[maxPlanes]{}, total = 0;
-  int range() const { return ranges[options.zoom]; }
+  // Viewport state never changes the station or measured aircraft distances.
+  int panX=0,panY=0;
+  bool follow=false;
+  uint8_t fitZoom=1;
+  struct Tween { float east=0,north=0,angle=0; } tween[maxPlanes]{};
+  int zoom() const { return options.autoZoom ? fitZoom : options.zoom; }
+  int range() const { return ranges[zoom()]; }
+  void home() { panX=panY=0; follow=false; }
+  void changeZoom(int level);
+  void camera(int& x,int& y) const;
+  void motion(int i,float& east,float& north,float& angle) const;
+  int offset() const { return options.utcOffset; }
   int count() const { return total; }
   int cx() const { return page==Page::Full ? 240 : radarX; }
   int cy() const { return page==Page::Full ? 136 : radarY; }
@@ -69,11 +80,12 @@ struct View {
   Action tap(int x, int y);
 };
 
-// GT911 report bytes starting at register 0x814E. Only a new, single
-// contact can activate a control. No repeated taps on a held finger.
+// GT911 reports starting at 0x814e. Canvas taps commit on release so a
+// pan or pinch cannot accidentally open a flight under the first finger.
 struct Touch {
-  bool held = false;
-  Action report(const uint8_t* bytes, View& view);
+  bool held=false, pending=false, dragged=false, multi=false;
+  int startX=0,startY=0,baseX=0,baseY=0,span=0;
+  Action report(const uint8_t* bytes, View& view, int length=6);
 };
 
 void makeDemo(Traffic& traffic, uint32_t now);

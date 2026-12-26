@@ -21,7 +21,7 @@
 
 namespace tracker {
 namespace {
-constexpr char version[] = "0.6.0";
+constexpr char version[] = "0.7.0";
 constexpr uint32_t pollMs = 15000, setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -145,7 +145,7 @@ bool beginGT() {
 }
 
 Action pollTouch() {
-  uint8_t data[6];
+  uint8_t data[14];
   if (!panelReady || !readGT(GT911_POINT_INFO,data,sizeof data) || !(data[0]&0x80))
     return Action::None;
   Wire.beginTransmission(GT911_ADDR1);
@@ -153,7 +153,7 @@ Action pollTouch() {
   Wire.write(lowByte(GT911_POINT_INFO));
   Wire.write(uint8_t(0));
   if (Wire.endTransmission()) return Action::None;
-  return touch.report(data,ui);
+  return touch.report(data,ui,sizeof data);
 }
 
 // Exercise the device's parser, touch path and actual framebuffer at boot.
@@ -437,7 +437,7 @@ void tick() {
     }
   } else live(now);
   bool moving=ui.page==Page::Full || ui.page==Page::Radar;
-  uint32_t period=moving && !ui.demo && !ui.status && ui.options.estimate && ui.count() ? 180:1000;
+  uint32_t period=moving && !ui.demo && !ui.status && ui.options.estimate && ui.count() ? 95:1000;
   if (!ui.sleeping && (needsDraw || now-lastDraw>=period)) display(now);
   light();
 #if FLIGHT_TOUCH_TESTS

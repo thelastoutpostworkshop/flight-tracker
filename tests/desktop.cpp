@@ -126,6 +126,15 @@ void motion() {
   v.advance(v.sampleTime+30000);
   v.position(0,x,y);
   assert(x==v.cx()+7); // Positions stop after 20 seconds, including across millis() rollover.
+  v.page=Page::Full;
+  v.follow=true;
+  v.position(0,x,y);
+  assert(x==240 && y==136);
+  Traffic empty;
+  v.update(empty);
+  assert(!v.follow && !v.count());
+  v.page=Page::Radar;
+  v.update(t);
   v.status="Stale data";
   v.position(0,x,y);
   assert(!v.estimated(a) && x==v.cx());

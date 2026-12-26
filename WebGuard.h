@@ -2,8 +2,26 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include "Options.h"
 
 namespace tracker::web {
+// In v0.6 preferences occupied the first 17 bytes of the new layout.
+// Reject invalid representations before accessing the underlying bool fields.
+constexpr size_t legacySize = 17;
+inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n) {
+  static_assert(offsetof(Options,category)==legacySize);
+  if (n!=legacySize && n!=sizeof(Options)) return false;
+  constexpr size_t flags[] = {6,7,8,9,10,11,12,16,offsetof(Options,autoZoom),
+                              offsetof(Options,french),offsetof(Options,eastern)};
+  for (auto offset:flags) if (offset<n && raw[offset]>1) return false;
+  Options candidate;
+  memcpy(&candidate,raw,n);
+  if (n==legacySize) candidate.eastern=candidate.utcOffset==-5;
+  if (!validOptions(candidate)) return false;
+  dest=candidate;
+  return true;
+}
+
 // Arduino uses a common project name for unrelated sketches. This marker
 // distinguishes the board + OTA layout and is not a publisher signature.
 constexpr char marker[] = "flight-tracker-jc4827w543c-v06";

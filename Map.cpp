@@ -164,6 +164,18 @@ struct Plot {
         line(x+dx,y+1-dx,u+dx,v+1-dx,pal.airport);
       }
     }
+    // Additional local reference points in hundredths of a nautical mile.
+    if (region.polygons==polygonsYUL && scale>=3.5f) {
+      static constexpr City local[]={{-53,140,"Dorval"},{-35,523,"Chateauguay"},
+        {1157,123,"Brossard"},{394,-1377,"Terrebonne"},{-1434,-1080,"Mirabel"},
+        {596,-77,"Westmount"}};
+      for (const auto& city:local) {
+        int x=xAt(city.x), y=yAt(city.y);
+        if (!inside(x,y)) continue;
+        dot(x,y,pal.town);
+        label(x,y,city.name,pal.town);
+      }
+    }
     int maxCities=clip.r-clip.l>320 ? 6 : 3;
     for (int i=0; i<region.cityCount && maxCities>0; ++i) {
       auto& c=region.cities[i];

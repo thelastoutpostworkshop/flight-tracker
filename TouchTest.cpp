@@ -13,7 +13,9 @@ Action TouchTest::tap(int x,int y) {
   Action a=input.report(b,v);
   expect(input.report(b,v)==Action::None); // held
   b[0]=0x80;
-  expect(input.report(b,v)==Action::None && !input.held);
+  Action up=input.report(b,v);
+  expect((a==Action::None || up==Action::None) && !input.held);
+  if (up!=Action::None) a=up;
   if (v.page!=Page::Setup) {
     draw(scratch,v);
     ++renders;
@@ -39,6 +41,30 @@ void TouchTest::run(uint16_t* frame) {
   tap(206,205);
   expect(v.page==Page::Full);
   expect(tap(36,239)==Action::Save && v.options.map);
+  expect(tap(43,125)==Action::Repaint && v.follow);
+  v.position(v.selected,x,y);
+  expect(x==240 && y==136);
+  uint8_t drag[14]={0x81,0,240,0,136,0};
+  expect(input.report(drag,v,14)==Action::None);
+  drag[2]=170;
+  expect(input.report(drag,v,14)==Action::Repaint && !v.follow && v.panX!=0);
+  drag[0]=0x80;
+  expect(input.report(drag,v,14)==Action::None && v.page==Page::Full);
+  tap(40,120);
+  expect(!v.panX && !v.panY && !v.follow);
+  uint8_t pinch[14]={0x82,0,100,0,130,0,0,0,0,1,200,0,130,0};
+  expect(input.report(pinch,v,14)==Action::None);
+  pinch[10]=12; pinch[11]=1;
+  expect(input.report(pinch,v,14)==Action::Save && v.range()==10);
+  pinch[10]=200; pinch[11]=0;
+  expect(input.report(pinch,v,14)==Action::Save && v.range()==25);
+  pinch[0]=0x81;
+  expect(input.report(pinch,v,14)==Action::None);
+  pinch[0]=0x80;
+  expect(input.report(pinch,v,14)==Action::None && v.page==Page::Full);
+  expect(tap(430,125)==Action::Save && v.options.autoZoom);
+  expect(tap(430,125)==Action::Save && !v.options.autoZoom);
+  v.selected=1;
   expect(tap(435,23)==Action::Save && v.range()==50 && v.count()==10);
   tap(426,243);
   expect(v.options.cycle==1);

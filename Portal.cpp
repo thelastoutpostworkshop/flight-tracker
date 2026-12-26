@@ -12,7 +12,7 @@ namespace tracker {
 namespace {
 constexpr char storage[] = "flight-tracker";
 constexpr char key[] = "settings-v1";
-constexpr char optionsKey[] = "options-v1";
+constexpr char optionsKey[] = "options-v2";
 constexpr char allowed[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
 
 bool valid(const Settings& s) {
@@ -41,17 +41,14 @@ bool loadSettings(Settings& s) {
 bool loadOptions(Options& o) {
   Preferences prefs;
   o = Options{};
-  // v1 stores a compact 17-byte record. Reject invalid boolean bytes
-  // before loading them into C++ bool objects.
-  static_assert(sizeof(Options)==17);
-  uint8_t raw[sizeof(Options)];
-  if (!prefs.begin(storage,true) || prefs.getBytesLength(optionsKey)!=sizeof raw ||
-      prefs.getBytes(optionsKey,raw,sizeof raw)!=sizeof raw) return false;
-  for (int i : {6,7,8,9,10,11,12,16}) if (raw[i]>1) return false;
-  memcpy(&o,raw,sizeof raw);
-  if (validOptions(o)) return true;
-  o = Options{};
-  return false;
+  if (!prefs.begin(storage,true)) return false;
+  // Leave v0.6's original settings available if an older image is restored.
+  const bool legacy=!prefs.isKey(optionsKey);
+  const char* name=legacy ? "options-v1" : optionsKey;
+  const size_t n=legacy ? web::legacySize : sizeof o;
+  uint8_t raw[sizeof o];
+  return prefs.getBytesLength(name)==n && prefs.getBytes(name,raw,n)==n &&
+         web::decodeOptions(o,raw,n);
 }
 
 bool saveOptions(const Options& o) {
@@ -150,7 +147,7 @@ bool readOptions(Options& o) {
 void submit() {
   if (!localHost() || server.arg("token") != token) return reply(403,"Reopen http://192.168.4.1/ and try again.");
   if (progress()>=0) return reply(409,"Firmware update in progress.");
-  Options o;
+  Options o=currentOptions;
   if (!readOptions(o)) return reply(400,"Check your display and tracking options.");
   Settings s;
   const bool keep = server.hasArg("keep");
