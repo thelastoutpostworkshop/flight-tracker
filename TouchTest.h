@@ -1,0 +1,18 @@
+#pragma once
+#include "Book.h"
+
+namespace tracker {
+// Only synthetic reports enter this isolated state. No NVS, networking,
+// audio, backlight or physical display writes from a test.
+struct TouchTest {
+  Traffic sample;
+  View v;
+  Book book;
+  Touch input;
+  uint16_t* scratch=nullptr;
+  int checks=0, failures=0, first=0, taps=0, renders=0;
+  void expect(bool ok);
+  Action tap(int x,int y);
+  void run(uint16_t* frame);
+};
+} // namespace tracker

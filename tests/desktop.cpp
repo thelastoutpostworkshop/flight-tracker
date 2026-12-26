@@ -1,5 +1,6 @@
 #include "../Feed.h"
 #include "../Screen.h"
+#include "../TouchTest.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -10,6 +11,10 @@
 
 using namespace tracker;
 void testFeed();
+void testMap();
+void testInfo();
+void testWeb();
+void stress();
 
 namespace {
 Aircraft contact(unsigned id, double lat, double lon = 0, float seen = 0) {
@@ -46,53 +51,179 @@ void geometry() {
     assert(crowded.planes[i].lat == (i + 1) / 200.);
 }
 
-void controls() {
-  Traffic first, next, empty;
-  first.add(contact(1, .1), {});
-  first.add(contact(2, 0, .2), {});
+bool touchSuite() {
+  static uint16_t scratch[width*height];
+  TouchTest test;
+  test.run(scratch);
+  if (test.failures) {
+    std::fprintf(stderr, "FAIL: touch check #%d, %d failures out of %d checks\n",
+                 test.first, test.failures, test.checks);
+    return false;
+  }
+  std::printf("PASS: %d taps, %d touch checks, %d rendered frames\n",
+              test.taps, test.checks, test.renders);
+  return true;
+}
+
+void filtersAndSelection() {
+  Traffic t, next;
+  const float heights[] = {NAN, 9999, 10000, 25000, 25001, 8000};
+  for (int i=0; i<6; ++i) {
+    Aircraft a=contact(i+1, i==5 ? .6 : .04*(i+1));
+    a.altitude=heights[i];
+    t.add(a,{});
+  }
   View v;
-  v.update(first);
-  int x, y;
-  v.position(1, x, y);
-  assert(y == radarY && x > radarX);
-  assert(v.tap(x, y) == Action::Repaint && v.selected == 1);
-  next.add(contact(1, .1), {});
-  next.add(contact(2, 0, .05), {});
+  v.update(t);
+  assert(v.count()==5); // Includes the unknown altitude, excludes the distant contact.
+  v.options.altitude=1;
+  v.filter();
+  assert(v.count()==1 && v.at(0).altitude==9999);
+  v.options.altitude=2;
+  v.filter();
+  assert(v.count()==2 && v.at(0).altitude==10000 && v.at(1).altitude==25000);
+  v.options.altitude=3;
+  v.filter();
+  assert(v.count()==1 && v.at(0).altitude==25001);
+  v.options.altitude=0;
+  v.options.zoom=2;
+  v.filter();
+  assert(v.count()==6);
+  v.tap(145,250);
+  v.tap(430,48);
+  assert(v.page==Page::Detail && !v.history && !v.lost);
+  v.tap(40,22);
+  assert(v.page==Page::Flights);
+  v.tap(238,250); // 50 to 10 NM
+  assert(v.count()==4 && v.pageStart==0);
+
+  v.selected=2;
+  v.open(v.at(2));
+  strcpy(v.routeLabel,"Previous");
+  Aircraft moved=contact(3,.01);
+  strcpy(moved.callsign,"NEW123");
+  next.add(moved,{});
+  next.add(contact(1,.02),{});
   v.update(next);
-  assert(v.selected == 0 && v.traffic->planes[0].lon == .05);
-  assert(v.tap(270, 203) == Action::Repaint && v.selected == 1);
-  assert(v.tap(440, 203) == Action::Repaint && v.selected == 0);
-  v.tap(270, 203);
-  v.update(empty);
-  assert(v.selected == 0 && v.count() == 0 && v.tap(x, y) == Action::None);
+  assert(v.selected==0 && v.at(0).lat==.01 && !v.routeLabel[0]);
+  v.clear();
+  assert(v.lost && !v.count() && !strcmp(v.detail.callsign,"NEW123"));
+}
 
-  Traffic demo;
-  makeDemo(demo, 0);
-  v.update(demo);
-  assert(v.count() == 8 && v.range() == 25);
-  assert(v.tap(170, 249) == Action::Repaint && v.page == Page::Flights);
-  assert(v.tap(415, 202) == Action::Repaint && v.pageStart == 4);
-  assert(v.tap(415, 202) == Action::None);
-  v.tap(80, 202);
-  assert(v.pageStart == 0);
-  v.tap(415, 202);
-  v.tap(80, rowTop + rowHeight + 5);
-  assert(v.selected == 5 && v.page == Page::Radar);
+void motion() {
+  View v;
+  Traffic t;
+  Aircraft a=contact(1,0);
+  a.speed=360;
+  a.track=90;
+  t.add(a,{});
+  v.now=0xfffff000U;
+  v.update(t);
+  int x,y;
+  v.advance(v.sampleTime+10000);
+  v.position(0,x,y);
+  assert(v.estimated(a) && x==v.cx()+4 && y==v.cy() && v.at(0).east==0);
+  v.advance(v.sampleTime+30000);
+  v.position(0,x,y);
+  assert(x==v.cx()+7); // Positions stop after 20 seconds, including across millis() rollover.
+  v.status="Stale data";
+  v.position(0,x,y);
+  assert(!v.estimated(a) && x==v.cx());
+  v.status=nullptr;
+  a.seen=16;
+  assert(!v.estimated(a));
+  a.seen=0;
+  a.track=NAN;
+  assert(!v.estimated(a));
+}
 
-  Touch touch;
-  uint8_t b[] = {0x81, 0, 44, 1, 249, 0}; // x = 300, range control
-  assert(touch.report(b, v) == Action::Repaint && v.range() == 50 && v.count() == 10);
-  assert(touch.report(b, v) == Action::None && v.range() == 50);
-  b[0] = 0;
-  assert(touch.report(b, v) == Action::None && touch.held);
-  b[0] = 0x80;
-  assert(touch.report(b, v) == Action::None && !touch.held);
-  b[0] = 0x81;
-  assert(touch.report(b, v) == Action::Repaint && v.range() == 10 && v.selected == 0);
-  assert(v.tap(480, 260) == Action::None && v.tap(400, 272) == Action::None);
-  assert(v.tap(400, 260) == Action::Configure);
-  v.page = Page::Setup;
-  assert(v.tap(410, 155) == Action::None && v.tap(210, 246) == Action::Cancel);
+void clockAndControls() {
+  View v;
+  v.options.theme=2;
+  v.options.sleep=3;
+  v.utc=3*3600; // 22:00 local
+  assert(!v.dayMode() && !v.night());
+  v.clockReady=true;
+  assert(v.hour()==22 && v.night() && v.brightness()==20);
+  v.advance(30000);
+  assert(v.sleeping && !v.brightness());
+  v.tap(437,245); // Wake only
+  assert(!v.sleeping && v.page==Page::Radar);
+  v.utc=12*3600;
+  assert(v.hour()==7 && !v.night() && v.dayMode() && v.brightness()==80);
+  v.options.nightStart=6;
+  v.options.nightEnd=8;
+  assert(v.night());
+  v.options.nightEnd=6;
+  assert(!v.night());
+  v.tap(437,245);
+  v.tap(445,23);
+  v.options.utcOffset=-12;
+  v.tap(230,66);
+  assert(v.options.utcOffset==14);
+  v.tap(440,66);
+  assert(v.options.utcOffset==-12);
+  v.tap(231,109);
+  v.tap(440,157);
+  assert(v.options.nightStart==5 && v.options.nightEnd==7);
+  v.tap(55,18);
+  v.tap(430,155);
+  assert(!v.options.autoDim);
+  v.tap(430,203);
+  assert(!v.options.sleep);
+  v.tap(51,244);
+  assert(v.page==Page::Radar && v.tap(32,206)==Action::Save && v.options.map);
+}
+
+void sightings() {
+  Book b;
+  View v;
+  v.book=&b;
+  v.utc=86400*10+5*3600; // Local midnight
+  Traffic scan;
+  auto observe = [&](Aircraft a,uint32_t elapsed) {
+    v.now+=elapsed;
+    v.utc+=elapsed/1000;
+    scan.count=0;
+    scan.add(a,{});
+    v.update(scan);
+    return b.observe(v);
+  };
+  Aircraft special=contact(1,.1);
+  strcpy(special.type,"B748");
+  assert(observe(special,0) && strstr(v.notice,"Special"));
+  assert(!observe(special,2000));
+  assert(b.records[0].count==1 && b.unique==1 && b.unusual==1 && b.listSize(2)==1);
+  for (int i=1; i<=13; ++i) observe(contact(1,.1+i*.001),10000);
+  auto& s=b.records[0];
+  assert(s.count==12 && s.points[0].north>6.1 && s.points[11].north==v.at(0).north);
+  observe(contact(1,.11),91000);
+  assert(s.count==1); // No trail across a reception gap.
+  assert(observe(contact(1,.03),16000) && strstr(v.notice,"Overhead"));
+  assert(!observe(contact(1,.04),16000)); // 2–2.5 NM buffer prevents repeated alerts.
+  assert(!observe(contact(1,.03),16000) && b.passes==1);
+  observe(contact(1,.06),16000);
+  assert(observe(contact(1,.03),16000) && b.passes==2);
+  assert(b.favorites.toggle(s.last,false));
+  for (int i=2; i<=Book::capacity+1; ++i) observe(contact(i,.1),1000);
+  assert(b.used==Book::capacity && b.unique==Book::capacity+1 && !b.find("000001"));
+  assert(observe(contact(1,.1),16000) && b.listSize(1)==1 && strstr(v.notice,"Favorite"));
+  assert(b.unique==Book::capacity+1); // Eviction from recent rows doesn't double count.
+  v.utc=86400*11+5*3600-1;
+  observe(contact(2,.1),1000);
+  assert(b.unique==1 && b.passes==0 && b.unusual==0 && b.used==Book::capacity);
+  v.tap(340,248);
+  v.tap(428,204);
+  assert(v.logStart==3);
+  v.tap(47,204);
+  assert(!v.logStart);
+  v.tap(413,17);
+  assert(v.logTab==2);
+  v.tap(219,21);
+  v.tap(80,92);
+  assert(v.history && v.page==Page::Detail);
+  v.tap(437,20);
+  assert(v.page==Page::Detail && strstr(v.notice,"Outside"));
 }
 
 // Use the firmware's actual RGB565 draw path. Guard a complete row on both sides.
@@ -121,19 +252,53 @@ int main(int argc, char** argv) {
   assert(argc == 2 || argc == 3);
   testFeed();
   geometry();
-  controls();
-  Traffic t;
+  filtersAndSelection();
+  motion();
+  clockAndControls();
+  sightings();
+  testInfo();
+  testWeb();
+  testMap();
+  static uint16_t cache[width*height];
+  cacheMap(cache);
+  if (!touchSuite()) return 1;
+  stress();
+  Book book;
+  Traffic samples[2];
   View v;
+  v.book = &book;
   render(argv[1], "empty", v);
-  makeDemo(t, 0);
   v.demo = true;
-  v.update(t);
+  v.clockReady = true;
+  // Accumulate actual demo samples before drawing the trails.
+  for (int i=0; i<=8; ++i) {
+    v.advance(i*4000);
+    v.utc = 1700000000u + v.now/1000;
+    makeDemo(samples[i%2], v.now);
+    v.update(samples[i%2]);
+    book.observe(v);
+  }
   render(argv[1], "radar", v);
   v.page = Page::Flights;
   render(argv[1], "flights", v);
+  v.page = Page::Full;
+  render(argv[1], "full", v);
+  v.options.map = true;
+  render(argv[1], "map-full", v);
+  v.options.theme = 1;
+  render(argv[1], "map-day", v);
+  v.options.theme = 0;
+  v.page = Page::Radar;
+  render(argv[1], "map-small", v);
+  v.open(v.at(v.selected));
+  render(argv[1], "detail", v);
+  v.page = Page::Log;
+  render(argv[1], "log", v);
+  v.page = Page::Settings;
+  render(argv[1], "settings", v);
   v.page = Page::Setup;
   render(argv[1], "setup", v);
-  std::puts("PASS: parser, distances, capacity, selection, touch, pagination and rendering");
+  std::puts("PASS: feed, aircraft, routes, web guards, maps, filters, motion, trails, clock, log and rendering");
   if (argc == 3) {
     std::ifstream file(argv[2], std::ios::binary);
     assert(file);

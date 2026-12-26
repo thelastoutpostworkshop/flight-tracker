@@ -1,0 +1,67 @@
+// Run the actual embedded dashboard JS against a tiny fake form. No network or board.
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+
+const html = readFileSync(new URL('../WebDashboard.h',import.meta.url),'utf8');
+const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const opts = {theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,
+              nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1};
+const event = {preventDefault(){}};
+for (const paired of [false,true]) {
+  const fields={}, ids={}, calls=[];
+  function element(){
+    const children = [];
+    return {children,append(...args){children.push(...args)},add(o){children.push(o)},
+            addEventListener(){},setAttribute(k,v){this[k]=v}};
+  }
+  for (const [,name] of html.matchAll(/\bname="([^"]+)"/g)) fields[name]=element();
+  for (const [,id] of html.matchAll(/\bid="([^"]+)"/g)) ids[id]=element();
+  const airports = Array.from(html.matchAll(/data-pos="([^"]+)">([^<]+)</g),
+                             ([,pos,textContent])=>({dataset:{pos},textContent}));
+  const meter = element(), install = element(), save = element();
+  ids.setup.elements=ids.update.elements=fields;
+  ids.setup.querySelector=()=>save;
+  ids.update.querySelector=name=>name==='progress'?meter:install;
+  fields.token.value='example-token';
+  const context = {
+    document:{getElementById:id=>ids[id],querySelectorAll:()=>airports,createElement:element},
+    Option:class {constructor(text,value){this.text=text;this.value=value}},
+    FormData:class {},URLSearchParams, setTimeout:fn=>fn(),
+    fetch:async (url,request)=>{
+      calls.push([url,request]);
+      return {ok:true,text:async()=>url==='/progress'?'100':'OK'};
+    }
+  };
+  vm.runInNewContext(source.replace('@paired',String(paired))
+                    .replace('@options',JSON.stringify(opts)).replace('@capacity','1966080'),context);
+  assert.equal(fields.ssid.disabled,paired);
+  fields.keep.checked=!paired; fields.keep.onchange();
+  assert.equal(fields.pass.disabled,!paired);
+  assert.equal(ids.location.hidden,!paired);
+  assert.equal(fields.utcOffset.children.length,27);
+  assert.equal(fields.nightStart.value,22);
+  assert.equal(ids.radar.children.length,4);
+  assert.equal(airports.length,4);
+  for (const airport of airports) {
+    airport.onclick();
+    assert.equal(fields.label.value,airport.textContent);
+    assert.equal([fields.lat.value,fields.lon.value].join(','),airport.dataset.pos);
+    fields.lon.oninput();assert.equal(fields.label.value,'');
+  }
+  await ids.setup.onsubmit(event);
+  assert.equal(calls.shift()[0],'/save');
+  ids.firmwareTab.onclick();
+  assert(ids.setup.hidden && !ids.updates.hidden);
+  fields.image.files=[new Blob([new Uint8Array(4*1024*1024)])];
+  await ids.update.onsubmit(event);
+  assert.equal(calls.length,0);
+  fields.image.files=[new Blob([new Uint8Array(65536+4096)])];
+  await ids.update.onsubmit(event);
+  assert.deepEqual(calls.map(([url])=>url),['/update','/update','/progress']);
+  assert.equal(calls[0][1].headers['X-Session'],'example-token');
+  assert.equal(calls[1][1].headers['X-Offset'],65536);
+  assert.equal(calls[1][1].body.size,4096);
+  assert.equal(meter.value,100);
+}
+console.log('PASS dashboard controls, airport shortcuts, upload size, session, chunks and status');

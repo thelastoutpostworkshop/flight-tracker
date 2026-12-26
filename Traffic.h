@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include "Options.h"
 
 namespace tracker {
 struct Center { double lat, lon; };
@@ -12,6 +13,7 @@ constexpr int navTop = 225, rowTop = 30, rowHeight = 39, rowsPerPage = 4;
 
 struct Aircraft {
   char hex[9]{}, callsign[10]{}, registration[13]{}, type[7]{};
+  char description[49]{};
   double lat = 0, lon = 0;
   float altitude = NAN, speed = NAN, track = NAN, rate = NAN, seen = 0;
   float distance = 0, east = 0, north = 0;  // nautical miles from the station
@@ -25,21 +27,45 @@ struct Traffic {
   int find(const char* hex) const;
 };
 
-enum class Page { Radar, Flights, Setup };
-enum class Action { None, Repaint, Configure, Cancel };
+struct Book;
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview };
 
 struct View {
   const Traffic* traffic = nullptr;
   const char* label = "YUL";
   const char* status = nullptr;
-  bool demo = false;
-  uint32_t age = 0;
-  int zoom = 1, selected = 0, pageStart = 0;
-  Page page = Page::Radar;
-  int range() const { return ranges[zoom]; }
-  int count() const { return traffic ? traffic->visible(range()) : 0; }
+  Center origin{45.4706,-73.7408};
+  Options options{};
+  Book* book = nullptr;
+  bool demo = false, sleeping = false, clockReady = false;
+  uint32_t age = 0, now = 0, utc = 0, sampleTime = 0, lastCycle = 0, lastTouch = 0;
+  int selected = 0, pageStart = 0, tab = 0, logStart = 0, logTab = 0;
+  Page page = Page::Radar, back = Page::Radar;
+  Aircraft detail{};
+  bool history = false, lost = false;
+  char routeLabel[32]{};
+  char notice[32]{};
+  uint32_t noticeStart = 0;
+  uint8_t visible[maxPlanes]{}, total = 0;
+  int range() const { return ranges[options.zoom]; }
+  int count() const { return total; }
+  int cx() const { return page==Page::Full ? 240 : radarX; }
+  int cy() const { return page==Page::Full ? 136 : radarY; }
+  int scale() const { return page==Page::Full ? 117 : radius; }
+  const Aircraft& at(int i) const { return traffic->planes[visible[i]]; }
   void update(const Traffic& fresh);
+  void clear();
+  void filter();
   void position(int i, int& x, int& y) const;
+  bool estimated(const Aircraft& a) const;
+  int hour() const;
+  bool night() const;
+  bool dayMode() const;
+  int brightness() const;
+  bool advance(uint32_t ms);
+  void open(const Aircraft& a, bool archived = false);
+  void announce(const char* message);
   Action tap(int x, int y);
 };
 

@@ -2,6 +2,14 @@
 #include "Feed.h"
 #include "Portal.h"
 #include "Screen.h"
+#include "Book.h"
+#include "Speaker.h"
+#include "Routes.h"
+#include "WebGuard.h"
+#include "WebUpdate.h"
+#include "Workshop.h"
+#include <Preferences.h>
+#include <new>
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
@@ -13,7 +21,7 @@
 
 namespace tracker {
 namespace {
-constexpr char version[] = "0.1.0";
+constexpr char version[] = "0.6.0";
 constexpr uint32_t pollMs = 15000, setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -28,20 +36,74 @@ bool wasConnected, synced, haveFeed;
 uint32_t lastDraw, lastTouch, lastLog, lastDemo, lastJoin, setupStart, lastFeed;
 uint32_t retryMs, lastAttempt, clockStart;
 uint32_t frames, taps;
-char build[13]{};
+char build[20]{};
+bool pwm,optionsDirty;
+int lastLevel=-1;
+uint32_t changedAt=0;
+
+void loadBook() {
+  if (void* storage=ps_malloc(sizeof(Book))) {
+    ui.book=new(storage) Book;
+    auto& favorites=ui.book->favorites;
+    Preferences p;
+    if (p.begin("flight-tracker",true) && p.getBytesLength("favorites")==sizeof favorites) {
+      if (p.getBytes("favorites",&favorites,sizeof favorites)!=sizeof favorites || !favorites.valid())
+        favorites=Favorites{};
+    }
+  }
+}
+
+void saveFavorites() {
+  if (!ui.book) return;
+  auto& favorites=ui.book->favorites;
+  Preferences p;
+  if (!p.begin("flight-tracker",false) || p.putBytes("favorites",&favorites,sizeof favorites)!=sizeof favorites)
+    ui.announce("Could not save favorites");
+}
+
+void flushOptions() {
+  if (optionsDirty && !saveOptions(ui.options)) ui.announce("Settings save failed");
+  optionsDirty=false;
+}
+
+void light() {
+  int level=ui.brightness();
+  if (level==lastLevel) return;
+  if (pwm) ledcWrite(backlight,level*255/100);
+  else digitalWrite(backlight,level?HIGH:LOW);
+  lastLevel=level;
+}
+
+struct Job {
+  Traffic* destination=nullptr; // nullptr for a callsign lookup
+  Aircraft plane{};
+};
+struct Lookup {
+  char callsign[10]{};
+  Route route{};
+  uint32_t arrived=0;
+};
+Lookup recent[12];
+int nextRoute=0;
+uint32_t lastRoute=0;
 
 // Only the main loop owns the displayed snapshot. The worker receives the
 // other buffer and publishes a result through a queue after all writes finish.
 Traffic buffers[2];
 Traffic* spare = &buffers[1];
-struct Result { const char* error; };
+struct Result { const char* error=nullptr; Lookup lookup{}; };
 QueueHandle_t jobs, results;
 bool busy;
 void networkTask(void*) {
   for (;;) {
-    Traffic* destination = nullptr;
-    if (xQueueReceive(jobs, &destination, portMAX_DELAY) == pdTRUE) {
-      Result result{fetchFeed(settings.center,*destination)};
+    Job job;
+    if (xQueueReceive(jobs,&job,portMAX_DELAY)==pdTRUE) {
+      Result result;
+      if (job.destination) result.error=fetchFeed(settings.center,*job.destination);
+      else {
+        strcpy(result.lookup.callsign,job.plane.callsign);
+        fetchRoute(job.plane,result.lookup.route);
+      }
       xQueueSend(results,&result,portMAX_DELAY);
     }
   }
@@ -51,6 +113,11 @@ void publish() {
   Traffic* previous = spare == buffers ? &buffers[1] : &buffers[0];
   ui.update(*spare);
   spare = previous;
+  if (ui.book) {
+    bool alert=ui.book->observe(ui);
+    if (alert && ui.options.sound && !ui.demo && !chirp()) ui.announce("Speaker unavailable");
+    if (ui.logStart>=ui.book->listSize(ui.logTab)) ui.logStart=0;
+  }
   needsDraw = true;
 }
 
@@ -125,6 +192,13 @@ void receive(uint32_t now) {
   Result r;
   if (!busy || xQueueReceive(results,&r,0)!=pdTRUE) return;
   busy = false;
+  if (r.lookup.callsign[0]) {
+    r.lookup.arrived=now;
+    recent[nextRoute]=r.lookup;
+    nextRoute=(nextRoute+1)%12;
+    needsDraw=true;
+    return;
+  }
   lastAttempt = now;
   if (r.error) {
     retryMs = retryMs < 30000 ? 30000 : retryMs < 150000 ? retryMs*2 : 300000;
@@ -141,14 +215,36 @@ void receive(uint32_t now) {
   needsDraw = true;
 }
 
+// Only a visible, current detail card can request a route. The cache is
+// volatile, includes unsuccessful responses, and never stores a position.
+void routeForSelection(uint32_t now) {
+  if (ui.page!=Page::Detail || ui.history || ui.lost || ui.status || !haveFeed) return;
+  if (!routeEligible(ui.detail)) {
+    strcpy(ui.routeLabel,"Unavailable");
+    return;
+  }
+  for (const auto& hit:recent) {
+    if (strcmp(hit.callsign,ui.detail.callsign) || now-hit.arrived>=900000) continue;
+    if (hit.route.from[0])
+      snprintf(ui.routeLabel,sizeof ui.routeLabel,"%s  >  %s",hit.route.from,hit.route.to);
+    else strcpy(ui.routeLabel,"Unavailable");
+    return;
+  }
+  ui.routeLabel[0]=0;
+  if (!busy && now-lastRoute>=5000) {
+    Job job;
+    job.plane=ui.detail;
+    if (xQueueSend(jobs,&job,0)==pdTRUE) { busy=true; lastRoute=now; }
+  }
+}
+
 void live(uint32_t now) {
   if (haveFeed) {
     ui.age = (now-lastFeed)/1000;
     if (ui.age >= 90) {
       // A network outage must never turn a last-known position into live traffic.
       haveFeed = false;
-      ui.traffic = nullptr;
-      ui.selected = ui.pageStart = 0;
+      ui.clear();
       ui.status = "Feed expired";
       needsDraw = true;
     } else if (ui.age >= 30 && !ui.status) ui.status = "Stale data";
@@ -184,17 +280,21 @@ void live(uint32_t now) {
     synced = true;
   }
   if (!jobs) { ui.status = "Worker unavailable"; return; }
-  if (!busy && now-lastAttempt>=retryMs && xQueueSend(jobs,&spare,0)==pdTRUE) {
+  Job job;
+  job.destination=spare;
+  if (!busy && now-lastAttempt>=retryMs && xQueueSend(jobs,&job,0)==pdTRUE) {
     busy = true;
     if (!haveFeed) ui.status = "Loading flights";
   }
+  routeForSelection(now);
 }
 
 void display(uint32_t now) {
   if (ui.page==Page::Setup) {
     const char* wait = setupFailed ? "Could not start Wi-Fi" : "Starting setup...";
     drawSetup(pixels,setupOpen ? portal::name() : nullptr,setupOpen ? portal::password() : wait,
-              int((setupMs-(now-setupStart)+999)/1000));
+              now-setupStart<setupMs ? int((setupMs-(now-setupStart)+999)/1000) : 0,
+              portal::progress(),portal::error());
   } else draw(pixels,ui);
   lcd.draw16bitRGBBitmap(0,0,pixels,width,height);
   ++frames;
@@ -224,7 +324,7 @@ void diagnostics() {
 void begin() {
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
-  Serial.setTxTimeoutMs(1);
+  Serial.setTxTimeoutMs(5);
 #endif
   esp_app_get_elf_sha256(build,sizeof build);
   pinMode(backlight,OUTPUT);
@@ -243,17 +343,22 @@ void begin() {
     digitalWrite(backlight,HIGH);
     return;
   }
+  cacheMap(static_cast<uint16_t*>(ps_malloc(width*height*sizeof(uint16_t))));
   panelReady = beginGT();
   checksPassed = selfCheck();
   spare->count = 0;
   Serial.printf("[boot] Flight Tracker %s build=%s NV3041A=480x272 GT911=%s PSRAM=%lu\n",
                 version,build,panelReady?"OK":"FAIL",(unsigned long)ESP.getPsramSize());
   Serial.printf("[check] parser + touch reports + framebuffer %s\n",checksPassed?"PASS":"FAIL");
+  Serial.printf("[boot] %s OTA=%s\n",web::marker,portal::ota::available()?"ready":"unavailable");
   configured = loadSettings(settings);
+  loadOptions(ui.options);
+  loadBook();
+  ui.origin=settings.center;
   ui.demo = !configured;
   ui.label = settings.label;
   if (configured) {
-    jobs = xQueueCreate(1,sizeof(Traffic*));
+    jobs = xQueueCreate(1,sizeof(Job));
     results = xQueueCreate(1,sizeof(Result));
     if (!jobs || !results ||
         xTaskCreatePinnedToCore(networkTask,"adsb",16384,nullptr,1,nullptr,0)!=pdPASS) {
@@ -267,55 +372,78 @@ void begin() {
     publish();
   }
   display(millis());
-  digitalWrite(backlight,HIGH);
+  pwm=ledcAttach(backlight,5000,8);
+  light();
   diagnostics();
 }
 
 void tick() {
   if (!pixels) { Serial.println("[boot] Check LCD and PSRAM profile"); delay(3000); return; }
-  // Once NVS has been updated, even a last-second Cancel must restart.
   if (portal::restarting()) {
     if (portal::tick()) ESP.restart();
     delay(3);
     return;
   }
-  uint32_t now = millis();
+  uint32_t now=millis();
+  time_t timeNow=time(nullptr);
+  ui.clockReady=timeNow>=1735689600;
+  ui.utc=ui.clockReady ? uint32_t(timeNow) : 0;
+  if (ui.advance(now)) needsDraw=true;
   receive(now);
-  if (now-lastTouch>=10) {
-    lastTouch = now;
-    Action action = pollTouch();
-    if (action!=Action::None) { ++taps; needsDraw = true; }
+  if (now-lastTouch>=10 && portal::progress()<50) {
+    lastTouch=now;
+    Action action=pollTouch();
+    if (action!=Action::None) { ++taps; needsDraw=true; }
+    if (action==Action::Save || action==Action::Preview) {
+      optionsDirty=true;
+      changedAt=now;
+      if (action==Action::Preview && !chirp()) ui.announce("Speaker unavailable");
+    }
+    if (action==Action::Favorite) {
+      saveFavorites();
+      ui.logStart=0;
+    }
     if (action==Action::Configure) {
-      ui.page = Page::Setup;
-      setupStart = now;
+      flushOptions();
+      ui.page=Page::Setup;
+      setupStart=now;
       display(now);
     } else if (action==Action::Cancel) {
       cancelSetup();
-      now = millis();
+      now=millis();
     }
   }
+  if (optionsDirty && now-changedAt>=1200) flushOptions();
   if (ui.page==Page::Setup) {
-    // Never change the radio mode underneath an in-flight TLS request.
     if (!busy && !setupOpen && !setupFailed) {
-      setupOpen = portal::begin(settings);
-      setupFailed = !setupOpen;
-      needsDraw = true;
-      setupStart = now = millis();
+      setupOpen=portal::begin(settings,ui.options);
+      setupFailed=!setupOpen;
+      needsDraw=true;
+      setupStart=now=millis();
     }
     if (setupOpen) {
+      int before=portal::progress();
       portal::tick();
-      if (portal::restarting()) return;
+      if (portal::progress()!=before) needsDraw=true;
+      if (portal::restarting()) { display(millis()); return; }
     }
-    if (now-setupStart >= setupMs) { cancelSetup(); now = millis(); }
+    if (portal::progress()>=0) setupStart=now;
+    if (now-setupStart>=setupMs) { cancelSetup(); now=millis(); }
   } else if (ui.demo) {
     if (now-lastDemo>=500) {
       makeDemo(*spare,now);
       publish();
-      lastDemo = now;
+      lastDemo=now;
     }
   } else live(now);
-  if (needsDraw || now-lastDraw>=1000) display(now);
-  if (now-lastLog >= 5000) { diagnostics(); lastLog = now; }
+  bool moving=ui.page==Page::Full || ui.page==Page::Radar;
+  uint32_t period=moving && !ui.demo && !ui.status && ui.options.estimate && ui.count() ? 180:1000;
+  if (!ui.sleeping && (needsDraw || now-lastDraw>=period)) display(now);
+  light();
+#if FLIGHT_TOUCH_TESTS
+  if (ui.page!=Page::Setup) workshop::tick(build,panelReady);
+#endif
+  if (now-lastLog>=5000) { diagnostics(); lastLog=now; }
   delay(3);
 }
 } // namespace tracker

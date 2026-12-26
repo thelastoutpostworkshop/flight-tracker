@@ -1,4 +1,7 @@
 #include "Portal.h"
+#include "WebDashboard.h"
+#include "WebGuard.h"
+#include "WebUpdate.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WebServer.h>
@@ -9,6 +12,7 @@ namespace tracker {
 namespace {
 constexpr char storage[] = "flight-tracker";
 constexpr char key[] = "settings-v1";
+constexpr char optionsKey[] = "options-v1";
 constexpr char allowed[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
 
 bool valid(const Settings& s) {
@@ -34,91 +38,73 @@ bool loadSettings(Settings& s) {
   return false;
 }
 
+bool loadOptions(Options& o) {
+  Preferences prefs;
+  o = Options{};
+  // v1 stores a compact 17-byte record. Reject invalid boolean bytes
+  // before loading them into C++ bool objects.
+  static_assert(sizeof(Options)==17);
+  uint8_t raw[sizeof(Options)];
+  if (!prefs.begin(storage,true) || prefs.getBytesLength(optionsKey)!=sizeof raw ||
+      prefs.getBytes(optionsKey,raw,sizeof raw)!=sizeof raw) return false;
+  for (int i : {6,7,8,9,10,11,12,16}) if (raw[i]>1) return false;
+  memcpy(&o,raw,sizeof raw);
+  if (validOptions(o)) return true;
+  o = Options{};
+  return false;
+}
+
+bool saveOptions(const Options& o) {
+  Preferences prefs;
+  return validOptions(o) && prefs.begin(storage,false) &&
+         prefs.putBytes(optionsKey,&o,sizeof o)==sizeof o;
+}
+
 namespace portal {
 namespace {
-const IPAddress ip(192, 168, 4, 1);
-WebServer server(ip, 80);
+const IPAddress ip(192,168,4,1);
+WebServer server(ip,80);
 Settings prior;
+Options currentOptions;
 char network[12]{}, passcode[13]{}, token[25]{};
 bool active, saved;
 uint32_t savedAt;
 
-constexpr char form[] = R"HTML(<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Flight Tracker setup</title>
-<style>
-*{box-sizing:border-box}body{background:#081728;color:#f3faff;font:16px/1.45 system-ui,sans-serif;margin:auto;max-width:32rem;padding:1.3rem}
-h1{font-size:1.65rem;margin:0}h2{font-size:1.1rem;margin:1.5rem 0 .4rem}p{color:#b5cde1;font-size:.92rem;margin:.45rem 0}
-label{display:block;margin:.65rem 0}input,button{font:inherit;width:100%;min-width:0;border:1px solid #3b5874;border-radius:.65rem;color:inherit;background:#10263b;padding:.65rem}
-input{margin-top:.25rem}input[type=checkbox]{width:auto;accent-color:#67e5ce}button{font-weight:650;cursor:pointer}
-.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.5rem}
-.go{background:#67e5ce;color:#072538;border:none;margin:1rem 0}button:focus,input:focus{outline:2px solid #67e5ce}
-</style>
-<h1>Flight Tracker</h1>
-<form id="setup" method="post" action="/save" autocomplete="off">
-<input type="hidden" name="token" value="@token">
-<h2>Wi-Fi</h2>
-@keep
-<div id="wifi">
-<p>Use a secure 2.4 GHz network.</p>
-<label>Network name<input name="ssid" required maxlength="32" autocapitalize="none" spellcheck="false"></label>
-<label>Password<input name="pass" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
-</div>
-<h2>Tracking location</h2>
-<p>Choose an airport or enter coordinates in decimal degrees. Use a minus sign for south or west.</p>
-<div class="row">
-<button type="button" data-pos="45.4706,-73.7408">YUL</button>
-<button type="button" data-pos="43.6777,-79.6248">YYZ</button>
-<button type="button" data-pos="51.4700,-0.4543">LHR</button>
-<button type="button" data-pos="40.6413,-73.7781">JFK</button>
-</div>
-<div class="row">
-<label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" value="@lat" required></label>
-<label>Longitude<input name="lon" type="number" step="any" min="-180" max="180" value="@lon" required></label>
-</div>
-<label>Display name (optional)<input name="label" maxlength="8" pattern="[A-Za-z0-9 \-]*" value="@label" placeholder="LOCAL"></label>
-<p>Up to 8 letters, digits, spaces or hyphens. Your chosen coordinates are sent to the flight data provider.</p>
-<button class="go">Save and restart</button>
-</form>
-<script>
-const f=document.querySelector('form').elements;
-function setNetwork(){
-  const keep=!!f.keep && f.keep.checked;
-  document.querySelector('#wifi').hidden=keep;
-  f.ssid.disabled=f.pass.disabled=keep;
-}
-if(f.keep){f.keep.onchange=setNetwork;setNetwork()}
-for(const b of document.querySelectorAll('[data-pos]')) b.onclick=()=>{
-  [f.lat.value,f.lon.value]=b.dataset.pos.split(',');
-  f.label.value=b.textContent;
-};
-f.lat.oninput=f.lon.oninput=()=>{if(['YUL','YYZ','LHR','JFK'].includes(f.label.value)) f.label.value=''};
-</script></html>)HTML";
-
-void reply(int code, const String& body) {
-  server.sendHeader("Cache-Control", "no-store");
+void reply(int code, const String& body, bool page=false) {
+  server.sendHeader("Cache-Control","no-store");
   server.sendHeader("Content-Security-Policy",
-                     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                     "frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
-  server.send(code, "text/html; charset=utf-8", body);
+                    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                    "connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
+  server.send(code,page ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",body);
 }
 
 bool localHost() {
   const String host = server.hostHeader();
-  return host == "192.168.4.1" || host == "192.168.4.1:80";
+  return !saved && (host == "192.168.4.1" || host == "192.168.4.1:80");
 }
 
 void show() {
-  if (!localHost()) return reply(403, "Open http://192.168.4.1/ directly.");
+  if (!localHost()) return reply(403,"Open http://192.168.4.1/ directly.");
+  const bool enabled = ota::available();
+  const Options& o=currentOptions;
+  char config[320];
+  snprintf(config,sizeof config,
+           "{theme:%u,brightness:%u,sleep:%u,altitude:%u,zoom:%u,cycle:%u,metric:%u,labels:%u,"
+           "trails:%u,estimate:%u,alerts:%u,sound:%u,autoDim:%u,utcOffset:%d,nightStart:%u,nightEnd:%u,map:%u}",
+           o.theme,o.brightness,o.sleep,o.altitude,o.zoom,o.cycle,o.metric,o.labels,o.trails,o.estimate,
+           o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map);
   String html(form);
-  html.replace("@token", token);
-  html.replace("@keep", prior.ssid[0] ?
-      "<label><input type=checkbox name=keep checked> Keep saved Wi-Fi</label>" : "");
-  // Only validated display text and numeric coordinates enter the HTML.
-  html.replace("@label", prior.label);
-  html.replace("@lat", String(prior.center.lat, 6));
-  html.replace("@lon", String(prior.center.lon, 6));
-  reply(200, html);
+  html.replace("@token",token);
+  html.replace("@paired",prior.ssid[0] ? "true" : "false");
+  html.replace("@keep",prior.ssid[0] ? "Keep saved Wi-Fi" : "Stay in demo mode");
+  html.replace("@label",prior.label);
+  html.replace("@lat",String(prior.center.lat,6));
+  html.replace("@lon",String(prior.center.lon,6));
+  html.replace("@options",config);
+  html.replace("@capacity",String(web::slotSize));
+  html.replace("@slot",enabled ? "Dual app slots ready" : "Install the OTA layout by USB first");
+  html.replace("@disabled",enabled ? "" : "disabled");
+  reply(200,html,true);
 }
 
 bool coordinate(const String& text, double& value) {
@@ -135,31 +121,65 @@ bool copyField(char (&dest)[N], const String& value) {
   return true;
 }
 
+template<class T>
+bool readNumber(const char* name, T& field) {
+  const String value = server.arg(name);
+  if (!value.length() || value.length()>3) return false;
+  const long n = value.toInt();
+  if (value!=String(n) || n < -12 || n > 23) return false;
+  field = T(n);
+  return true;
+}
+
+bool readOptions(Options& o) {
+  o.metric = server.hasArg("metric");
+  o.labels = server.hasArg("labels");
+  o.trails = server.hasArg("trails");
+  o.estimate = server.hasArg("estimate");
+  o.alerts = server.hasArg("alerts");
+  o.sound = server.hasArg("sound");
+  o.autoDim = server.hasArg("autoDim");
+  o.map = server.hasArg("map");
+  return readNumber("theme",o.theme) && readNumber("brightness",o.brightness) &&
+         readNumber("sleep",o.sleep) && readNumber("altitude",o.altitude) &&
+         readNumber("zoom",o.zoom) && readNumber("cycle",o.cycle) &&
+         readNumber("utcOffset",o.utcOffset) && readNumber("nightStart",o.nightStart) &&
+         readNumber("nightEnd",o.nightEnd) && validOptions(o);
+}
+
 void submit() {
-  if (!localHost() || server.arg("token") != token) return reply(403, "Reopen http://192.168.4.1/ and try again.");
+  if (!localHost() || server.arg("token") != token) return reply(403,"Reopen http://192.168.4.1/ and try again.");
+  if (progress()>=0) return reply(409,"Firmware update in progress.");
+  Options o;
+  if (!readOptions(o)) return reply(400,"Check your display and tracking options.");
   Settings s;
-  if (server.hasArg("keep") && prior.ssid[0]) {
-    s = prior;
-  } else if (!copyField(s.ssid, server.arg("ssid")) || !copyField(s.password, server.arg("pass"))) {
-    return reply(400, "Check the network name and password lengths. Go back to try again.");
+  const bool keep = server.hasArg("keep");
+  if (keep) s = prior;
+  else if (!copyField(s.ssid,server.arg("ssid")) || !copyField(s.password,server.arg("pass")))
+    return reply(400,"Check the network name and password lengths.");
+
+  const bool demo = keep && !prior.ssid[0];
+  if (!demo) {
+    String label = server.arg("label");
+    label.trim();
+    label.toUpperCase();
+    if (!label.length()) label = "LOCAL";
+    if (!copyField(s.label,label) || !coordinate(server.arg("lat"),s.center.lat) ||
+        !coordinate(server.arg("lon"),s.center.lon) || !valid(s))
+      return reply(400,"Check your Wi-Fi, coordinates and display name.");
   }
-  String label = server.arg("label");
-  label.trim();
-  label.toUpperCase();
-  if (!label.length()) label = "LOCAL";
-  if (!copyField(s.label, label) || !coordinate(server.arg("lat"), s.center.lat) ||
-      !coordinate(server.arg("lon"), s.center.lon) || !valid(s)) {
-    return reply(400, "Check your Wi-Fi, coordinates and display name. Go back to try again.");
+  if (!saveOptions(o)) return reply(500,"Could not save display settings.");
+  if (!demo && !save(s)) {
+    saveOptions(currentOptions);
+    return reply(500,"Could not save network settings.");
   }
-  if (!save(s)) return reply(500, "Could not save settings. Go back to try again.");
-  reply(200, "<meta name=viewport content='width=device-width,initial-scale=1'><h2>Saved</h2>"
-             "Flight Tracker is restarting. You can reconnect to your usual Wi-Fi.");
+  reply(200,"Saved. The tracker will restart. You can reconnect to your usual Wi-Fi.");
   savedAt = millis();
   saved = true;
 }
-}
+} // namespace
 
-bool begin(const Settings& current) {
+bool begin(const Settings& current, const Options& options) {
   WiFi.persistent(false);
   if (!WiFi.mode(WIFI_AP)) return false;
   // Generate fresh session secrets with the radio active. Never send the AP passcode to the browser.
@@ -172,10 +192,12 @@ bool begin(const Settings& current) {
     end();
     return false;
   }
+  currentOptions = validOptions(options) ? options : Options{};
   prior = valid(current) ? current : Settings{};
   saved = false;
   static bool routes = false;
   if (!routes) {
+    ota::routes(server,token);
     server.on("/", HTTP_GET, show);
     server.on("/save", HTTP_POST, submit);
     server.onNotFound([] { reply(404, "Open http://192.168.4.1/ for setup."); });
@@ -192,12 +214,17 @@ bool restarting() { return active && saved; }
 
 bool tick() {
   if (!active) return false;
-  if (!saved) server.handleClient();
-  return saved && millis() - savedAt >= 600;
+  if (!saved || progress()==100) server.handleClient();
+  if (ota::advance()) {
+    savedAt = millis();
+    saved = true;
+  }
+  return saved && millis() - savedAt >= (progress()==100 ? 2200u : 600u);
 }
 
 void end() {
   active = false;
+  ota::close();
   server.client().stop();
   server.stop();
   WiFi.mode(WIFI_OFF);

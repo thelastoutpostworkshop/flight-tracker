@@ -62,6 +62,7 @@ void addReport(JsonObjectConst report, Center center, Traffic& out) {
   copyLabel(a.callsign, report["flight"]);
   copyLabel(a.registration, report["r"]);
   copyLabel(a.type, report["t"]);
+  copyLabel(a.description, report["desc"]);
   a.altitude = number(report["alt_baro"], number(report["alt_geom"]));
   a.speed = number(report["gs"]);
   a.track = number(report["track"]);
@@ -122,7 +123,7 @@ const char* parseFeed(const char* json, size_t length, Center center, Traffic& o
   JsonDocument doc, filter;
 #endif
   JsonObject wanted = filter["ac"][0].to<JsonObject>();
-  for (const char* key : {"hex", "flight", "r", "t", "lat", "lon", "seen_pos", "seen",
+  for (const char* key : {"hex", "flight", "r", "t", "desc", "lat", "lon", "seen_pos", "seen",
                           "alt_baro", "alt_geom", "ground", "gs", "track", "baro_rate", "geom_rate"})
     wanted[key] = true;
   if (filter.overflowed()) return "Low memory";
@@ -153,7 +154,7 @@ const char* fetchFeed(Center center, Traffic& out) {
            center.lat, center.lon);
   esp_http_client_config_t config{};
   config.url = url;
-  config.user_agent = "FlightTracker/0.1 (ESP32-S3)";
+  config.user_agent = "FlightTracker/0.6 (ESP32-S3)";
   config.crt_bundle_attach = esp_crt_bundle_attach;
   config.disable_auto_redirect = true;
   config.timeout_ms = 7000;

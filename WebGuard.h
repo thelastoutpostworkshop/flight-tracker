@@ -1,0 +1,47 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
+namespace tracker::web {
+// Arduino uses a common project name for unrelated sketches. This marker
+// distinguishes the board + OTA layout and is not a publisher signature.
+constexpr char marker[] = "flight-tracker-jc4827w543c-v06";
+constexpr size_t slotSize = 0x1e0000, chunkSize = 65536;
+
+inline bool acceptsLength(size_t bytes, size_t inactiveSize) {
+  return inactiveSize == slotSize && bytes >= 4096 && bytes <= inactiveSize && bytes%16 == 0;
+}
+
+inline bool header(const uint8_t* p, size_t n) {
+  // ESP image, 4 MiB flash, S3 chip ID, appended hash and esp_app_desc_t.
+  return n >= 36 && p[0]==0xe9 && p[1]>=1 && p[1]<=16 && (p[3]>>4)==2 &&
+         p[12]==9 && p[13]==0 && p[23]==1 && !memcmp(p+32,"\x32\x54\xcd\xab",4);
+}
+
+inline bool application(const uint8_t* image, size_t n) {
+  if (!acceptsLength(n,slotSize) || !header(image,n)) return false;
+  const size_t payload = n-32;
+  size_t pos = 24;
+  bool found = false;
+  for (int i=0; i<image[1]; ++i) {
+    if (payload-pos < 8) return false;
+    uint32_t length;
+    memcpy(&length,image+pos+4,4); // little-endian ESP image
+    pos += 8;
+    if (length > payload-pos) return false;
+    if (!i) {
+      // Only accept the marker in the app's read-only data segment.
+      for (size_t j=0; j+sizeof marker<=length; ++j) {
+        if (image[pos+j]==marker[0] && !memcmp(image+pos+j,marker,sizeof marker)) {
+          found=true;
+          break;
+        }
+      }
+    }
+    pos += length;
+  }
+  // At least one checksum byte, padded to the next 16-byte boundary.
+  return found && (pos/16+1)*16 == payload;
+}
+} // namespace tracker::web

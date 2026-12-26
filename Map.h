@@ -1,0 +1,11 @@
+#pragma once
+#include "Traffic.h"
+
+namespace tracker {
+// North is up. Bounds on the 480 x 272 buffer are [left, right) x [top, bottom).
+// If the requested viewport is outside the atlas, leave pixels untouched.
+bool drawMap(uint16_t* pixels, Center origin, int cx, int cy, float pixelsPerNM,
+             int left, int top, int right, int bottom, bool day);
+// Implemented by Screen.cpp using the 12px caption font and the active buffer.
+void mapText(int x, int baseline, const char* label, uint16_t color);
+} // namespace tracker

@@ -29,7 +29,9 @@ def build(include):
         raise SystemExit("Install g++ or clang++ with C++17 support.")
     subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
                     "-I", str(include), "Traffic.cpp", "Feed.cpp", "Screen.cpp",
-                    "tests/test_feed.cpp", "tests/desktop.cpp", "-o", target],
+                    "Map.cpp", "Book.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp",
+                    "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",
+                    "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "-o", target],
                    cwd=ROOT, check=True)
     return [*prefix, target]
 
@@ -46,7 +48,7 @@ def main():
         folder = Path(temp)
         command.append(folder.relative_to(ROOT).as_posix())
         if args.live:
-            request = urllib.request.Request(YUL, headers={"User-Agent": "FlightTracker/0.1 (desktop)"})
+            request = urllib.request.Request(YUL, headers={"User-Agent": "FlightTracker/0.6 (desktop)"})
             source = folder / "response.json"
             with urllib.request.urlopen(request, timeout=20) as response:
                 source.write_bytes(response.read(512 * 1024 + 1))
@@ -55,6 +57,10 @@ def main():
         for raw in sorted(folder.glob("*.rgb")):
             image = Image.frombytes("RGB", (480, 272), raw.read_bytes())
             image.save(out / (raw.stem + ".png"))
+    if node := shutil.which("node"):
+        subprocess.run([node, "tests/web.mjs"], cwd=ROOT, check=True)
+    else:
+        print("Dashboard JavaScript test skipped. Install Node.js to include it.")
     print("Previews in", out)
 
 
