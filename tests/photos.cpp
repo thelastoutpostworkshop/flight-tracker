@@ -62,6 +62,15 @@ void testPhotos() {
   assert(!photo.pixels[0] && !photo.pixels[127]);
   assert(photo.pixels[28]==0xf800 && photo.pixels[99]==0x07e0);
   assert(photo.pixels[71*128+28]==0x001f && photo.pixels[71*128+99]==0xffff);
+  assert(photo.full[103]==0 && photo.full[104]==0xf800 && photo.full[375]==0x07e0);
+  assert(photo.full[271*480+104]==0x001f && photo.full[271*480+375]==0xffff);
+  assert(photo.full[136*480+240]!=0xffff); // blended center
+  photos::fit(pixels,4,1,photo);
+  assert(photo.full[75*480]==0 && photo.full[76*480]==0xf800 && photo.full[195*480+479]==0xffff);
+  photos::fit(pixels,1,4,photo);
+  assert(photo.full[205]==0 && photo.full[206]==0xf800 && photo.full[271*480+273]==0xffff);
+  photos::fit(nullptr,2,2,photo);
+  assert(!photo.full[136*480+240] && !photo.pixels[36*128+64]);
   photo.size=12;
   strcpy(photo.hex,"A0B1C2");
   assert(!fetchPhoto(a,photo) && !photo.size && !photo.hex[0]);

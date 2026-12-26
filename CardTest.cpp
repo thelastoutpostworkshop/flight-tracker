@@ -2,6 +2,9 @@
 #include "Airports.h"
 #include "Details.h"
 #include "Screen.h"
+#include "Photos.h"
+#include <cstdlib>
+#include <new>
 #include <cmath>
 #include <cstring>
 #ifdef ARDUINO_ARCH_ESP32
@@ -61,6 +64,43 @@ void TouchTest::cards(uint16_t* frame) {
     render();
   };
   render();
+  // Only a matching, live thumbnail can open. Use a synthetic image so
+  // these contacts also work offline without retrieving a real photograph.
+  expect(tap(398,120)==Action::Repaint && v.page==Page::Detail);
+#ifdef ARDUINO_ARCH_ESP32
+  void* memory=ps_malloc(sizeof(Photo));
+#else
+  void* memory=malloc(sizeof(Photo));
+#endif
+  expect(memory!=nullptr);
+  if (memory) {
+    auto* photo=new(memory) Photo;
+    uint16_t test[]={0xf800,0x07e0,0x001f,0xffff};
+    photos::fit(test,2,2,*photo);
+    photo->size=12;
+    strcpy(photo->credit,"Test");
+    v.photo=photo;
+    expect(tap(398,120)==Action::Repaint && v.page==Page::Detail);
+    strcpy(photo->hex,a.hex);
+    v.status="Stale";
+    expect(tap(398,120)==Action::Repaint && v.page==Page::Detail);
+    v.status=nullptr;
+    expect(tap(photoX-1,120)==Action::Repaint && v.page==Page::Detail);
+    swipe(398,120,150,120,1);
+    swipe(150,120,398,120,0);
+    auto back=v.back;
+    expect(tap(398,120)==Action::Repaint && v.page==Page::Photo);
+    expect(scratch[width*30+122]==0xf800 && scratch[width*30+360]==0x07e0 &&
+           scratch[width*30+103]==0);
+    a.altitude=8300;
+    v.update(sample);
+    expect(v.page==Page::Photo && v.detail.altitude==8300);
+    expect(tap(423,247)==Action::Repaint && v.page==Page::Detail && !v.detailTab &&
+           v.back==back && !book.watches(a) && !strcmp(v.detail.hex,a.hex));
+    v.photo=nullptr;
+    photo->~Photo();
+    free(memory);
+  }
   swipe(110,140,360,142,0); // no wrap
   for (int i=1;i<=3;++i) swipe(360,140,110,135,i);
   swipe(360,140,110,140,3);

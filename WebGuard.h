@@ -8,14 +8,17 @@ namespace tracker::web {
 // In v0.6 preferences occupied the first 17 bytes of the new layout.
 // Reject invalid representations before accessing the underlying bool fields.
 constexpr size_t legacySize = 17;
-inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n) {
+constexpr size_t v2Size = 29;
+inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n, bool savedIntro=true) {
   static_assert(offsetof(Options,category)==legacySize);
-  if (n!=legacySize && n!=sizeof(Options)) return false;
+  static_assert(offsetof(Options,volume)==v2Size && sizeof(Options)==31);
+  if (n!=legacySize && n!=v2Size && n!=sizeof(Options)) return false;
   if (n==legacySize && raw[6]>1) return false;
   constexpr size_t flags[] = {7,8,9,10,11,12,16,offsetof(Options,autoZoom),
-                              offsetof(Options,french),offsetof(Options,eastern)};
+                              offsetof(Options,french),offsetof(Options,eastern),offsetof(Options,introSound)};
   for (auto offset:flags) if (offset<n && raw[offset]>1) return false;
   Options candidate;
+  candidate.introSound=savedIntro;
   memcpy(&candidate,raw,n);
   if (n==legacySize) candidate.eastern=candidate.utcOffset==-5;
   if (!validOptions(candidate)) return false;

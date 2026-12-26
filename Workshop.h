@@ -80,10 +80,12 @@ inline bool stationRoundTrip(JsonDocument& response) {
   const Settings home{};
   Options options;
   options.metric=2;
+  options.volume=7;
+  options.introSound=false;
   bool wrote=station::save(prefs,airportKey,home,"YQB") &&
              prefs.putBytes(optionsKey,&options,sizeof options)==sizeof options;
   prefs.end();
-  bool airport=false,units=false;
+  bool airport=false,units=false,audio=false;
   if (wrote && prefs.begin(ns,true)) {
     auto site=station::recall(prefs,airportKey,home);
     airport=!strcmp(site.code(),"YQB") && !strcmp(site.icao,"CYQB") &&
@@ -92,6 +94,7 @@ inline bool stationRoundTrip(JsonDocument& response) {
     Options loaded;
     units=prefs.getBytes(optionsKey,raw,sizeof raw)==sizeof raw &&
           web::decodeOptions(loaded,raw,sizeof raw) && loaded.imperial();
+    audio=units && loaded.volume==7 && !loaded.introSound;
     prefs.end();
   }
   bool removedAirport=station::save(cleanup,airportKey,home,"");
@@ -102,10 +105,11 @@ inline bool stationRoundTrip(JsonDocument& response) {
   m["written"]=wrote;
   m["airport"]=airport;
   m["imperial"]=units;
+  m["audio"]=audio;
   m["cleanup"]=clean;
   if (!clean) response["message"]="Temporary key cleanup failed";
-  else if (!airport || !units) response["message"]="Preferences round trip failed";
-  return airport && units && clean;
+  else if (!airport || !units || !audio) response["message"]="Preferences round trip failed";
+  return airport && units && audio && clean;
 }
 
 // Run only from an idle station and use a disposable setup record. Neither
@@ -174,6 +178,8 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
                     !current.status && current.age<30;
     auto m=response["metrics"].to<JsonObject>();
     m["regions"]=mapRegionCount();
+    m["volume_pct"]=current.options.volume*10;
+    m["intro_sound"]=current.options.introSound;
     m["gt911"]=sensor;
     m["self"]=selfCheck;
     m["live"]=live;

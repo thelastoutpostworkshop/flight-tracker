@@ -13,6 +13,9 @@ struct Options {
   uint8_t category=0, retention=1;
   bool autoZoom=false, french=false, eastern=true;
   char watch[7]{};
+  // Keep the v2 prefix intact. The speaker level is shared by both sounds.
+  uint8_t volume=5;  // 0 mutes, 1..10 = 10..100 percent
+  bool introSound=true;
   bool meters() const { return metric==1; }
   bool imperial() const { return metric==2; }
   float distanceFactor() const { return meters()?1.852f:imperial()?1.15077945f:1.f; }
@@ -23,7 +26,7 @@ struct Options {
 };
 
 inline bool validOptions(const Options& o) {
-  if (o.watch[6] || o.category>5 || o.retention>3) return false;
+  if (o.watch[6] || o.category>5 || o.retention>3 || o.volume>10) return false;
   for (const char* p=o.watch; *p; ++p)
     if (!(*p>='A' && *p<='Z') && !(*p>='0' && *p<='9')) return false;
   return o.metric <= 2 && o.theme <= 2 && o.brightness <= 4 && o.sleep <= 3 && o.altitude <= 3 &&

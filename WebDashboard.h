@@ -140,8 +140,11 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}
 </details>
 <details><summary>Spotting alerts</summary><div id="spotting"></div>
 <label>Watch aircraft type<input id="watch" maxlength="6" pattern="[A-Za-z0-9]{0,6}" name="watch" placeholder="A388" spellcheck="false"></label>
-<label>Keep sightings<select name="retention"></select></label>
-<p>Sound needs a compatible speaker on the board.</p></details>
+<label>Keep sightings<select name="retention"></select></label></details>
+<details id="audio"><summary>Sound</summary>
+<label>Speaker volume<select name="volume"></select></label>
+<div id="sounds"></div>
+<p>Volume controls the intro and flight alerts on the tracker’s speaker.</p></details>
 <details><summary>Backup &amp; restore</summary>
 <p id="backupHelp">Save the current form, including coordinates, to a private JSON file. Wi-Fi credentials, favorites and history are excluded.</p>
 <button type="button" id="export">Download backup</button>
@@ -179,6 +182,7 @@ menu('retention',['Session only','1 day','7 days','30 days']);
 f.watch.value=cfg.watch;
 menu('theme',['Night','Day','Automatic']);
 menu('brightness',['20%','40%','60%','80%','100%']);
+menu('volume',Array.from({length:11},(_,i)=>i?i*10+'%':'0% · Muted'));
 menu('sleep',['Never','After 5 minutes','After 15 minutes','At night']);
 menu('utcOffset',Array.from({length:27},(_,i)=>'UTC'+(i>=12?'+':'')+(i-12)),-12);
 for(const field of ['nightStart','nightEnd']) menu(field,Array.from({length:24},(_,i)=>String(i).padStart(2,'0')+':00'));
@@ -191,7 +195,8 @@ check('display','french','Interface en français');
 check('display','eastern','Automatic Montréal time');
 check('display','autoDim','Dim automatically at night');
 check('spotting','alerts','Aircraft alerts');
-check('spotting','sound','Audible alerts');
+check('sounds','introSound','Intro sound');
+check('sounds','sound','Audible alerts');
 function setNetwork(){
   if(cfg.lan){f.keep.checked=true;return}
   $('wifi').hidden=f.ssid.disabled=f.pass.disabled=f.keep.checked;
@@ -200,8 +205,8 @@ function setNetwork(){
 }
 f.keep.checked=paired; f.keep.onchange=setNetwork; setNetwork();
 // Only transfer these specific controls. Never serialize the whole form.
-const fields=['metric','theme','brightness','sleep','altitude','zoom','cycle','utcOffset','nightStart','nightEnd','category','retention'];
-const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','eastern','alerts','sound'];
+const fields=['metric','theme','brightness','sleep','altitude','zoom','cycle','utcOffset','nightStart','nightEnd','category','retention','volume'];
+const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','eastern','alerts','sound','introSound'];
 const keys=['version','label','lat','lon','watch',...fields,...flags];
 const say=(en,fr)=>cfg.french?fr:en;
 // The board serves the directory once. Filtering stays entirely on the phone.
@@ -334,6 +339,11 @@ f.lat.oninput=f.lon.oninput=()=>{
 f.label.oninput=()=>{closeSearch();autoCode=''};
 const invalid=say('Invalid tracker settings.','Réglages non valides.');
 function verify(b){
+  // Backups made before volume controls used only the alerts switch.
+  if(!Object.prototype.hasOwnProperty.call(b,'volume') && !Object.prototype.hasOwnProperty.call(b,'introSound')){
+    b.volume=+f.volume.value;
+    b.introSound=f.introSound.checked;
+  }
   if(!Object.prototype.hasOwnProperty.call(b,'metric'))b.metric=+f.metric.value;
   if(typeof b.metric==='boolean')b.metric=+b.metric;
   const bounded=(v,n)=>Number.isFinite(v) && Math.abs(v)<=n;
@@ -416,7 +426,8 @@ if(cfg.french){
     'UTC offset':'Décalage UTC','Night starts':'Début de nuit','Night ends':'Fin de nuit','Spotting alerts':'Alertes',
     'Aircraft alerts':'Alertes de passage','Audible alerts':'Alertes sonores','Watch aircraft type':'Type à surveiller',
     'Keep sightings':'Historique','Session only':'Session seulement','1 day':'1 jour','7 days':'7 jours','30 days':'30 jours',
-    'Sound needs a compatible speaker on the board.':'Le son nécessite un haut-parleur compatible.',
+    'Sound':'Son','Speaker volume':'Volume du haut-parleur','0% · Muted':'0% · Muet','Intro sound':'Son au démarrage',
+    'Volume controls the intro and flight alerts on the tracker’s speaker.':'Le volume règle le son au démarrage et les alertes de vol sur le haut-parleur de l’appareil.',
     'Backup & restore':'Sauvegarde et restauration','Download backup':'Télécharger la copie','Restore from backup':'Restaurer une copie',
     'Save the current form, including coordinates, to a private JSON file. Wi-Fi credentials, favorites and history are excluded.':'Le fichier JSON privé contient les réglages et les coordonnées. Il exclut le réseau Wi-Fi, les favoris et l’historique.',
     'Save and restart':'Enregistrer et redémarrer'
@@ -450,7 +461,8 @@ svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:poin
 #detail small{display:block;font-size:.76rem}
 #values{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:.9rem;gap:.62rem .3rem}
 #values .wide{grid-column:1/-1}
-#collapse{padding:0;width:2.5rem;height:2.5rem;flex-shrink:0;color:var(--mute);font-size:1.4rem}
+#collapse,#closePhoto{margin:0;padding:0;width:2.5rem;height:2.5rem;flex-shrink:0;color:var(--mute);font-size:1.4rem}
+#closePhoto{width:2.75rem;height:2.75rem}
 #identity{margin-left:auto;text-align:right}
 #more{padding:.55rem;font-size:.9rem;color:var(--mint)}
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);margin:0 -.4rem;border-bottom:1px solid var(--edge)}
@@ -458,9 +470,11 @@ svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:poin
 #tabs [aria-selected=true]{color:var(--mint);border-bottom:3px solid}
 #sheet{display:grid;gap:.72rem}
 #hero{display:flex;gap:.75rem;align-items:center}
-#hero div{flex:1}
+#hero div{flex:1;min-width:0}
 #hero img{display:block;width:100%;border-radius:.5rem}
 #hero a{color:var(--mute);font-size:.73rem;display:block}
+#enlarge{display:block;position:relative;padding:0;border:none;cursor:zoom-in}
+#enlarge:after{content:"+";position:absolute;right:.35rem;bottom:.35rem;background:#061523dc;border:1px solid;border-radius:50%;width:1.4rem;line-height:1.4rem}
 #flight{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.25rem}
 #flight button{padding:.38rem;min-height:3.5rem;height:100%;border-color:#40756f}
 #flight button:hover{background:#153b44}
@@ -469,6 +483,12 @@ svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:poin
 dialog{width:min(92%,23rem);background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:1rem;overflow-wrap:anywhere}
 dialog::backdrop{background:#020c18bf}
 dialog p{margin:.65rem 0 1rem}dialog button{margin-top:.5rem}
+html:has(#preview[open]){overflow:hidden}
+#preview{width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;padding:0;border:none;border-radius:0;background:#020c18}
+#preview[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#preview .row{padding:.5rem 1rem}
+#preview img{width:100%;height:100%;object-fit:contain;cursor:zoom-out}
+#preview a{padding:1rem;width:fit-content;margin:auto;color:var(--mute)}
 #send{color:#052134;background:var(--mint)}#send:disabled{opacity:.65}
 #sheet svg{background:var(--bg);border-radius:.5rem;max-height:6.5rem}
 #note{font-size:.8rem;color:var(--mute)}
@@ -519,6 +539,9 @@ main>*{min-width:0}
 <h2 id="place"></h2><p id="approval" role="status"></p>
 <button id="send"></button><button id="dismiss"></button>
 </dialog>
+<dialog id="preview" aria-labelledby="photoName">
+<div class="row"><h2 id="photoName"></h2><button id="closePhoto">×</button></div>
+</dialog>
 <script>
 const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t;
 let fr=navigator.language.startsWith('fr'), code='', chosen='', data=null, timer, expiry, polling, epoch=0;
@@ -561,21 +584,39 @@ const scaled=n=>n*(metric()?1.852:imperial()?1.150779:1);
 const distance=n=>!Number.isFinite(n)?'—':scaled(n).toFixed(1)+(metric()?' km':imperial()?' mi':' NM');
 let opened='',tab=0,extra=null,photo='',detailReq;
 const tabs=$('tabs'),sheet=$('sheet'),hero=$('hero'),grid=$('values');
+const preview=$('preview');
+function viewPhoto(name,img,credit){
+  put('photoName',name);
+  $('closePhoto').setAttribute('aria-label',say('Close photo','Fermer la photo'));
+  preview.append(img.cloneNode(),credit.cloneNode(true));
+  preview.showModal();
+}
+function closePhoto(){
+  if(!preview.open)return;
+  preview.close();
+  preview.querySelector('img').remove();preview.querySelector('a').remove();
+  put('photoName','');
+  // Live updates may have replaced the button that opened the dialog.
+  $('enlarge')?.focus({preventScroll:true});
+}
+preview.onclick=e=>{if(!e.target.closest('a[href]'))closePhoto()};
+preview.oncancel=e=>{e.preventDefault();closePhoto()};
 function closeDetails(){
   dismiss();
   detailReq?.abort();detailReq=extra=start=null;opened='';tab=0;photoReset();
   hero.replaceChildren();grid.replaceChildren();put('note','');
 }
 function photoReset(){
+  closePhoto();
   if(photo)URL.revokeObjectURL(photo);
   photo='';
 }
 let start;
 const card=$('detail');
 card.onpointerdown=e=>{
-  const airport=e.target.closest('#flight button');
-  if(opened && e.isPrimary && (airport||!e.target.closest('button,a'))){
-    start=[e.clientX,e.clientY];(airport||card).setPointerCapture(e.pointerId);
+  const trigger=e.target.closest('#flight button,#enlarge');
+  if(opened && e.isPrimary && (trigger||!e.target.closest('button,a'))){
+    start=[e.clientX,e.clientY];(trigger||card).setPointerCapture(e.pointerId);
   }else start=null;
 };
 card.onpointercancel=()=>start=null;
@@ -724,7 +765,7 @@ function panel(){
   if(!p)return;
   const [id,call,reg,type,e,n,alt,spd,track,rate,dist]=p,d=extra||{};
   if(request&&(tab!==1||d.from!==request.from||d.to!==request.to))dismiss();
-  const focused=document.activeElement.closest('#flight button')?.id;
+  const focused=document.activeElement.closest('#flight button,#enlarge')?.id;
   put('callsign',call);put('identity',[d.flightNumber,type,reg||id].filter(Boolean).join(' · '));
   hero.replaceChildren();grid.replaceChildren();put('note','');
   tabs.hidden=$('collapse').hidden=!opened;$('more').hidden=!!opened;
@@ -748,7 +789,10 @@ function panel(){
       if(/^https:\/\/(?:www\.)?airport-data\.com\/aircraft\/photo\//i.test(d.photoLink)){
         a.href=d.photoLink;a.target='_blank';a.rel='noopener noreferrer';
       }
-      block.append(img,a);hero.append(block);
+      const zoom=el('button','');zoom.id='enlarge';zoom.setAttribute('aria-haspopup','dialog');
+      zoom.setAttribute('aria-label',say('Enlarge photo','Agrandir la photo')+' · '+img.alt);
+      zoom.onclick=()=>viewPhoto([call,reg].filter(Boolean).join(' · '),img,a);
+      zoom.append(img);block.append(zoom,a);hero.append(block);
     }
     const info=el('div','');
     info.append(el('b',d.airline||reg||call),el('p',d.model||type||'—'));

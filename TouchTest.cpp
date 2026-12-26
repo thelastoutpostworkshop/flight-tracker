@@ -191,7 +191,22 @@ void TouchTest::run(uint16_t* frame) {
   tap(270,20);
   tap(430,61);
   expect(!v.options.alerts);
-  expect(tap(420,111)==Action::Preview && v.options.sound);
+  expect(tap(420,111)==Action::Repaint && v.page==Page::Sound);
+  expect(v.options.volume==5 && v.options.introSound && !v.options.sound);
+  expect(tap(420,191)==Action::Preview && v.options.sound);
+  expect(tap(40,80)==Action::Save && v.options.volume==4);
+  expect(tap(440,80)==Action::Save && v.options.volume==5);
+  expect(tap(399,80)==Action::Save && v.options.volume==10);
+  expect(tap(400,80)==Action::None && v.options.volume==10);
+  expect(tap(80,80)==Action::Save && v.options.volume==1);
+  expect(tap(79,80)==Action::Save && !v.options.volume);
+  expect(tap(20,80)==Action::None && !v.options.volume);
+  expect(v.options.introSound && v.options.sound);
+  expect(tap(40,190)==Action::Save && !v.options.sound);
+  expect(tap(40,190)==Action::Save && v.options.sound); // no chirp at zero
+  expect(tap(224,80)==Action::Save && v.options.volume==5);
+  expect(tap(224,80)==Action::None && v.options.volume==5);
+  expect(tap(50,247)==Action::Repaint && v.page==Page::Settings && v.tab==2);
   tap(440,159); tap(435,197);
   expect(v.options.altitude==1 && v.options.meters());
   const auto selected=v.selected;
@@ -202,15 +217,26 @@ void TouchTest::run(uint16_t* frame) {
   tap(440,21);
   tap(400,71);
   expect(v.options.utcOffset==-4);
+  // Back follows the direct More > About > Volume path in reverse.
+  expect(tap(360,248)==Action::Repaint && v.page==Page::About);
+  expect(tap(231,247)==Action::Repaint && v.page==Page::Sound);
+  expect(tap(50,247)==Action::Repaint && v.page==Page::About);
+  expect(tap(50,247)==Action::Repaint && v.page==Page::Settings && v.tab==3);
   tap(225,247);
   expect(v.page==Page::Extras);
   // Use the actual page renderers, but keep sound and storage isolated.
   expect(tap(355,247)==Action::Repaint && v.page==Page::About);
   expect(tap(397,123)==Action::None && v.page==Page::About);
-  expect(tap(231,247)==Action::IntroSound && !v.introSound);
+  expect(tap(231,247)==Action::Repaint && v.page==Page::Sound);
+  expect(tap(420,141)==Action::Save && !v.options.introSound && v.options.sound);
+  expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
+  expect(tap(232,85)==Action::Repaint && v.page==Page::Sound);
+  expect(tap(30,141)==Action::Save && v.options.introSound);
+  expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
+  expect(v.advance(v.introStart+View::introMs) && v.page==Page::Sound);
+  expect(tap(60,246)==Action::Repaint && v.page==Page::About);
   expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
   expect(tap(232,85)==Action::Repaint && v.page==Page::About);
-  expect(tap(289,247)==Action::IntroSound && v.introSound);
   expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
   v.advance(v.introStart+View::introMs-1);
   expect(v.page==Page::Intro);
@@ -315,6 +341,12 @@ void TouchTest::run(uint16_t* frame) {
       Options before=v.options;
       int y=64+row*45;
       Action left=tap(237,y);
+      if (col*4+row==9) {
+        expect(left==Action::Repaint && v.page==Page::Sound);
+        expect(tap(55,247)==Action::Repaint && v.page==Page::Settings);
+        expect(!memcmp(&before,&v.options,sizeof before));
+        continue;
+      }
       bool editable=col*4+row!=15;
       expect(editable ? left==Action::Save || left==Action::Preview:left==Action::None);
       expect(validOptions(v.options));
@@ -410,7 +442,7 @@ void TouchTest::run(uint16_t* frame) {
   tap(426,247); tap(141,243);
   expect(v.page==Page::Airports && v.picker.offset==0 && !*v.picker.query);
   tap(44,15);
-  for (int page=0;page<=int(Page::Live);++page) {
+  for (int page=0;page<=int(Page::Sound);++page) {
     v.page=Page(page);
     v.sleeping=true;
     expect(tap(250,246)==Action::Repaint && !v.sleeping && int(v.page)==page);

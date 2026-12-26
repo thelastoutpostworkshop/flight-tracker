@@ -3,6 +3,7 @@
 #include "../Airports.h"
 #include "../TouchTest.h"
 #include "../IntroSound.h"
+#include "../Photos.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -362,7 +363,7 @@ int main(int argc, char** argv) {
     static uint16_t screen[width*height];
     View movie;
     movie.startIntro(0);
-    IntroSound sound;
+    static_assert(View::introMs==IntroSound::endMs);
     std::ofstream picture("out/intro.rgb565",std::ios::binary);
     std::ofstream audio("out/intro.s16",std::ios::binary);
     for (unsigned i=0;i<View::introMs*30/1000;++i) {
@@ -371,7 +372,7 @@ int main(int argc, char** argv) {
       picture.write(reinterpret_cast<char*>(screen),sizeof screen);
     }
     for (int i=0;i<int(View::introMs)*IntroSound::framesPerMs;++i) {
-      int16_t value=sound.sample(i);
+      int16_t value=IntroSound::source(i); // Reference level for desktop listening.
       audio.write(reinterpret_cast<char*>(&value),sizeof value);
     }
     return picture && audio ? 0 : 1;
@@ -484,6 +485,26 @@ int main(int argc, char** argv) {
   render(argv[1], "map-small", v);
   v.open(v.at(v.selected));
   render(argv[1], "detail", v);
+  {
+    // Stable test pattern, independent of external aircraft photos.
+    static Photo image;
+    const uint16_t colors[]={0x03b4,0x6e5d,0x9fdf,0x45bb,0x0841,0x4165,0xfd23,0xffff};
+    photos::fit(colors,4,2,image);
+    strcpy(image.credit,"Test Photographer with a long credit for layout checks");
+    strcpy(image.hex,v.detail.hex);
+    image.size=12;
+    View card=v;
+    card.demo=false;
+    card.photo=&image;
+    render(argv[1],"photo-tile",card);
+    assert(card.tap(photoX,photoY)==Action::Repaint && card.page==Page::Photo);
+    render(argv[1],"photo-full",card);
+    card.options.french=true;
+    render(argv[1],"photo-full-fr",card);
+    card.clear();
+    assert(card.lost && card.tap(238,112)==Action::Repaint && card.page==Page::Detail);
+    assert(card.tap(photoX,photoY)==Action::Repaint && card.page==Page::Detail);
+  }
   v.detailTab=1;
   render(argv[1], "insights", v);
   v.detailTab=2;
@@ -517,12 +538,20 @@ int main(int argc, char** argv) {
   render(argv[1],"extras",v);
   View preview=v;
   preview.page=Page::About;
+  preview.aboutFrom=Page::Settings;
   render(argv[1],"about",preview);
+  preview.page=Page::Sound;
+  preview.soundFrom=Page::About;
+  render(argv[1],"sound",preview);
   preview.options.french=true;
-  preview.introSound=false;
+  preview.options.volume=0;
+  preview.options.introSound=false;
+  render(argv[1],"sound-fr",preview);
+  preview.page=Page::About;
   render(argv[1],"about-fr",preview);
   preview.options.french=false;
-  preview.introSound=true;
+  preview.options.volume=5;
+  preview.options.introSound=true;
   preview.startIntro(0xffffff00u);
   for (unsigned ms:{0u,500u,1600u,2400u,2999u}) {
     preview.advance(preview.introStart+ms);

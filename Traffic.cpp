@@ -3,6 +3,7 @@
 #include "Book.h"
 #include "Insights.h"
 #include "Airports.h"
+#include "Photos.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -467,22 +468,49 @@ const char* View::labelAt(int x,int y) const {
   return "";
 }
 
+bool View::hasPhoto() const {
+  return photo && photo->size && photo->size<=sizeof(photo->jpeg) && *detail.hex &&
+         !strcmp(photo->hex,detail.hex) && !history && !demo && !lost && !status;
+}
+
 Action View::tap(int x,int y,const char* pressedLabel) {
   if (x<0 || x>=480 || y<0 || y>=272) return Action::None;
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
+  if (page==Page::Photo) { page=Page::Detail; return Action::Repaint; }
   if (page==Page::Intro) { page=afterIntro; return Action::Repaint; }
   if (page==Page::About) {
     if (y<navTop) return Action::None;
-    if (x<160) page=Page::Extras;
-    else if (x<320) { introSound=!introSound; return Action::IntroSound; }
+    if (x<160) page=aboutFrom;
+    else if (x<320) { soundFrom=page; page=Page::Sound; }
     else startIntro(now);
     return Action::Repaint;
+  }
+  if (page==Page::Sound) {
+    if (y>=navTop) {
+      if (x<160) page=soundFrom;
+      else startIntro(now);
+      return Action::Repaint;
+    }
+    if (y<49) return Action::None;
+    if (y<113) {
+      int level=options.volume;
+      if (x<volumeLeft) --level;
+      else if (x>=volumeRight) ++level;
+      else level=1+(x-volumeLeft)/volumeStep;
+      if (level<0 || level>10 || level==options.volume) return Action::None;
+      options.volume=uint8_t(level);
+    } else if (y<169) options.introSound=!options.introSound;
+    else {
+      options.sound=!options.sound;
+      if (options.sound && options.volume) return Action::Preview;
+    }
+    return Action::Save;
   }
   if (page==Page::Airports || page==Page::AirportKeys || page==Page::AirportConfirm)
     return airportTap(x,y);
   if ((page==Page::Radar && x<86 && y<36) ||
-      (page==Page::Settings && y>=navTop && x>=89 && x<195)) {
+      (page==Page::Settings && y>=navTop && x>=moreNav[1] && x<moreNav[2])) {
     if (!airports::begin()) {
       announce(options.french?"Annuaire indisponible":"Directory unavailable");
       return Action::Repaint;
@@ -517,7 +545,11 @@ Action View::tap(int x,int y,const char* pressedLabel) {
     return Action::Save;
   }
   if (page==Page::Extras) {
-    if (y>=225) { page=x<240 ? Page::Settings : Page::About; return Action::Repaint; }
+    if (y>=navTop) {
+      if (x<240) page=Page::Settings;
+      else { aboutFrom=page; page=Page::About; }
+      return Action::Repaint;
+    }
     switch (y/75*2+x/240) {
       case 0: options.french=!options.french; break;
       case 1: options.eastern=!options.eastern; break;
@@ -531,6 +563,8 @@ Action View::tap(int x,int y,const char* pressedLabel) {
   if (page==Page::Detail) {
     if (y<42 && x<104) page=back;
     else if (y>=42 && y<82) detailTab=x/120;
+    else if (detailTab==0 && x>=photoX && x<photoX+tileWidth &&
+             y>=photoY && y<photoY+tileHeight && hasPhoto()) page=Page::Photo;
     else if (detailTab==1 && y>=82 && y<156 && (x<160 || x>=320) && liveRoute()) {
       if (!confirmRouteAirport(route,x<160?route.from:route.to))
         announce(options.french?"Aéroport hors annuaire":"Airport not in directory");
@@ -560,10 +594,11 @@ Action View::tap(int x,int y,const char* pressedLabel) {
   if (page==Page::Settings) {
     if (y<43) { tab=x/120; return Action::Repaint; }
     if (y>=navTop) {
-      if (x>=368) return Action::Configure;
-      if (x>=288) return Action::StartLive;
-      if (x>=195) { page=Page::Extras; return Action::Repaint; }
-      page=Page::Radar;
+      if (x>=moreNav[5]) return Action::Configure;
+      if (x>=moreNav[4]) { aboutFrom=page; page=Page::About; }
+      else if (x>=moreNav[3]) return Action::StartLive;
+      else if (x>=moreNav[2]) page=Page::Extras;
+      else page=Page::Radar;
       return Action::Repaint;
     }
     int row=(y-43)*4/(navTop-43);
@@ -579,7 +614,7 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       case 6: o.estimate=!o.estimate; break;
       case 7: step(o.cycle,4); break;
       case 8: o.alerts=!o.alerts; break;
-      case 9: o.sound=!o.sound; if (o.sound) return Action::Preview; break;
+      case 9: soundFrom=page; page=Page::Sound; return Action::Repaint;
       case 10: step(o.altitude,4); selected=pageStart=0; filter(); break;
       case 11: step(o.metric,3); break;
       case 12: o.eastern=false; o.utcOffset=(o.utcOffset+12+27+(x<345?-1:1))%27-12; break;

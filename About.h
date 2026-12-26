@@ -31,12 +31,54 @@ void aboutPage(const View& v) {
   drawQr(frame,280,9,toolsUrl);
   center(372,214,body,tr("Scan for Maker Tools","Voir Maker Tools"),aqua);
 
-  button(0,225,159,47,tr("< Extras","< Options"),ink);
+  button(0,225,159,47,v.aboutFrom==Page::Settings?tr("< More","< Plus"):tr("< Extras","< Options"),ink);
+  char volume[16];
+  snprintf(volume,sizeof volume,"Volume  %d%%",10*v.options.volume);
   box(160,225,159,47,bar);
-  center(216,254,body,tr("Intro sound","Son intro"),ink);
-  box(268,236,43,25,v.introSound?aqua:panel);
-  center(289,254,body,v.introSound?tr("On","Oui"):tr("Off","Non"),v.introSound?background:dim);
+  center(231,254,body,volume,v.options.volume?aqua:gold);
+  arrow(302,249,1,dim);
   box(320,225,160,47,bar);
   for (int y=-7;y<=7;++y) box(338,249+y,12-abs(y)*3/2,1,aqua);
   center(411,254,body,tr("Replay intro","Revoir l'intro"),aqua);
+}
+
+void soundPage(const View& v) {
+  const auto& o=v.options;
+  char level[12];
+  snprintf(level,sizeof level,"%d%%",10*o.volume);
+  text(16,33,metric,tr("Speaker volume","Volume du haut-parleur"),ink);
+  int left=464-sizeOf(hero,level);
+  text(left,36,hero,level,o.volume?aqua:gold);
+  if (!o.volume) {
+    const char* muted=tr("Muted","Muet");
+    text(left-14-sizeOf(body,muted),32,body,muted,gold);
+  }
+
+  box(6,52,volumeLeft-12,54,active);
+  box(volumeRight+6,52,volumeLeft-12,54,active);
+  box(29,77,22,4,o.volume?aqua:dim);
+  box(429,77,22,4,o.volume<10?aqua:dim);
+  box(438,68,4,22,o.volume<10?aqua:dim);
+  for (int i=0;i<10;++i)
+    box(volumeLeft+i*volumeStep+2,59,volumeStep-4,40,i<o.volume?aqua:grid);
+
+  auto toggle=[](int y,const char* name,const char* detail,bool on,Color hint) {
+    box(0,y,480,54,panel);
+    text(16,y+23,body,name,ink);
+    text(16,y+42,caption,detail,hint);
+    box(379,y+10,85,34,on?active:bar);
+    box(on?435:384,y+15,24,24,on?aqua:dim);
+    center(on?407:436,y+32,body,on?tr("On","Oui"):tr("Off","Non"),on?aqua:dim);
+  };
+  toggle(113,tr("Intro sound","Son de l'intro"),tr("Sunrise at startup and on replay","Sunrise au démarrage et en reprise"),o.introSound,dim);
+  toggle(169,tr("Alert sounds","Alertes sonores"),
+         o.alerts?tr("Play a tone for flight alerts","Son à chaque alerte de vol"):
+                  tr("Visual alerts are off","Les alertes visuelles sont désactivées"),
+         o.sound,o.alerts?dim:gold);
+
+  button(0,225,159,47,v.soundFrom==Page::About?tr("< About","< À propos"):tr("< More","< Plus"),ink);
+  const char* replay=tr("Replay Sunrise","Revoir Sunrise");
+  box(160,225,320,47,bar);
+  for (int y=-7;y<=7;++y) box(307-sizeOf(body,replay)/2,249+y,12-abs(y)*3/2,1,aqua);
+  center(332,254,body,replay,aqua);
 }

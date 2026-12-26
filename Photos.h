@@ -4,11 +4,13 @@
 
 namespace tracker {
 struct Aircraft;
+constexpr int photoX=341,photoY=85,tileWidth=128,tileHeight=72;
 
 // Allocate in PSRAM. The network worker owns this until publication.
 struct Photo {
   char hex[9]{}, credit[81]{}, link[129]{};
-  uint16_t pixels[128*72]{};
+  uint16_t pixels[tileWidth*tileHeight]{};
+  uint16_t full[480*272]{};
   size_t size=0;
   uint8_t jpeg[32768]{};
 };

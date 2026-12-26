@@ -11,6 +11,9 @@ constexpr int maxPlanes = 64;
 constexpr int ranges[] = {10, 25, 50};
 constexpr int radarX = 115, radarY = 112, radius = 91;
 constexpr int navTop = 225, rowTop = 30, rowHeight = 39, rowsPerPage = 4;
+// Left edges of the six More buttons, shared by drawing and hit testing.
+constexpr int moreNav[]={0,78,171,246,326,411,480};
+constexpr int volumeLeft=80, volumeStep=32, volumeRight=volumeLeft+10*volumeStep;
 
 struct Aircraft {
   char hex[9]{}, callsign[10]{}, registration[13]{}, type[7]{};
@@ -36,8 +39,8 @@ struct Traffic {
 
 struct Book;
 struct Photo;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Intro };
-enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi, IntroSound };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Sound, Photo, Intro };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi };
 
 struct AirportPicker {
   char query[25]{};
@@ -59,7 +62,7 @@ struct View {
     return page==Page::AirportConfirm && (picker.returnTo==Page::Live || picker.returnTo==Page::Radar);
   }
   bool viewingFlight() const {
-    return page==Page::Detail || (page==Page::AirportConfirm && picker.returnTo==Page::Detail);
+    return page==Page::Detail || page==Page::Photo || (page==Page::AirportConfirm && picker.returnTo==Page::Detail);
   }
   bool liveRoute() const {
     return !history && !lost && !demo && !status && age<30 && *route.from && *route.to;
@@ -78,10 +81,10 @@ struct View {
   Page page = Page::Radar, back = Page::Radar;
   static constexpr uint32_t introMs=3000;
   uint32_t introStart=0;
-  bool introSound=true;
+  Page aboutFrom=Page::Extras, soundFrom=Page::Settings;
   Page afterIntro=Page::Radar;
   void startIntro(uint32_t ms) {
-    afterIntro=page==Page::About ? Page::About : Page::Radar;
+    afterIntro=page==Page::About || page==Page::Sound ? page : Page::Radar;
     page=Page::Intro;
     now=introStart=lastTouch=ms;
   }
@@ -91,6 +94,7 @@ struct View {
   Route route{};
   uint8_t detailTab=0;
   const Photo* photo=nullptr;
+  bool hasPhoto() const;
   int aircraftAge(const Aircraft& a) const;
   int overhead() const;
   char notice[32]{};

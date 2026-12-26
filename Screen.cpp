@@ -590,8 +590,15 @@ void overview(const View& v) {
   else snprintf(line1,sizeof line1,"%s",kindName(category(a)));
   fit(11,171,191,caption,line1,dim);
   if (special(a)) text(211,151,caption,tr("Special","Spécial"),gold);
-  if (v.photo && v.photo->size && !strcmp(v.photo->hex,a.hex) && !v.history && !v.lost && !v.status) {
-    for (int y=0;y<72;y++) memcpy(frame+(85+y)*width+341,v.photo->pixels+y*128,256);
+  if (v.hasPhoto()) {
+    for (int y=0;y<tileHeight;y++)
+      memcpy(frame+(photoY+y)*width+photoX,v.photo->pixels+y*tileWidth,tileWidth*sizeof(Color));
+    // Expand corners, with a dark backing for light skies.
+    box(448,87,19,19,0);
+    for (int i:{0,1}) for (int j:{0,1}) {
+      box(451+i*8,90+j*11,5,2,0xffff);
+      box(451+i*11,90+j*8,2,5,0xffff);
+    }
     snprintf(line1,sizeof line1,"Airport-Data.com / %.48s",v.photo->credit);
     fit(206,171,265,caption,line1,dim);
   } else {
@@ -602,6 +609,19 @@ void overview(const View& v) {
   }
   box(0,177,width,46,panel);
   vitals(a,v.options);
+}
+
+void photoPage(const View& v) {
+  static_assert(sizeof(v.photo->full)==width*height*sizeof(Color));
+  memcpy(frame,v.photo->full,sizeof(v.photo->full));
+  // Keep the aircraft unobstructed and the credit legible on any photo.
+  char credit[110];
+  snprintf(credit,sizeof credit,"Airport-Data.com / %s",v.photo->credit);
+  for (int y=248;y<height;++y)
+    for (int x=0;x<width;++x) pixel(x,y,0,11);
+  fit(9,265,309,caption,credit,0xffff);
+  const char* close=tr("Tap to close","Toucher pour fermer");
+  text(471-sizeOf(caption,close),265,caption,close,rgb(0x61e7d3));
 }
 
 void routeView(const View& v) {
@@ -1068,15 +1088,16 @@ void settingsPage(const View& v) {
   const char* meters[]={tr("All aircraft","Tous les avions"),tr("Below 3048 m","Sous 3048 m"),"3048 - 7620 m",tr("Above 7620 m","Plus de 7620 m")};
   const auto& o=v.options;
   auto yes=[](bool b) { return b?tr("On","Oui"):tr("Off","Non"); };
-  char bright[10],timer[16],zone[16],start[10],end[10],time[16];
+  char bright[10],timer[16],zone[16],start[10],end[10],time[16],volume[8];
   snprintf(bright,sizeof bright,"%d%%",20*(o.brightness+1));
+  snprintf(volume,sizeof volume,"%d%%",10*o.volume);
   snprintf(timer,sizeof timer,tr("%d seconds","%d secondes"),10*o.cycle);
   snprintf(zone,sizeof zone,o.eastern?"Auto UTC%+d":"UTC%+d",v.offset());
   snprintf(start,sizeof start,"%02d:00",o.nightStart);
   snprintf(end,sizeof end,"%02d:00",o.nightEnd);
   snprintf(time,sizeof time,"%02d:%02d",v.hour(),int(v.utc/60%60));
   const char* values[]={themes[o.theme],bright,yes(o.autoDim),sleeps[o.sleep],yes(o.labels),
-    yes(o.trails),yes(o.estimate),o.cycle?timer:tr("Off","Non"),yes(o.alerts),yes(o.sound),
+    yes(o.trails),yes(o.estimate),o.cycle?timer:tr("Off","Non"),yes(o.alerts),volume,
     o.meters()?meters[o.altitude]:bands[o.altitude],o.meters()?tr("Metric","Métrique"):o.imperial()?tr("Imperial","Impérial"):"Aviation",zone,start,end,v.clockReady?time:tr("Not synced","Non réglée")};
   for (int i=0;i<4;++i) {
     button(120*i,0,119,42,tabs[i],v.tab==i?aqua:dim);
@@ -1085,13 +1106,14 @@ void settingsPage(const View& v) {
     box(0,y,480,44,panel);
     text(15,y+27,body,labels[k],ink);
     center(344,y+27,body,values[k],aqua);
-    if (k!=15) { arrow(241,y+22,-1,dim); arrow(450,y+22,1,dim); }
+    if (k!=9 && k!=15) arrow(241,y+22,-1,dim);
+    if (k!=15) arrow(450,y+22,1,dim);
   }
-  button(0,225,87,47,"< Radar",ink);
-  button(89,225,104,47,tr("Airports","Aéroports"),aqua);
-  button(195,225,91,47,tr("Extras","Options"),aqua);
-  button(288,225,78,47,tr("Live","Direct"),v.liveLeft?gold:aqua);
-  button(368,225,112,47,"Wi-Fi",aqua);
+  const char* nav[]={"< Radar",tr("Airports","Aéroports"),tr("Extras","Options"),
+                     tr("Live","Direct"),tr("About","À propos"),"Wi-Fi"};
+  const Color colors[]={ink,aqua,aqua,v.liveLeft?gold:aqua,blue,aqua};
+  for (int i=0;i<6;++i)
+    button(moreNav[i],navTop,moreNav[i+1]-moreNav[i]-(i==5?0:2),47,nav[i],colors[i]);
 }
 } // namespace
 
@@ -1107,18 +1129,24 @@ void draw(uint16_t* pixels,const View& v) {
   french=v.options.french;
   palette(v.dayMode());
   if (v.page==Page::Intro) { introPage(v); return; }
+  if (v.page==Page::Photo && v.photo && v.photo->size && !strcmp(v.photo->hex,v.detail.hex)) {
+    photoPage(v);
+    return;
+  }
   box(0,0,width,height,background);
   switch (v.page) {
     case Page::Radar: scope(v); details(v); navigation(v); break;
     case Page::Full: scope(v); break;
     case Page::Overhead: overheadPage(v); navigation(v); break;
     case Page::Flights: flights(v); navigation(v); break;
+    case Page::Photo:
     case Page::Detail: card(v); break;
     case Page::Log: logPage(v); navigation(v); break;
     case Page::Settings: settingsPage(v); break;
     case Page::Stats: statsPage(v); navigation(v); break;
     case Page::Extras: extrasPage(v); break;
     case Page::About: aboutPage(v); break;
+    case Page::Sound: soundPage(v); break;
     case Page::Intro: break;
     case Page::Slides:
     case Page::Ambient: ambientPage(v); break;

@@ -5,12 +5,17 @@
 
 namespace tracker {
 namespace {
-constexpr int frames=256, introBlocks=8;
+constexpr int frames=256, introBlocks=12;
 int16_t samples[2048];
 i2s_chan_handle_t tx=nullptr;
-IntroSound sound;
+uint8_t introVolume=0;
 bool playing=false, pending=false;
 int nextFrame=0;
+
+void fillIntroBlock() {
+  for (int i=0;i<frames;++i)
+    samples[2*i]=samples[2*i+1]=IntroSound::sample(nextFrame+i,introVolume);
+}
 
 bool beginSpeaker(int blocks) {
   i2s_chan_config_t channel=I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO,I2S_ROLE_MASTER);
@@ -23,12 +28,30 @@ bool beginSpeaker(int blocks) {
     .gpio_cfg={.mclk=I2S_GPIO_UNUSED,.bclk=GPIO_NUM_42,.ws=GPIO_NUM_2,.dout=GPIO_NUM_41,.din=I2S_GPIO_UNUSED}
   };
   if (i2s_new_channel(&channel,&tx,nullptr)!=ESP_OK) return false;
-  if (i2s_channel_init_std_mode(tx,&cfg)!=ESP_OK || i2s_channel_enable(tx)!=ESP_OK) {
+  if (i2s_channel_init_std_mode(tx,&cfg)!=ESP_OK) {
     i2s_del_channel(tx);
     tx=nullptr;
     return false;
   }
-  return true;
+  if (blocks==introBlocks) {
+    // Fill 192 ms before starting the clock so the first note and the
+    // animation share a timeline even when a display transfer is slow.
+    for (int i=0;i<blocks;++i) {
+      fillIntroBlock();
+      size_t loaded=0;
+      constexpr size_t bytes=frames*2*sizeof(int16_t);
+      if (i2s_channel_preload_data(tx,samples,bytes,&loaded)!=ESP_OK || loaded!=bytes) {
+        i2s_del_channel(tx);
+        tx=nullptr;
+        return false;
+      }
+      nextFrame+=frames;
+    }
+  }
+  if (i2s_channel_enable(tx)==ESP_OK) return true;
+  i2s_del_channel(tx);
+  tx=nullptr;
+  return false;
 }
 
 void closeSpeaker() {
@@ -39,33 +62,32 @@ void closeSpeaker() {
 }
 }
 
-bool startIntroSound() {
+bool startIntroSound(uint8_t volume) {
   if (tx) closeSpeaker();
+  if (!volume) return true;
+  introVolume=volume;
+  nextFrame=0;
   if (!beginSpeaker(introBlocks)) return false;
-  // The first pass through the DMA ring sends silence. Count these 128 ms
-  // toward the intro timeline so the first radar return plays at 300 ms.
-  nextFrame=frames*introBlocks;
-  sound=IntroSound{};
   pending=false;
   playing=true;
   return true;
 }
 
 void stopIntroSound() {
-  if (playing) closeSpeaker();
+  if (!playing) return;
+  closeSpeaker();
+  Serial.printf("[intro] Sunrise queued %d/%d samples\n",
+                nextFrame<IntroSound::length?nextFrame:IntroSound::length,IntroSound::length);
 }
 
 void tickIntroSound(uint32_t elapsedMs) {
   if (!playing) return;
   if (elapsedMs>=IntroSound::endMs) { stopIntroSound(); return; }
-  // A late frame may have missed part of the DMA ring. Skip expired audio
-  // instead of delaying the radar ping and the end of the fly-by.
-  const int first=(int(elapsedMs)*IntroSound::framesPerMs/frames+1)*frames;
-  if (nextFrame<first) { nextFrame=first; pending=false; }
-  while (nextFrame<IntroSound::endMs*IntroSound::framesPerMs) {
+  // Only advance on accepted blocks. The final partial block is padded
+  // with silence by IntroSound::source().
+  while (nextFrame<IntroSound::length) {
     if (!pending) {
-      for (int i=0;i<frames;++i)
-        samples[2*i]=samples[2*i+1]=sound.sample(nextFrame+i);
+      fillIntroBlock();
       pending=true;
     }
     size_t sent=0;
@@ -78,14 +100,15 @@ void tickIntroSound(uint32_t elapsedMs) {
   }
 }
 
-bool chirp() {
+bool chirp(uint8_t volume) {
+  if (!volume) return true;
   stopIntroSound();
   if (!tx && !beginSpeaker(4)) return false;
   // Low-level 64 ms chirp with soft ends, clocked out asynchronously.
   for (int i=0;i<1024;++i) {
     float phase=i*(.27f+.000065f*i);
     int16_t s=int16_t(2100*sinf(phase)*sinf(i*.00306796f));
-    samples[i*2]=samples[i*2+1]=s;
+    samples[i*2]=samples[i*2+1]=speakerSample(s,volume,false);
   }
   size_t sent=0;
   return i2s_channel_write(tx,samples,sizeof samples,&sent,80)==ESP_OK && sent==sizeof samples;

@@ -17,6 +17,7 @@ void testWeb() {
   uint8_t raw[sizeof o]{};
   memcpy(raw,&o,sizeof raw);
   Options restored;
+  assert(restored.volume==5 && restored.introSound);
   assert(decodeOptions(restored,raw,legacySize) && restored.eastern);
   raw[13]=1;
   assert(decodeOptions(restored,raw,legacySize) && !restored.eastern && restored.utcOffset==1);
@@ -25,6 +26,20 @@ void testWeb() {
   assert(!decodeOptions(restored,raw,legacySize));
   memcpy(raw,&o,sizeof raw);
   assert(decodeOptions(restored,raw,sizeof raw));
+  raw[offsetof(Options,sound)]=1;
+  assert(decodeOptions(restored,raw,v2Size,false) && !restored.introSound &&
+         restored.sound && restored.volume==5);
+  assert(!decodeOptions(restored,raw,v2Size+1));
+  raw[offsetof(Options,volume)]=11;
+  assert(!decodeOptions(restored,raw,sizeof raw));
+  raw[offsetof(Options,volume)]=10;
+  assert(decodeOptions(restored,raw,sizeof raw,false) && restored.volume==10 && restored.introSound);
+  raw[offsetof(Options,volume)]=0;
+  raw[offsetof(Options,introSound)]=0;
+  assert(decodeOptions(restored,raw,sizeof raw) && !restored.volume && !restored.introSound);
+  raw[offsetof(Options,introSound)]=2;
+  assert(!decodeOptions(restored,raw,sizeof raw));
+  memcpy(raw,&o,sizeof raw);
   raw[offsetof(Options,french)]=2;
   assert(!decodeOptions(restored,raw,sizeof raw));
   assert(!decodeOptions(restored,raw,sizeof raw+1));

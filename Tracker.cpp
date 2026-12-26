@@ -54,10 +54,11 @@ void introAudio(uint32_t now) {
     Serial.printf("[intro] %d frames in %lu ms\n",introFrames,(unsigned long)(now-ui.introStart));
     introFrames=0;
   }
-  if (ui.page==Page::Intro && ui.introSound) {
+  if (ui.page==Page::Intro && ui.options.introSound && ui.options.volume) {
     if (!introPlaying) {
       introPlaying=true;
-      Serial.printf("[intro] I2S %s\n",startIntroSound()?"ready":"unavailable");
+      Serial.printf("[intro] Sunrise %d%% I2S %s\n",ui.options.volume*10,
+                    startIntroSound(ui.options.volume)?"ready":"unavailable");
     }
     tickIntroSound(now-ui.introStart);
   } else if (introPlaying) {
@@ -180,7 +181,8 @@ void publish() {
   if (ui.book) {
     bool alert=ui.book->observe(ui);
     if (configured) journal::tick(*ui.book,ui.options.retention,ui.now);
-    if (alert && ui.options.sound && !ui.demo && !introPlaying && !chirp()) ui.announce("Speaker unavailable");
+    if (alert && ui.options.sound && !ui.demo && ui.page!=Page::Intro && !chirp(ui.options.volume))
+      ui.announce("Speaker unavailable");
     if (ui.logStart>=ui.book->listSize(ui.logTab)) ui.logStart=0;
   }
   needsDraw = true;
@@ -317,6 +319,9 @@ void requestExtras(const Aircraft& a,uint32_t now,bool wantPhoto) {
   job.plane=a;
   if (!routeEligible(a) || routeFor(a,now)) {
     if (!wantPhoto || !photoEligible(a) || imageFor(a,now)) return;
+    // A phone lookup must not overwrite the image open on the touchscreen.
+    if (ui.page==Page::Photo && ui.photo && ui.photo==pictures[nextPicture].data)
+      nextPicture=(nextPicture+1)%3;
     auto& slot=pictures[nextPicture];
     if (!slot.data) {
       void* memory=ps_malloc(sizeof(Photo));
@@ -503,11 +508,6 @@ void begin() {
   Serial.printf("[boot] %d offline map regions, USB updates\n",mapRegionCount());
   configured = loadSettings(settings);
   loadOptions(ui.options);
-  Preferences startup;
-  if (startup.begin("flight-tracker",true)) {
-    ui.introSound=startup.getBool("intro-sound",true);
-    startup.end();
-  }
   appliedRetention=ui.options.retention;
   loadBook();
   ui.origin=settings.center;
@@ -560,13 +560,6 @@ void tick() {
     lastTouch=now;
     Action action=pollTouch();
     if (action!=Action::None) { ++taps; needsDraw=true; }
-    if (action==Action::IntroSound) {
-      Preferences startup;
-      if (!startup.begin("flight-tracker",false) || !startup.putBool("intro-sound",ui.introSound)) {
-        ui.introSound=!ui.introSound;
-        Serial.println("[intro] Could not save sound setting");
-      }
-    }
     if (action==Action::Save || action==Action::Preview) {
       if (configured && ui.book && appliedRetention!=ui.options.retention) {
         appliedRetention=ui.options.retention;
@@ -575,7 +568,7 @@ void tick() {
       }
       optionsDirty=true;
       changedAt=now;
-      if (action==Action::Preview && !chirp()) ui.announce("Speaker unavailable");
+      if (action==Action::Preview && !chirp(ui.options.volume)) ui.announce("Speaker unavailable");
     }
     if (action==Action::Favorite) {
       saveFavorites();

@@ -96,16 +96,40 @@ bool dimensions(const uint8_t* jpeg,size_t length,int& width,int& height) {
   return false;
 }
 
-void fit(const uint16_t* rgb,int width,int height,Photo& out) {
-  // Keep the entire photograph and its aspect ratio in the overview tile.
-  std::fill_n(out.pixels,128*72,uint16_t(0));
+static uint16_t blend(uint16_t a,uint16_t b,int t) {
+  int r=((a>>11)*(256-t)+(b>>11)*t+128)>>8;
+  int g=(((a>>5)&63)*(256-t)+((b>>5)&63)*t+128)>>8;
+  int blue=((a&31)*(256-t)+(b&31)*t+128)>>8;
+  return (r<<11)|(g<<5)|blue;
+}
+
+// Scale both views from the decoded JPEG on the worker, once per lookup.
+// Sample pixel centers with clamped edges. Keep any letterboxing outside
+// the image so portrait and landscape aircraft never get stretched.
+static void scale(const uint16_t* rgb,int width,int height,uint16_t* dest,int cols,int rows) {
+  std::fill_n(dest,cols*rows,uint16_t(0));
   if (!rgb || width<=0 || height<=0 || width>480 || height>480) return;
-  int w=std::min(128,72*width/height),h=std::min(72,128*height/width);
+  int w=std::max(1,std::min(cols,rows*width/height));
+  int h=std::max(1,std::min(rows,cols*height/width));
+  auto coord=[](int i,int src,int dst) {
+    return std::clamp((2*i+1)*src*128/dst-128,0,(src-1)*256);
+  };
   for (int y=0;y<h;++y) {
-    const auto* row=rgb+((2*y+1)*height/(2*h))*width;
-    auto* dst=out.pixels+(y+(72-h)/2)*128+(128-w)/2;
-    for (int x=0;x<w;++x) dst[x]=row[(2*x+1)*width/(2*w)];
+    int sy=coord(y,height,h);
+    const auto* top=rgb+(sy>>8)*width;
+    const auto* bottom=rgb+std::min((sy>>8)+1,height-1)*width;
+    auto* dst=dest+(y+(rows-h)/2)*cols+(cols-w)/2;
+    for (int x=0;x<w;++x) {
+      int sx=coord(x,width,w),left=sx>>8,right=std::min(left+1,width-1);
+      dst[x]=blend(blend(top[left],top[right],sx&255),
+                   blend(bottom[left],bottom[right],sx&255),sy&255);
+    }
   }
+}
+
+void fit(const uint16_t* rgb,int width,int height,Photo& out) {
+  scale(rgb,width,height,out.pixels,tileWidth,tileHeight);
+  scale(rgb,width,height,out.full,480,272);
 }
 
 #ifdef ARDUINO_ARCH_ESP32
