@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include "Options.h"
+#include "Routes.h"
 
 namespace tracker {
 struct Center { double lat, lon; };
@@ -28,7 +29,7 @@ struct Traffic {
 };
 
 struct Book;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead };
 enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview };
 
 struct View {
@@ -45,6 +46,9 @@ struct View {
   Aircraft detail{};
   bool history = false, lost = false;
   char routeLabel[32]{};
+  Route route{};
+  bool insights=false;
+  int overhead() const;
   char notice[32]{};
   uint32_t noticeStart = 0;
   uint8_t visible[maxPlanes]{}, total = 0;

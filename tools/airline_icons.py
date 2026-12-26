@@ -24,6 +24,10 @@ ICONS = {
     "RYR": "ryanair", "SIA": "singaporeairlines", "SWA": "southwestairlines",
     "THY": "turkishairlines", "TSC": "airtransat", "UAE": "emirates",
     "UAL": "unitedairlines", "UPS": "ups", "VIR": "virginatlantic", "WZZ": "wizzair",
+    "EIN": "aerlingus", "EZY": "easyjet", "SVA": "saudia", "TOM": "tui",
+    "DHK": "dhl", "ASL": "airserbia", "AFL": "aeroflot", "AXM": "airasia",
+    "PGT": "pegasusairlines", "LNI": "lionair", "SBI": "s7airlines",
+    "AKJ": "akasaair", "IGO": "indigo",
 }
 
 

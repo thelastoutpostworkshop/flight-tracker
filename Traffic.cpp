@@ -1,5 +1,6 @@
 #include "Traffic.h"
 #include "Book.h"
+#include "Insights.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -74,9 +75,24 @@ void View::filter() {
   total=0;
   if (traffic)
     for (int i=0;i<traffic->count && traffic->planes[i].distance<=range();++i)
-      if (inBand(traffic->planes[i],options.altitude)) visible[total++]=i;
+      if (inBand(traffic->planes[i],options.altitude) &&
+          (!options.category || int(category(traffic->planes[i]))==options.category)) visible[total++]=i;
   if (selected>=total) selected=0;
   if (pageStart>=total) pageStart=total ? (total-1)/rowsPerPage*rowsPerPage : 0;
+}
+
+// Prefer the nearest overhead contact, then the next close pass. The
+// fallback is explicitly labelled as the nearest aircraft in the filter.
+int View::overhead() const {
+  if (!total) return -1;
+  if (status || at(0).distance<=2) return 0;
+  int best=0;
+  float soon=901;
+  for (int i=0;i<total;++i) {
+    auto p=approach(at(i),age);
+    if (p.miss<=2 && p.seconds<soon) { soon=p.seconds; best=i; }
+  }
+  return best;
 }
 
 void View::update(const Traffic& fresh) {
@@ -123,7 +139,10 @@ void View::update(const Traffic& fresh) {
     int index=fresh.find(detail.hex);
     lost=index<0;
     if (!lost) {
-      if (strcmp(detail.callsign,fresh.planes[index].callsign)) routeLabel[0]=0;
+      if (strcmp(detail.callsign,fresh.planes[index].callsign)) {
+        routeLabel[0]=0;
+        route=Route{};
+      }
       detail=fresh.planes[index];
     }
   }
@@ -221,6 +240,8 @@ bool View::advance(uint32_t ms) {
 void View::open(const Aircraft& a,bool archived) {
   detail=a;
   history=archived;
+  insights=false;
+  route=Route{};
   lost=false;
   routeLabel[0]=0;
   back=page;
@@ -245,7 +266,8 @@ Action View::tap(int x,int y) {
         return Action::Repaint;
       }
       return Action::Favorite;
-    } else if (y<44 && x>372 && traffic) {
+    } else if (y>=44 && y<navTop) insights=!insights;
+    else if (y<44 && x>372 && traffic) {
       for (int i=0;i<total;++i) if (!strcmp(at(i).hex,detail.hex)) {
         selected=i;
         page=Page::Radar;
@@ -331,10 +353,22 @@ Action View::tap(int x,int y) {
     }
     return Action::Repaint;
   }
+  if (page==Page::Overhead) {
+    if (y<46) page=Page::Flights;
+    else if (int i=overhead(); i>=0) { selected=i; open(at(i)); }
+    return Action::Repaint;
+  }
   if (page==Page::Flights) {
     if (y<rowTop) return Action::None;
     if (y>=rowTop+rowsPerPage*rowHeight) {
-      if (x<160 && pageStart) pageStart-=rowsPerPage;
+      if (x>=88 && x<240) page=Page::Overhead;
+      else if (x>=240 && x<389) {
+        options.category=(options.category+1)%6;
+        selected=pageStart=0;
+        filter();
+        return Action::Save;
+      }
+      else if (x<88 && pageStart) pageStart-=rowsPerPage;
       else if (x>=320 && pageStart+rowsPerPage<total) pageStart+=rowsPerPage;
       else return Action::None;
     } else {

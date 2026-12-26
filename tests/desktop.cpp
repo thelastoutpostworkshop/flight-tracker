@@ -126,6 +126,8 @@ void motion() {
   v.advance(v.sampleTime+30000);
   v.position(0,x,y);
   assert(x==v.cx()+7); // Positions stop after 20 seconds, including across millis() rollover.
+  v.page=Page::Overhead;
+  assert(v.overhead()==0);
   v.page=Page::Full;
   v.follow=true;
   v.position(0,x,y);
@@ -301,6 +303,10 @@ int main(int argc, char** argv) {
   render(argv[1], "map-small", v);
   v.open(v.at(v.selected));
   render(argv[1], "detail", v);
+  v.insights=true;
+  render(argv[1], "insights", v);
+  v.page=Page::Overhead;
+  render(argv[1], "overhead", v);
   v.page = Page::Log;
   render(argv[1], "log", v);
   v.page = Page::Settings;

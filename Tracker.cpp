@@ -21,7 +21,7 @@
 
 namespace tracker {
 namespace {
-constexpr char version[] = "0.7.0";
+constexpr char version[] = "0.8.0";
 constexpr uint32_t pollMs = 15000, setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -225,6 +225,7 @@ void routeForSelection(uint32_t now) {
   }
   for (const auto& hit:recent) {
     if (strcmp(hit.callsign,ui.detail.callsign) || now-hit.arrived>=900000) continue;
+    ui.route=hit.route;
     if (hit.route.from[0])
       snprintf(ui.routeLabel,sizeof ui.routeLabel,"%s  >  %s",hit.route.from,hit.route.to);
     else strcpy(ui.routeLabel,"Unavailable");

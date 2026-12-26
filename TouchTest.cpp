@@ -76,6 +76,16 @@ void TouchTest::run(uint16_t* frame) {
   tap(36,23);
   tap(145,250);
   expect(v.page==Page::Flights);
+  tap(155,201);
+  expect(v.page==Page::Overhead && v.overhead()>=0);
+  tap(200,100);
+  expect(v.page==Page::Detail && v.back==Page::Overhead);
+  tap(156,144);
+  expect(v.insights);
+  tap(22,18); tap(25,18);
+  expect(v.page==Page::Flights);
+  for (int i=1;i<=6;++i)
+    expect(tap(325,208)==Action::Save && v.options.category==i%6);
   tap(424,202);
   expect(v.pageStart==4);
   tap(80,202);

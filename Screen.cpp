@@ -2,6 +2,7 @@
 #include "AircraftInfo.h"
 #include "Book.h"
 #include "Map.h"
+#include "Insights.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -148,7 +149,7 @@ void navigation(const View& v) {
   char range[14];
   snprintf(range,sizeof range,"%d %s",v.options.metric ? int(round(v.range()*1.852)) : v.range(),
            v.options.metric ? "km":"NM");
-  const char* items[]={"Radar","Flights",range,"Log","More"};
+  const char* items[]={"Radar","Nearby",range,"Log","More"};
   for (int i=0;i<5;++i) {
     bool on=(i==0 && v.page==Page::Radar) || (i==1 && v.page==Page::Flights) ||
             (i==3 && v.page==Page::Log);
@@ -384,7 +385,7 @@ void details(const View& v) {
   int n=v.count();
   if (!n) {
     center(356,96,metric,v.status?"Waiting for data":"No aircraft",ink);
-    center(356,126,body,v.status?"More > Wi-Fi":v.options.altitude?"Check altitude filter":
+    center(356,126,body,v.status?"More > Wi-Fi":v.options.category?"Nearby > category":v.options.altitude?"Check altitude filter":
            v.range()==50?"Next update soon":"Try a wider range",dim);
     return;
   }
@@ -435,11 +436,10 @@ void flights(const View& v) {
     }
     arrow(466,y+19,1,aqua);
   }
-  char label[40];
-  snprintf(label,sizeof label,"%s   %d %s",v.label,n,v.options.altitude?"filtered":"in range");
-  center(240,211,body,label,dim);
-  if (v.pageStart) { arrow(27,205,-1,aqua); text(46,210,body,"Prev",aqua); }
-  if (v.pageStart+rowsPerPage<n) { arrow(451,205,1,aqua); text(388,210,body,"Next",aqua); }
+  button(88,186,151,38,"Overhead",aqua);
+  button(240,186,148,38,categoryName(Category(v.options.category)),v.options.category?gold:blue);
+  if (v.pageStart) { arrow(18,205,-1,aqua); text(33,210,body,"Prev",aqua); }
+  if (v.pageStart+rowsPerPage<n) { arrow(463,205,1,aqua); text(402,210,body,"Next",aqua); }
 }
 
 void silhouette(Shape kind,int x,int y,Color c) {
@@ -467,12 +467,78 @@ void silhouette(Shape kind,int x,int y,Color c) {
   }
 }
 
+void prediction(const View& v,const Aircraft& a,int y,bool past) {
+  auto p=approach(a,v.age);
+  bool m=v.options.metric;
+  box(13,y,454,59,panel);
+  field(24,y+20,"Bearing",p.bearing,"deg");
+  bool future=!v.status && !past && std::isfinite(p.seconds);
+  if (!future) {
+    text(170,y+34,body,"No upcoming pass estimate",dim);
+    return;
+  }
+  field(145,y+20,"Est. closest",p.miss*(m?1.852f:1.f),m?"km":"NM",true);
+  char eta[24];
+  int seconds=lroundf(p.seconds);
+  snprintf(eta,sizeof eta,"%d:%02d",seconds/60,seconds%60);
+  text(303,y+20,caption,p.miss<=2?"Est. overhead in":"Est. closest in",dim);
+  text(303,y+43,metric,eta,gold);
+}
+void overheadPage(const View& v) {
+  button(0,0,103,41,"< Nearby",aqua);
+  status(v,277);
+  int i=v.overhead();
+  if (i<0) { center(238,129,metric,"No matching aircraft",dim); return; }
+  auto& a=v.at(i);
+  auto p=approach(a,v.age);
+  bool m=v.options.metric;
+  const char* title=v.status?"Last contact":a.distance<=2?"Overhead":p.miss<=2?"Next pass":"Nearest";
+  center(183,26,body,title,gold);
+  text(14,81,sizeOf(hero,a.callsign)>193?metric:hero,a.callsign,ink);
+  fit(15,107,177,body,model(a),blue);
+  field(212,70,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
+  field(346,70,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
+  prediction(v,a,128,false);
+  center(240,212,body,"Open aircraft details  >",aqua);
+}
+
+void routeView(const View& v) {
+  const auto& r=v.route;
+  auto& a=v.detail;
+  const char* make=manufacturer(a);
+  const char* info=categoryName(category(a));
+  Movement guess=v.status || v.history || v.lost || v.demo || v.age+a.seen>20 ?
+      Movement::Unknown:yulMovement(a);
+  if (guess==Movement::Arrival) info="Likely YUL arrival";
+  if (guess==Movement::Departure) info="Likely YUL departure";
+  fit(15,64,227,body,*make?make:model(a),blue);
+  fit(260,64,207,body,info,gold);
+  if (*r.from && !v.status && !v.history && !v.lost) {
+    for (int i=0;i<2;++i) {
+      int x=15+i*235;
+      auto country=i?r.toCountry:r.fromCountry;
+      if (!drawFlag(frame,x,77,country)) text(x,91,caption,country,dim);
+      text(x+35,91,body,i?r.to:r.from,aqua);
+      fit(x,112,221,caption,i?r.toName:r.fromName,ink);
+    }
+    arrow(223,84,1,dim);
+  } else {
+    center(240,95,body,v.demo?"Simulated flight":v.history || v.lost || v.status?
+      "No current route":v.routeLabel[0]?v.routeLabel:"Looking up...",dim);
+  }
+  prediction(v,a,123,v.lost || v.history);
+  center(240,209,body,"<  Aircraft overview",aqua);
+}
+
 void card(const View& v) {
   auto& a=v.detail;
   bool m=v.options.metric;
   button(0,0,99,41,"< Back",aqua);
   button(380,0,100,41,"Locate",aqua);
   center(240,27,metric,a.callsign,gold);
+  const char* company=airline(a);
+  if (v.insights) routeView(v);
+  else {
   if (!drawLogo(frame,14,53,a)) {
     box(14,53,48,48,active);
     if (*airline(a)) {
@@ -481,7 +547,6 @@ void card(const View& v) {
       center(38,82,body,code,aqua);
     } else plane(38,77,42,blue,2);
   }
-  const char* company=airline(a);
   fit(73,71,278,body,*company?company:"Operator unknown",ink);
   fit(73,94,278,body,model(a),dim);
   silhouette(shape(a),412,89,blue);
@@ -498,6 +563,8 @@ void card(const View& v) {
   field(133,177,"Speed",a.speed*(m?1.852f:1.f),m?"km/h":"kt");
   field(243,177,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
   field(352,177,trend,a.rate*(m?.00508f:1.f),m?"m/s":"ft/min",m);
+  center(240,219,caption,"Route & pass details  >",aqua);
+  }
   bool f=v.book && v.book->favorites.has(a), op=v.book && v.book->favorites.has(a,true);
   button(0,225,239,47,f?"Remove aircraft":"+ Favorite aircraft",f?gold:aqua);
   button(241,225,239,47,!*company?"No airline":op?"Remove airline":"+ Favorite airline",!*company?dim:op?gold:aqua);
@@ -590,6 +657,7 @@ void draw(uint16_t* pixels,const View& v) {
   switch (v.page) {
     case Page::Radar: scope(v); details(v); navigation(v); break;
     case Page::Full: scope(v); break;
+    case Page::Overhead: overheadPage(v); navigation(v); break;
     case Page::Flights: flights(v); navigation(v); break;
     case Page::Detail: card(v); break;
     case Page::Log: logPage(v); navigation(v); break;

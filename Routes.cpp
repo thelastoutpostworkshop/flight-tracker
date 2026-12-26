@@ -1,4 +1,5 @@
 #include "Routes.h"
+#include "Traffic.h"
 
 #include <ArduinoJson.h>
 #include <cmath>
@@ -14,6 +15,33 @@
 namespace tracker {
 namespace {
 constexpr size_t limit = 6144;
+#include "FlagData.h"
+
+void airportLabel(JsonObjectConst obj, char (&name)[32], char (&country)[3]) {
+  const char* iso = obj["country_iso_name"] | "";
+  if (strlen(iso)==2 && strspn(iso,"ABCDEFGHIJKLMNOPQRSTUVWXYZ")==2) strcpy(country,iso);
+  // The LCD font is ASCII. Fold common Latin accents and use a municipality
+  // if the API has no renderable name.
+  for (auto field: {"name","municipality"}) {
+    const char* s=obj[field] | "";
+    unsigned n=0;
+    bool letter=false;
+    while (*s && n<sizeof(name)-1) {
+      unsigned char c=*s++;
+      if (c==0xc3 && (*s & 0xc0)==0x80) {
+        constexpr char accent[]="AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
+        c=accent[*s++ & 63];
+      }
+      if (c<' ' || c>'~') continue;
+      if (c==' ' && (!n || name[n-1]==' ')) continue;
+      letter |= (c>='A' && c<='Z') || (c>='a' && c<='z');
+      name[n++]=char(c);
+    }
+    while (n && name[n-1]==' ') --n;
+    name[letter?n:0]=0;
+    if (letter) return;
+  }
+}
 
 bool airport(JsonObjectConst obj, char* code, Center& p) {
   if (!obj["latitude"].is<double>() || !obj["longitude"].is<double>()) return false;
@@ -61,6 +89,21 @@ bool lookup(esp_http_client_handle_t http, const Aircraft& a, Route& route) {
 #endif
 } // namespace
 
+bool drawFlag(uint16_t* pixels, int x, int y, const char* country) {
+  if (!pixels || !country || x<0 || y<0 || x>456 || y>256) return false;
+  for (const auto& flag:flags) {
+    if (strcmp(country,flag.code)) continue;
+    int p=0;
+    for (size_t i=flag.offset; i<sizeof(flagRuns) && p<384; ++i) {
+      uint8_t run=flagRuns[i];
+      for (int k=(run>>3)+1; k && p<384; --k, ++p)
+        pixels[(y+p/24)*480+x+p%24]=flag.colors[run&7];
+    }
+    return p==384;
+  }
+  return false;
+}
+
 bool routeEligible(const Aircraft& a) {
   // Only airline-style callsigns. Don't forward registration/hex fallbacks.
   const char* s = a.callsign;
@@ -79,7 +122,8 @@ bool parseRoute(const char* json, size_t length, const Aircraft& a, Route& resul
   auto f = filter["response"]["flightroute"].to<JsonObject>();
   f["callsign_icao"] = f["callsign"] = true;
   for (auto endpoint : {"origin","destination","midpoint"})
-    for (auto key : {"latitude","longitude","iata_code","icao_code"}) f[endpoint][key] = true;
+    for (auto key : {"latitude","longitude","iata_code","icao_code","name","municipality","country_iso_name"})
+      f[endpoint][key] = true;
   if (filter.overflowed() ||
       deserializeJson(doc,json,length,DeserializationOption::Filter(filter))) return false;
   JsonObjectConst flight = doc["response"]["flightroute"].as<JsonObjectConst>();
@@ -94,6 +138,8 @@ bool parseRoute(const char* json, size_t length, const Aircraft& a, Route& resul
   // could only fit a very large detour. Matches remain estimates.
   const double direct = distance(from,to);
   if (distance(from,pos)+distance(pos,to) > direct*1.08+100) return false;
+  airportLabel(flight["origin"],route.fromName,route.fromCountry);
+  airportLabel(flight["destination"],route.toName,route.toCountry);
   result = route;
   return true;
 }
@@ -107,7 +153,7 @@ bool fetchRoute(const Aircraft& a, Route& result) {
   esp_http_client_config_t config{};
   config.url = url;
   config.crt_bundle_attach = esp_crt_bundle_attach;
-  config.user_agent = "FlightTracker/0.6 (ESP32-S3)";
+  config.user_agent = "FlightTracker/1.0 (ESP32-S3)";
   config.timeout_ms = 3500;
   config.disable_auto_redirect = true;
   auto client = esp_http_client_init(&config);
