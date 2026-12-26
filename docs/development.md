@@ -61,7 +61,9 @@ The simulator renders the real RGB565 interface to 480 × 272 PNGs in `out/`. It
 
 To test the QR screens independently, install the optional `opencv-python` package and run `python tools/check_qr.py` after `python tools/test.py`. The decoder reads the 480 × 272 previews and checks the access point credentials, local name, numeric fallback and session fragments against synthetic values, and confirms both About codes open the Maker Tools URL. The embedded renderer uses QR version 3-L with a four-module border and a maximum of 53 bytes.
 
-For a preview with audio, install FFmpeg and run `python tools/test.py --intro`. It renders the firmware's startup sequence at 30 fps with the generated 16 kHz sound effects and writes `out/intro.mp4`. The preview does not measure the physical display's frame rate or speaker volume.
+For a preview with audio, install FFmpeg and run `python tools/test.py --intro`. It renders the startup sequence at 30 fps with the original Sunrise recording at source level and writes `out/intro.mp4`. The tracker applies the saved volume before sending samples to the optional P7 speaker. The preview does not measure the physical display's frame rate or speaker volume.
+
+[SunriseData.h](../SunriseData.h) contains all 48,000 signed samples and the PCM checksum. A normal build needs no audio tools or external files. To embed a different three-second mono 16 kHz PCM16 recording, run `python tools/intro_sound.py PATH_TO_WAV` and review the level and fade tests. The I2S driver preloads 192 ms and streams the remaining samples while the animation runs.
 
 The static Live page is stored with gzip compression. After changing the `R"VIEW` section of [WebDashboard.h](../WebDashboard.h), run `python tools/live_page.py` and commit the regenerated [LivePageData.h](../LivePageData.h). Both the desktop and browser tests compare the decompressed bytes to the source.
 
@@ -73,10 +75,10 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 
 | Name | Example parameters | Checks |
 | --- | --- | --- |
-| `touch` | `{}` | Touchscreen navigation, selecting YQB, aircraft label taps, About, replay, sound toggle and skip |
-| `cards` | `{}` | Swipes, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
+| `touch` | `{}` | Touchscreen navigation, selecting YQB, aircraft label taps, both About shortcuts, volume, mute, independent sound switches, replay and skip |
+| `cards` | `{}` | Swipes, opening and closing a full-screen photo, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
 | `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks mDNS startup, a fresh session key, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
-| `station` | `{}` | Writes YQB and Imperial to temporary preference keys, closes and reopens them, verifies the airport coordinates and units, then removes the keys |
+| `station` | `{}` | Writes YQB, Imperial units, 70% volume and a disabled intro sound to temporary preference keys, reopens and verifies the records, then removes the keys |
 | `media` | `{}` | Decodes a 16 × 16 synthetic JPEG and checks the RGB565 pixels entirely offline |
 | `media` | `{"live":true}` | Requests a fixed public example route and thumbnail, checks route geometry, decoding and credit, and reports the byte count. Requires the live feed. Limited to one request per minute |
 | `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
@@ -104,13 +106,29 @@ Maker Workshop sends each command as one newline-terminated AMW v1 JSON request 
 
 The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks airport shortcuts, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `400A0B` to Airport-Data. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
 
-A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. The intro plays during Wi-Fi startup. A tap skips it. The About page can replay it and stores the sound switch separately under `intro-sound`. The I2S effects use the optional P7 speaker. The host tests check the original sound generator and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
+A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for both sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
+
+The `options-v3` record adds the speaker level and intro switch to the existing 29-byte settings. When upgrading, the loader reads the prior `options-v2` or `options-v1` record and honors the separate `intro-sound` switch, even if no other options were saved. The next settings save writes the new record. Tests use temporary keys and leave user preferences intact.
+
+The network worker scales the decoded JPEG into a 128 × 72 tile and a 480 × 272 view in PSRAM, preserving the aspect ratio. The full-screen view adds 255 KiB to each of at most three photo slots. The phone uses its existing JPEG. A phone lookup skips the slot currently enlarged on the tracker. Both views use the original thumbnail and keep the photographer credit visible.
 
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
 
 ## v1.3.0 verification record
+
+### Sunrise, volume and full-screen aircraft photos
+
+Arduino Maker Workshop installed build `7b81e5b8b` on COM8 with full erase disabled. The running build ID matched the compiled ELF. The USB image check measured 2,813,104 bytes in the 3,932,160-byte factory partition, leaving 1,119,056 bytes free. The tracker detected the GT911, restored 10 sightings and returned to live traffic.
+
+All 10 serial requests passed. The touch, card, zoom and YQB tests completed 1,362 checks with 364 simulated taps and 390 frames. The card test opened and dismissed a synthetic photo, swiped across it and received a flight update while enlarged. The online media probe separately verified a route and decoded an 8,135-byte aircraft JPEG. The station test verified the saved audio settings and removed both temporary keys. Wi-Fi remained connected through the dashboard test. Live feed and dashboard checks passed before and after the suite.
+
+On startup, I2S initialized at 50% volume and accepted all 48,000 samples. The display rendered 47 frames in 3.039 seconds. The embedded recording matched the chosen Sunrise WAV sample for sample. Speaker quality and physical finger alignment still need a hands-on check.
+
+The desktop suite matched 63 screens and decoded nine QR codes. AddressSanitizer and UndefinedBehaviorSanitizer reported no runtime errors. Browser tests with simulated responses passed at 360, 412 and 1024 pixels, including photo enlargement, rotation, changing data, dismissal and restoring older settings backups.
+
+### Initial USB layout and atlas
 
 Arduino Maker Workshop installed build `44a63fef6` on COM8 with full erase disabled. The board reported 4 MiB of flash. The application occupies 2,712,096 of 3,932,160 bytes, leaving 1,220,064 bytes. The USB build check confirmed that NVS and the spotting log retained their offsets. The tracker restored 10 sightings from the short log, detected the GT911 and returned to live traffic.
 
