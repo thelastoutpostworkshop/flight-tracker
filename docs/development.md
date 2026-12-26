@@ -23,7 +23,13 @@ From v0.1 the first upgrade requires USB because the partition layout changed. B
 
 The startup line `[journal]` reports which storage mode the board could use and how many rows were restored. If the data partition isn't blank or recognized as a tracker log, the firmware leaves it alone. It uses a smaller preferences record when there is room. [Storage limits and counting](journal.md)
 
-The network worker fetches traffic over HTTPS. A valid clock is required for certificate verification. Aircraft positions older than 60 seconds at fetch time, on-ground reports and missing coordinates are excluded. The tracker keeps the nearest 64 aircraft within 50 nautical miles and applies the display filters locally. It requests a possible [route](info.md) only for an eligible open live card. **Montréal (auto)** uses the [Eastern daylight saving rules](https://nrc.canada.ca/en/certifications-evaluations-standards/canadas-official-time/time-zones-daylight-saving-time).
+The network worker fetches traffic over HTTPS. A valid clock is required for certificate verification. Aircraft positions older than 60 seconds at fetch time, on-ground reports and missing coordinates are excluded. The tracker keeps the nearest 64 aircraft within 50 nautical miles and applies the display filters locally. Eligible live cards on either screen can request [routes and photos](info.md#aircraft-photos). One worker handles the traffic feed and both lookups in sequence. Only the main loop reads published buffers. The two scans and up to three image buffers live in PSRAM. **Montréal (auto)** uses the [Eastern daylight saving rules](https://nrc.canada.ca/en/certifications-evaluations-standards/canadas-official-time/time-zones-daylight-saving-time).
+
+## Saved location and units
+
+The tracker stores the last chosen airport in a separate `last-airport` preference, keyed by airport code and the Home location at selection time. On startup it resolves the code in the installed directory. Missing, mismatched or invalid entries fall back to Home. Choosing Home clears the override. No Wi-Fi credentials are duplicated in this record.
+
+The existing options record uses byte 6 for units. Values 0 and 1 retain Aviation and Metric. Value 2 enables Imperial. Changing display units leaves the flight calculations in their native units. The touchscreen saves changed settings after 1.2 seconds of inactivity. Airport selection is saved immediately.
 
 ## Airport directory
 
@@ -56,11 +62,15 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | Name | Example parameters | Checks |
 | --- | --- | --- |
 | `touch` | `{}` | Touchscreen navigation, including selecting YQB, opening its map and returning home |
+| `cards` | `{}` | Swipes, taps, page limits, multi-touch cancellation, updates, lost aircraft, favorites, watch controls and all three unit systems |
+| `station` | `{}` | Writes YQB and Imperial to temporary preference keys, closes and reopens them, verifies the airport coordinates and units, then removes the keys |
+| `media` | `{}` | Decodes a 16 × 16 synthetic JPEG and checks the RGB565 pixels entirely offline |
+| `media` | `{"live":true}` | Requests a fixed public example route and thumbnail, checks route geometry, decoding and credit, and reports the byte count. Requires the live feed. Limited to one request per minute |
 | `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
 | `airport` | `{"code":"CYQB","map":true}` | Types an IATA or ICAO code on the on-screen keyboard, confirms the selection, places a synthetic plane one nautical mile north, checks map coverage at 25 NM and returns home |
 | `airport` | `{"code":"SYD","map":false}` | Checks the same flow in a compass-only area. Omit `map` to report coverage without asserting it |
 | `health` | `{}` | Reads the actual controller and startup check results, clock, feed state, visible count, uptime, heap and PSRAM |
-| `health` | `{"live":true}` | Also requires a synchronized clock and a healthy feed less than 30 seconds old. An empty successful scan is valid |
+| `health` | `{"live":true}` | Requires synchronized time and a healthy feed less than 30 seconds old. Tests the dashboard payload and detail serialization for every visible plane. An empty successful scan is valid |
 
 Example input for the suite's `tests` field
 
@@ -68,6 +78,9 @@ Example input for the suite's `tests` field
 [
   {"name":"touch","params":{}},
   {"name":"zoom","params":{}},
+  {"name":"cards","params":{}},
+  {"name":"station","params":{}},
+  {"name":"media","params":{}},
   {"name":"airport","params":{"code":"CYQB","map":true}},
   {"name":"health","params":{}}
 ]
@@ -75,13 +88,21 @@ Example input for the suite's `tests` field
 
 Maker Workshop sends each command as one newline-terminated AMW v1 JSON request with a unique ID. A response with the same ID reports `passed` or `failed`. For a failed gesture, `first` gives the first failed check. An unknown airport or a map expectation that disagrees with the device fails the airport test. `health` reads the current tracker independently of the simulated airport. Opening a serial port may restart the board, so allow time for Wi-Fi and the first flight report before requiring a live feed.
 
-The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks airport shortcuts, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. It leaves preferences, Wi-Fi, alerts and update state alone. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
+The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks airport shortcuts, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and update state alone. Only the separate `station` test writes temporary keys (`test-airport` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `400A0B` to Airport-Data. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
 
 A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. The firmware defers confirmation of a pending OTA image until the display, PSRAM, controller, parser and worker checks pass. If they fail it requests [ESP-IDF rollback](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/system/ota.html) when the bootloader and prior image support it. Test wireless installation and rollback with a recoverable spare device. USB remains the recovery path.
 
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+
+## v1.2.0 verification record
+
+Maker Workshop uploaded build `02aaac165` by USB on COM8. The verified application is 1,921,280 bytes, leaving 44,800 bytes in each 1,966,080-byte slot. The flash layout and full erase setting stayed unchanged. The board recognized the GT911, restored five sightings using the short log and rejoined Wi-Fi.
+
+All 11 serial requests passed. The touch, cards and zoom tests performed 830, 117 and 66 checks respectively. The three airport tests covered CYQB, CYUL and SYD. Together they ran 1,139 checks across 327 rendered frames. The station test recovered Québec City and Imperial after closing and reopening temporary storage, then verified cleanup. The media tests decoded a synthetic JPEG, resolved a live route and downloaded and decoded an 8,135-byte credited thumbnail. Live health checks before and after the online test serialized all 10 visible flights.
+
+Live desktop queries returned 15 aircraft within 50 NM of YUL and 3 within 50 NM of YQB. Desktop testing passed 43 screen comparisons, simulated 72 hours of network changes and ran 100,000 randomized touch reports. AddressSanitizer and UndefinedBehaviorSanitizer reported no runtime failures. Headless Chromium exercised the four pages, rapid swipe-to-tap transitions and all three unit modes at widths of 360, 412 and 1024 pixels using simulated HTTP responses and the firmware's content security policies. These checks leave physical finger alignment and a real handset session for hands-on evaluation.
 
 ## v1.1.1 verification record
 

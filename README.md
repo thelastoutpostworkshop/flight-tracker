@@ -8,17 +8,27 @@ See which aircraft just flew over your neighborhood. Flight Tracker shows nearby
 
 1. Tap **Nearby → Overhead**. If an aircraft is within 2 nautical miles of your tracking point, the nearest one appears first.
 2. Check the **bearing** to know where to look. North is 0°, east is 90°, south is 180° and west is 270°. Distance is measured horizontally from your tracking point.
-3. Tap the aircraft for its registration, airline and model. Tap **Route & pass details** to see its possible route and how close it may come. Choose **Locate** to return to that aircraft on the radar.
-
-| Next predicted pass | Aircraft details |
-| --- | --- |
-| ![Next predicted pass](docs/overhead.png) | ![Air Canada aircraft card](docs/detail.png) |
+3. Tap the aircraft to open **Overview**. Swipe left to **Flight** for its possible route and closest pass. Tap **Locate** to return to that aircraft on the radar.
 
 **Next pass** shows the next aircraft predicted to come within 2 nautical miles over the next 15 minutes. **Nearest** appears when there's no qualifying pass. Estimates assume the plane keeps its current speed and direction. Results follow your range and filters. **Last contact** means the position may be out of date.
 
+## Explore a flight
+
+On **Radar**, tap **Details** or tap the selected plane again. Swipe left or right across the card, or tap a tab. The page stays open as the readings refresh.
+
+| Overview | Flight |
+| --- | --- |
+| ![Overview with airline, model and registration](docs/detail.png) | ![Sample flight from Montréal to Québec City](docs/flight.png) |
+| Identify the airline, model, registration and approximate age. A photo appears when one is available. | See the possible airport pair, progress, distance remaining and estimated arrival. The gold marker shows the reported position. |
+| **Telemetry** | **Technical** |
+| ![Reported speeds, headings and altitudes](docs/telemetry.png) | ![Aircraft identification, signal and weather readings](docs/technical.png) |
+| Compare ground speed with airspeed, check the climb or descent rate and see the selected altitude and heading. | Check the owner, aircraft address, transponder code, wind, temperature and signal strength. |
+
+A dash means the reading is unavailable. The route line connects the airports directly. Arrival time assumes the aircraft keeps its current ground speed and flies directly to the destination. The tracker shows UTC and the phone shows local time. [How to read flight details](docs/info.md)
+
 ## Connect for the first time
 
-A new tracker shows simulated flights marked **DEMO**. Use these flights to try the map, spotting log and flight cards. The clock, live phone radar and route lookups need Wi-Fi. If your tracker already shows **LIVE**, your saved network is working.
+A new tracker shows simulated flights marked **DEMO**. Use these flights to try the map, spotting log and flight cards. The clock, live phone radar, photos and route lookups need Wi-Fi. If your tracker already shows **LIVE**, your saved network is working.
 
 1. Open **More → Wi-Fi**. Join the temporary `Flight-XXXX` network on your phone using the password shown on the touchscreen. Stay connected if your phone warns that the network has no internet.
 2. Open [192.168.4.1](http://192.168.4.1/) in your phone browser. Enter the name and password of a secured 2.4 GHz Wi-Fi network. To change networks, uncheck **Keep saved Wi-Fi** first.
@@ -35,8 +45,8 @@ Tap the location in the top-left corner of **Radar** or open **More → Airports
 
 - **Search city or code** opens the keyboard. Try `QUEBEC`, `JEAN LESAGE`, `YQB` or `CYQB`. Tap the suggested airport or **Results** to see all matches. You can leave out accents.
 - **World** switches to **Canada** and back. **Reset** clears both the search and filter. The [offline directory](docs/development.md#airport-directory) includes 9,264 airports in 236 countries and territories, including 484 in Canada. Live flights still need Wi-Fi.
-- **Home** returns to your saved location. Restarting does the same. Switching airports keeps your clock settings, favorites and spotting totals. Trails start fresh when you move to a different location.
-- To keep an airport after restarting, open **More → Wi-Fi**, join the setup network and choose it under **Tracking location** on your phone. Leave **Keep saved Wi-Fi** checked and tap **Save and restart**. [Phone setup guide](docs/web.md#choose-a-home-airport)
+- **Track airport** remembers your choice across restarts. If you select YQB today, the tracker starts at YQB next time. **Home** returns to your saved location and remembers that choice too.
+- To change **Home**, use [Tracking location on your phone](docs/web.md#choose-a-home-airport). Changing Home starts the tracker there. Switching airports keeps your clock settings, favorites and spotting totals. Trails start fresh when you move.
 
 ## Explore the touchscreen
 
@@ -59,13 +69,25 @@ Tap the location in the top-left corner of **Radar** or open **More → Airports
 - Teal aircraft are below 10,000 ft, blue aircraft are between 10,000 and 25,000 ft, and violet aircraft are higher. Gray means altitude is unknown. Zoom in to see a gold dotted line projecting one minute of travel when estimated motion is enabled and the selected aircraft has recent speed and heading data.
 - **LIVE** shows how long ago the last update arrived. **EST** means the tracker can move aircraft between reports. Estimates stop after 20 seconds. If the feed stops updating, old traffic disappears after 90 seconds.
 
+### Choose your units
+
+Open **More → Spotting → Units** and tap the arrows to switch. On the phone setup page, choose **Radar & flights → Units**. The tracker remembers your choice and the live phone view uses the same units.
+
+| Mode | Altitude | Speed | Distance | Vertical rate | Temperature | Pressure |
+| --- | --- | --- | --- | --- | --- | --- |
+| Aviation (default) | ft | kt | NM | ft/min | °C | hPa |
+| Metric | m | km/h | km | m/s | °C | hPa |
+| Imperial | ft | mph | mi | ft/min | °F | inHg |
+
+Changing units keeps your tracking location and the same area in view. For example, the 25 NM preset spans about 29 miles or 46 km from the center.
+
 ### Keep a spotting journal
 
 | Today's sightings | Aircraft collection |
 | --- | --- |
 | ![Spotting statistics](docs/stats.png) | ![Aircraft types collected](docs/types.png) |
 
-Tap **+ Favorite aircraft** or **+ Favorite airline** on a flight card. To watch a model, tap **Route & pass details → Watch**. You can watch one type at a time. Under **More → Spotting**, turn on alerts, choose altitude filters or switch to metric units. Sound requires an optional speaker and starts off.
+Tap **+ Aircraft** or **+ Airline** at the bottom of any flight page to add a favorite. Tap **Watch** to get alerts for the displayed aircraft type. You can watch one type at a time. Under **More → Spotting**, turn on alerts or choose an altitude filter. Sound requires an optional speaker and starts off.
 
 In **More → Extras → Keep sightings**, choose **Session**, **1 day** (the default), **7 days** or **30 days**. Choose 30 days to build a monthly history. Shortening the period removes older entries from the log. The 7-day and 30-day views add up daily counts, so a plane seen on three dates counts three times.
 
@@ -81,7 +103,7 @@ The clock follows Montréal daylight saving time by default. Set a fixed UTC off
 
 ### Use your phone
 
-- **More → Live** opens a read-only radar for ten minutes on your home Wi-Fi. On your phone, open the displayed address and enter the eight-digit code. Tap **< Radar** to keep sharing while using the tracker, or **Stop sharing** to close access. Use a trusted network because the connection uses HTTP.
+- **More → Live** opens a read-only radar for ten minutes on your home Wi-Fi. On your phone, open the displayed address and enter the eight-digit code. Choose a plane and swipe through its four pages. Tap **< Radar** to keep sharing while using the tracker, or **Stop sharing** to close access. Use a trusted network because the connection uses HTTP.
 - **More → Wi-Fi** pauses tracking and opens a temporary network for changing settings, backing them up or installing an update. Keep backups private. They include your tracking coordinates and omit Wi-Fi credentials, favorites and sightings.
 
 [Phone radar, backups and wireless updates](docs/web.md)
@@ -93,6 +115,6 @@ The clock follows Montréal daylight saving time by default. Set a fixed UTC off
 - **Wi-Fi offline** means the tracker is trying to reconnect. Use **More → Wi-Fi** if your network or password changed.
 - **NTP unavailable** means the tracker needs network time. Check that the Wi-Fi network has internet access and allows clock synchronization.
 
-Flight coverage varies. Route matches from [ADSBDB](https://www.adsbdb.com/) can be missing or outdated. YUL arrival and departure labels are estimates. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.
+Flight coverage varies. Opening live details can send the callsign to [ADSBDB](https://www.adsbdb.com/) for a route and the aircraft address and registration to [Airport-Data](https://airport-data.com/api/doc/) for a photo. Matches can be missing or outdated. YUL arrival and departure labels are estimates. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.
 
 [Installation and developer guide](docs/development.md) · [Aircraft and route data](docs/info.md) · [Map credits](docs/map.md) · [Font license](FONT-LICENSE.txt)

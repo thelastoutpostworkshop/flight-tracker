@@ -8,8 +8,16 @@ Choose **More → Live** to watch aircraft on your usual Wi-Fi. Choose **More �
 
 1. Connect the tracker and phone to the same trusted home Wi-Fi network. Open **More → Live** on the tracker.
 2. On your phone, enter the displayed local HTTP address and the eight-digit code. If the page does not open, check that your devices can reach each other. Some guest networks isolate each client.
-3. Tap an aircraft or row to see its callsign, registration, type, altitude, speed, distance and direction of travel. Filter by callsign, aircraft identifier, registration or type. The list starts with the nearest aircraft.
+3. Tap an aircraft, a row or **Aircraft details**. Swipe inside the card or tap **Overview**, **Flight**, **Telemetry** or **Technical**. Tap **×** to collapse the card. Filter by callsign, aircraft identifier, registration or type. The list starts with the nearest aircraft.
 4. **Lock view** forgets the code and removes traffic from that browser tab. End the session on the tracker to turn off access for everyone.
+
+| Identify the aircraft | Check its route |
+| --- | --- |
+| ![Phone overview with sample aircraft](phone-overview.png) | ![Possible route and estimated arrival on the phone](phone-flight.png) |
+| **Read the instruments** | **Inspect the report** |
+| ![Phone telemetry](phone-telemetry.png) | ![Phone technical readings](phone-technical.png) |
+
+These examples use simulated data. **Flight** estimates arrival in the phone's time zone. **Overview** can show a photo. Tap the photographer's name for the source page. Opening a live card can trigger [route and photo lookups](info.md#aircraft-photos). Your phone selection is independent of the touchscreen.
 
 The tracker continues fetching traffic. Every five seconds the phone reads the latest observations that match the tracker's range and filters. The radar is centered on the tracking location with north up. It shows measured positions. Aircraft disappear when reports become stale or unavailable.
 
@@ -31,7 +39,7 @@ The setup session pauses flight tracking. The tracker issues a fresh WPA2 passwo
 
 Open **Tracking location**. Tap **YQB** for Québec City Jean Lesage International, or **Montréal** for local airports. **Canada** narrows the results to Canadian airports. Use **Worldwide** to search the full directory. Enter a city, airport name or code such as `CYQB`. Tap a result to fill in the coordinates and display name. The tracker sends the directory to the phone on first search. Searching works without internet access.
 
-On the touchscreen, **Track airport** changes the location until restart. The settings page on the phone shows the saved home. If you're in **DEMO**, choosing an airport on the screen and tapping **Wi-Fi setup** fills in the new airport on the phone.
+On the touchscreen, **Track airport** remembers the airport after restart. **Home** switches back to the location saved on your phone and keeps it active after restart. Setup always shows Home. Saving a new Home starts tracking there. Changing only units or display settings keeps the last airport. If you're in **DEMO**, choosing an airport on the screen and tapping **Wi-Fi setup** fills in the new airport on the phone.
 
 | Search by ICAO code | Check the location before switching |
 | --- | --- |
@@ -41,12 +49,13 @@ On the touchscreen, **Track airport** changes the location until restart. The se
 
 - Choose **Keep saved Wi-Fi** to edit settings without re-entering credentials. Before a network has been saved, **Stay in demo mode** lets you adjust display and tracking settings alone.
 - If the airport is missing, enter your own decimal coordinates. The selected location is sent to [adsb.fi](https://adsb.fi/) during live tracking.
+- Under **Radar & flights → Units**, choose **Aviation** (knots and nautical miles), **Metric** (km/h and kilometers) or **Imperial** (mph and miles). This also sets units for the live viewer. [All conversions](../README.md#choose-your-units)
 - Change the radar, flight cycling, display, sleep schedule and alert options. Automatic Montréal time handles seasonal time changes. Turn this off to use the fixed UTC offset. The watch field accepts an aircraft type code of up to six letters or digits. Clear it to remove the watch.
 - **Save and restart** stores the settings in the device's local preferences. Existing network settings from v0.1 use the same storage format. Display settings use a separate record. The tracker imports v0.6 display settings. It enables automatic Montréal time if the previous UTC offset was −5.
 
 ### Back up or restore settings
 
-Open **Backup & restore** and tap **Download backup**. This exports the current form, including any unsaved edits, as `flight-tracker.json`. Keep the file private because it contains the tracking coordinates. Wi-Fi names, passwords, access codes, favorites and sightings are excluded.
+Open **Backup & restore** and tap **Download backup**. This exports the current form, including any unsaved edits, as `flight-tracker.json`. Keep the file private because it contains the tracking coordinates. It includes the Home location and units. Wi-Fi names, passwords, access codes, the last touchscreen airport selection, favorites and sightings are excluded.
 
 Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. Review the location, alerts, retention and display, then choose **Save and restart**. To discard imported changes, reload the page before saving. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
 
@@ -67,9 +76,9 @@ The second half shows installation. Arduino Update verifies the application befo
 
 ## Developer checks
 
-Run `node tests/web.mjs` to exercise the embedded JavaScript with a simulated browser form and mock upload responses. The `testWeb()` desktop checks cover option migration, code expiry and lockout, serialization of up to 64 contacts, stale scans, slot size, app headers and marker validation. They do not write to a device.
+Run `node tests/web.mjs` to exercise the embedded JavaScript with a simulated browser form and mock upload responses. The `testWeb()` desktop checks cover option migration, code expiry and lockout, serialization of up to 64 contacts, flight details, filtered contacts, stale scans, slot size, app headers and marker validation. They do not write to a device.
 
-For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. This loads the firmware's HTML with test values, intercepts network requests and verifies the embedded airport directory, a simulated YQB save, English and French setup controls, backup and restore, simulated updates, live selection, code rejection, filtering, stale reports and connection loss at widths of 360, 412 and 1024 pixels. Phone screenshots are saved to `out/phone.png`, `out/phone-airports.png` and `out/phone-live.png`. These checks use simulated network responses.
+For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. This loads the firmware's HTML with test values, intercepts network requests and verifies the embedded airport directory, a simulated YQB save, English and French setup controls, backup and restore, simulated updates, live selection, all four pages, swipes, three unit modes, photo credits, code rejection, filtering, stale reports and connection loss at widths of 360, 412 and 1024 pixels. These checks use simulated network responses. The test saves screenshots as `out/phone*.png`.
 
 After compiling the tracker, run `python tools/check_ota.py` from the repository root. Pass an optional application file path to check a different build. This compiles the device's C++ preflight checks with a desktop C++17 compiler and verifies the image footer with Python's SHA-256 implementation. The tests use temporary copies for the wrong-chip, truncated and corrupted-footer cases. The original file stays unchanged.
 
