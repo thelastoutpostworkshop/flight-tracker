@@ -1,6 +1,53 @@
 #pragma once
+#include "Traffic.h"
+#include <ArduinoJson.h>
 
 namespace tracker::portal {
+// Stream rows into a caller-owned buffer. The document holds just one row at
+// a time, even in a busy airspace with 64 aircraft. No absolute coordinates
+// or settings records are included. An expired scan contains no positions.
+inline size_t liveSnapshot(const View& v, int seconds, char* out, size_t capacity) {
+  if (!out || capacity<3 || seconds<=0 || v.demo) return 0;
+  const bool stale=v.status || !v.traffic || v.age>=30;
+  const int count=stale ? 0 : v.count();
+  JsonDocument record;
+  record["label"]=v.label;
+  record["age"]=v.age;
+  record["stale"]=stale;
+  record["range"]=v.range();
+  record["metric"]=v.options.metric;
+  record["fr"]=v.options.french;
+  record["expires"]=seconds;
+  auto rows=record["planes"].to<JsonArray>();
+  if (!rows || record.overflowed()) return 0;
+  size_t used=serializeJson(record,out,capacity);
+  if (used<2 || used>=capacity) return 0;
+  used-=2; // replace the closing ]} with the individual rows below
+  for (int i=0;i<count;++i) {
+    auto& a=v.at(i);
+    auto row=record.to<JsonArray>();
+    row.add(a.hex);
+    row.add(a.callsign);
+    row.add(a.registration);
+    row.add(a.type);
+    row.add(a.east);
+    row.add(a.north);
+    row.add(a.altitude);
+    row.add(a.speed);
+    row.add(a.track);
+    row.add(a.rate);
+    row.add(a.distance);
+    if (record.overflowed() || row.size()!=11) return 0;
+    if (i) out[used++]=',';
+    used+=serializeJson(record,out+used,capacity-used);
+    if (used>capacity-3) return 0;
+  }
+  out[used++]=']';
+  out[used++]='}';
+  out[used]=0;
+  return used;
+}
+
 constexpr char form[] = R"HTML(<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Flight Tracker</title>
@@ -20,10 +67,11 @@ input[type=checkbox]{margin:0 .35rem 0 0;width:1.1rem;height:1.1rem;vertical-ali
 footer{position:sticky;bottom:0;background:var(--bg);padding:.5rem 0}output{display:block;color:#ffd083;padding:.35rem 0}
 [hidden]{display:none!important}a{color:var(--mint)}h2{font-size:1.1rem;margin:0 0 .5rem}
 button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #ffbe60}
+#backupHelp{font-size:.85rem}#watch{text-transform:uppercase}summary{min-height:1.8rem}
 button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;accent-color:var(--mint)}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#69e6ce" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8"/><path d="M16 16L26 6"/></svg>
-<h1>Flight Tracker</h1><span>v0.6.0</span></header>
+<h1>Flight Tracker</h1><span>v1.0.0</span></header>
 <nav><button aria-pressed="true" id="settingsTab">Settings</button><button aria-pressed="false" id="firmwareTab">Firmware</button></nav>
 <form id="setup" method="post" action="/save" autocomplete="off">
 <input type="hidden" name="token" value="@token">
@@ -54,6 +102,7 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 <div class="row"><label>Start range<select name="zoom"></select></label>
 <label>Auto cycle<select name="cycle"></select></label></div>
 <label>Altitude filter<select name="altitude"></select></label>
+<label>Aircraft category<select name="category"></select></label>
 <div id="radar"></div></details>
 <details><summary>Display &amp; sleep</summary>
 <div class="row"><label>Theme<select name="theme"></select></label>
@@ -63,15 +112,23 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 <label>UTC offset<select name="utcOffset"></select></label>
 <div class="row"><label>Night starts<select name="nightStart"></select></label>
 <label>Night ends<select name="nightEnd"></select></label></div>
-<p>Times use a fixed UTC offset. Adjust it for daylight saving time.</p>
+<p>Automatic Montréal time takes priority over the UTC offset.</p>
 </details>
 <details><summary>Spotting alerts</summary><div id="spotting"></div>
+<label>Watch aircraft type<input id="watch" maxlength="6" pattern="[A-Za-z0-9]{0,6}" name="watch" placeholder="A388" spellcheck="false"></label>
+<label>Keep sightings<select name="retention"></select></label>
 <p>Sound needs a compatible speaker on the board.</p></details>
+<details><summary>Backup &amp; restore</summary>
+<p id="backupHelp">Save the current form, including coordinates, to a private JSON file. Wi-Fi credentials, favorites and history are excluded.</p>
+<button type="button" id="export">Download backup</button>
+<label>Restore from backup<input id="restore" type="file" accept=".json,application/json"></label>
+<output role="status" id="result"></output>
+</details>
 <footer><output role="status" id="saved"></output><button class="go">Save and restart</button></footer></form>
 <article hidden id="updates">
 <h2>Wireless update</h2>
-<p>JC4827W543C &middot; 4 MB flash &middot; @slot</p>
-<p>Choose <strong>flight-tracker.ino.bin</strong> from your own v0.6-compatible build. The tracker checks file integrity and compatibility. Only install files from a trusted source.</p>
+<p>JC4827W543C &middot; 4 MB flash &middot; <span id="slot">@slot</span></p>
+<p>Choose <strong>flight-tracker.ino.bin</strong> from a trusted build for this board. The tracker checks file integrity and compatibility.</p>
 <p>Keep the tracker powered. This restarts the device. Unsaved settings will be lost.</p>
 <form id="update">
 <label>Application file<input type="file" required name="image" accept=".bin"></label>
@@ -94,15 +151,21 @@ function check(section,name,label){
 menu('zoom',['10 NM','25 NM','50 NM']);
 menu('cycle',['Off','10 sec','20 sec','30 sec']);
 menu('altitude',['All aircraft','Below 10,000 ft','10,000 to 25,000 ft','Above 25,000 ft']);
+menu('category',['All aircraft','Commercial','Cargo','General aviation','Helicopters','Other']);
+menu('retention',['Session only','1 day','7 days','30 days']);
+f.watch.value=cfg.watch;
 menu('theme',['Night','Day','Automatic']);
 menu('brightness',['20%','40%','60%','80%','100%']);
 menu('sleep',['Never','After 5 minutes','After 15 minutes','At night']);
 menu('utcOffset',Array.from({length:27},(_,i)=>'UTC'+(i>=12?'+':'')+(i-12)),-12);
 for(const field of ['nightStart','nightEnd']) menu(field,Array.from({length:24},(_,i)=>String(i).padStart(2,'0')+':00'));
+check('radar','autoZoom','Automatic zoom');
 check('radar','map','Geographical map');
 check('radar','labels','Flight labels');
 check('radar','trails','Flight trails');
 check('radar','estimate','Estimate motion between reports');
+check('display','french','Interface en français');
+check('display','eastern','Automatic Montréal time');
 check('display','metric','Metric units');
 check('display','autoDim','Dim automatically at night');
 check('spotting','alerts','Aircraft alerts');
@@ -117,6 +180,50 @@ for(const b of document.querySelectorAll('[data-pos]')) b.onclick=()=>{
   f.label.value=b.textContent;
 };
 f.lat.oninput=f.lon.oninput=()=>{if(['YUL','YYZ','LHR','JFK'].includes(f.label.value)) f.label.value=''};
+// Only transfer these specific controls. Never serialize the whole form.
+const fields=['theme','brightness','sleep','altitude','zoom','cycle','utcOffset','nightStart','nightEnd','category','retention'];
+const flags=['map','autoZoom','labels','trails','estimate','metric','autoDim','french','eastern','alerts','sound'];
+const keys=['version','label','lat','lon','watch',...fields,...flags];
+const say=(en,fr)=>cfg.french?fr:en;
+const invalid=say('Invalid tracker settings.','Réglages non valides.');
+function verify(b){
+  const bounded=(v,n)=>Number.isFinite(v) && Math.abs(v)<=n;
+  if(!b || b.version!=='flight-tracker/1' || Object.keys(b).length!==keys.length ||
+     !keys.every(k=>Object.prototype.hasOwnProperty.call(b,k)) ||
+     typeof b.label!=='string' || !/^[A-Za-z0-9 \-]{0,8}$/.test(b.label) ||
+     typeof b.watch!=='string' || !/^[A-Za-z0-9]{0,6}$/.test(b.watch) ||
+     !bounded(b.lat,90) || !bounded(b.lon,180) ||
+     !fields.every(k=>Number.isInteger(b[k]) && Array.from(f[k].options).some(o=>Number(o.value)===b[k])) ||
+     !flags.every(k=>typeof b[k]==='boolean')) throw Error(invalid);
+}
+$('export').onclick=()=>{
+  try {
+    const b={version:'flight-tracker/1',label:f.label.value,lat:f.lat.valueAsNumber,lon:f.lon.valueAsNumber,watch:f.watch.value.toUpperCase()};
+    for(const k of fields) b[k]=Number(f[k].value);
+    for(const k of flags) b[k]=f[k].checked;
+    verify(b);
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(b,null,2)],{type:'application/json'}));
+    a.download='flight-tracker.json';
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    $('result').value=say('Backup prepared. Keep it private.','Copie prête. Gardez ce fichier privé.');
+  }catch{$('result').value=invalid}
+};
+$('restore').onchange=async e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file)return;
+  try {
+    if(file.size>4096)throw Error(invalid);
+    const b=JSON.parse(await file.text());
+    verify(b);
+    for(const k of ['label','watch',...fields]) f[k].value=b[k];
+    for(const k of ['lat','lon']) f[k].value=b[k].toFixed(6);
+    for(const k of flags) f[k].checked=b[k];
+    $('result').value=say('Review the restored settings, then save and restart.','Vérifiez les réglages, puis enregistrez et redémarrez.');
+  }catch{$('result').value=invalid}
+};
 setup.addEventListener('invalid',e=>{const section=e.target.closest('details');if(section)section.open=true},true);
 function tab(firmware){
   setup.hidden=firmware; $('updates').hidden=!firmware;
@@ -126,22 +233,24 @@ $('settingsTab').onclick=()=>tab(false); $('firmwareTab').onclick=()=>tab(true);
 setup.onsubmit=async e=>{
   e.preventDefault();
   const button=setup.querySelector('.go');
-  button.disabled=true; $('saved').value='Saving…';
+  button.disabled=true; $('saved').value=say('Saving…','Enregistrement…');
   try{
     const res=await fetch('/save',{method:'POST',body:new URLSearchParams(new FormData(setup))});
-    $('saved').value=await res.text();
+    const result=await res.text();
+    $('saved').value=res.ok?say(result,'Enregistré. Redémarrage… Reconnectez votre téléphone au réseau habituel.'):result;
     button.disabled=res.ok;
-  }catch{$('saved').value='Connection lost. Check the tracker.';button.disabled=false}
+  }catch{$('saved').value=say('Connection lost. Check the tracker.','Connexion perdue. Vérifiez l’appareil.');button.disabled=false}
 };
 const form=$('update'), state=$('state'), meter=form.querySelector('progress');
 function progress(n){
   meter.hidden=false;meter.value=n;
-  state.value=n===100?'Installed. Restarting…':(n<50?'Uploading… ':'Installing… ')+n+'%';
+  state.value=n===100?say('Installed. Restarting…','Installé. Redémarrage…'):
+    (n<50?say('Uploading… ','Transfert… '):say('Installing… ','Installation… '))+n+'%';
 }
 form.onsubmit=async e=>{
   e.preventDefault();
   const file=form.elements.image.files[0], button=form.querySelector('.go');
-  if(!file || file.size<4096 || file.size>@capacity || file.size%16) {state.value='Check the application file size.';return}
+  if(!file || file.size<4096 || file.size>@capacity || file.size%16) {state.value=say('Check the application file size.','Vérifiez la taille du fichier.');return}
   button.disabled=$('settingsTab').disabled=true;
   try{
     for(let i=0;i<file.size;i+=65536){
@@ -154,11 +263,190 @@ form.onsubmit=async e=>{
     progress(50);
     while(meter.value<100){
       await new Promise(done=>setTimeout(done,400));
-      const res=await fetch('/progress',{cache:'no-store'}), data=await res.text();
+      const res=await fetch('/progress',{cache:'no-store',headers:{'X-Session':f.token.value}}), data=await res.text();
       if(!res.ok) throw new Error(data);
       progress(Number(data));
     }
-  }catch(error){state.value=error.message+' Check the tracker.';button.disabled=$('settingsTab').disabled=false}
+  }catch(error){state.value=error.message+say(' Check the tracker.',' Vérifiez l’appareil.');button.disabled=$('settingsTab').disabled=false}
 };
+if(cfg.french){
+  document.documentElement.lang='fr-CA';
+  const fr={
+    'Settings':'Réglages','Firmware':'Micrologiciel','Keep saved Wi-Fi':'Garder le réseau enregistré',
+    'Stay in demo mode':'Garder le mode démo','Network name':'Nom du réseau','Password':'Mot de passe',
+    'Use a secured 2.4 GHz network.':'Utilisez un réseau sécurisé à 2,4 GHz.',
+    'Tracking location':'Point de suivi','Pick an airport or enter decimal degrees. Use a minus sign for south or west.':'Choisissez un aéroport ou entrez les coordonnées en degrés décimaux. Les valeurs sud et ouest sont négatives.',
+    'Display name':'Nom affiché','Up to 8 letters, digits, spaces or hyphens. Live tracking sends these coordinates to':'8 caractères, chiffres, espaces ou traits d’union. Le suivi envoie ces coordonnées à',
+    'Radar & flights':'Radar et vols','Start range':'Portée initiale','Auto cycle':'Défilement','Off':'Désactivé',
+    'Altitude filter':'Filtre d’altitude','All aircraft':'Tous les appareils','Below 10,000 ft':'Sous 10 000 pi','10,000 to 25,000 ft':'10 000 à 25 000 pi','Above 25,000 ft':'Plus de 25 000 pi',
+    'Aircraft category':'Catégorie','General aviation':'Aviation générale','Cargo':'Fret','Helicopters':'Hélicoptères','Other':'Autres',
+    'Automatic zoom':'Zoom automatique','Geographical map':'Carte géographique','Flight labels':'Étiquettes des vols','Flight trails':'Traces',
+    'Estimate motion between reports':'Estimer le mouvement entre les relevés','Display & sleep':'Écran et veille','Theme':'Thème','Brightness':'Luminosité',
+    'Night':'Nuit','Day':'Jour','Automatic':'Automatique','Automatic Montréal time':'Heure de Montréal automatique',
+    'Automatic Montréal time takes priority over the UTC offset.':'L’heure de Montréal automatique a priorité sur le décalage UTC.',
+    'Metric units':'Unités métriques','Dim automatically at night':'Réduire la luminosité la nuit','Sleep':'Mise en veille',
+    'Never':'Jamais','After 5 minutes':'Après 5 minutes','After 15 minutes':'Après 15 minutes','At night':'La nuit',
+    'UTC offset':'Décalage UTC','Night starts':'Début de nuit','Night ends':'Fin de nuit','Spotting alerts':'Alertes',
+    'Aircraft alerts':'Alertes de passage','Audible alerts':'Alertes sonores','Watch aircraft type':'Type à surveiller',
+    'Keep sightings':'Historique','Session only':'Session seulement','1 day':'1 jour','7 days':'7 jours','30 days':'30 jours',
+    'Sound needs a compatible speaker on the board.':'Le son nécessite un haut-parleur compatible.',
+    'Backup & restore':'Sauvegarde et restauration','Download backup':'Télécharger la copie','Restore from backup':'Restaurer une copie',
+    'Save the current form, including coordinates, to a private JSON file. Wi-Fi credentials, favorites and history are excluded.':'Le fichier JSON privé contient les réglages et les coordonnées. Il exclut le réseau Wi-Fi, les favoris et l’historique.',
+    'Save and restart':'Enregistrer et redémarrer','Wireless update':'Mise à jour sans fil',
+    'Dual app slots ready':'Deux partitions prêtes','Install the OTA layout by USB first':'Installez les partitions par USB',
+    'Choose':'Sélectionnez','from a trusted build for this board. The tracker checks file integrity and compatibility.':'pour cette carte, à partir d’une source fiable. L’appareil vérifie l’intégrité et la compatibilité.',
+    'Application file':'Fichier de l’application','Install firmware':'Installer le micrologiciel',
+    'I trust this firmware and want to install it.':'Je fais confiance à ce fichier et je veux l’installer.',
+    'Keep the tracker powered. This restarts the device. Unsaved settings will be lost.':'Gardez l’appareil alimenté. Le redémarrage effacera les réglages non enregistrés.'
+  };
+  const nodes=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  while(nodes.nextNode()){
+    const n=nodes.currentNode,key=n.nodeValue.trim();
+    if(Object.prototype.hasOwnProperty.call(fr,key))n.nodeValue=n.nodeValue.replace(key,fr[key]);
+  }
+}
 </script></html>)HTML";
+
+// Served from flash. No map requests, external scripts or persistent login.
+constexpr char livePage[] = R"VIEW(<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight Tracker · Live</title>
+<style>
+:root{color-scheme:dark;--bg:#061523;--panel:#102638;--ink:#f4faff;--mute:#a3bfd4;--mint:#68edd1;--gold:#ffbf5e;--edge:#244358}
+*{box-sizing:border-box}body{margin:0 auto;max-width:58rem;padding:0 1rem 2rem;color:var(--ink);background:var(--bg);font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}header,.row{display:flex;align-items:center;gap:.6rem;justify-content:space-between}
+header{padding:1.1rem 0}h1,h2,p{margin:0}h1{font-size:1.25rem}h2{font-size:1.05rem}
+b,strong{color:var(--mint)}small,span,label,p{color:var(--mute);font-size:.87rem}button,input{font:inherit;color:inherit;border-radius:.65rem;padding:.75rem;border:1px solid var(--edge);background:var(--bg);width:100%}
+input{min-width:0}button{cursor:pointer;font-weight:650;touch-action:manipulation}button:focus-visible,input:focus-visible{outline:2px solid var(--gold)}
+article,form{background:var(--panel);padding:1rem;border-radius:1rem}form{max-width:25rem;margin:9vh auto 0;display:grid;gap:1rem}
+form input{font-size:1.5rem;letter-spacing:.25em;text-align:center;margin-top:.4rem}form button{background:var(--mint);color:#052134;border:0}
+output{color:var(--gold)}output:empty{display:none}.top{border-bottom:1px solid var(--edge);padding:0 0 .8rem}
+main{display:grid;gap:1.5rem;margin-top:1rem}svg{width:100%;display:block;margin:auto;max-height:45vh;touch-action:manipulation}
+svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:pointer}
+#detail{display:grid;gap:.75rem}#detail strong{font-size:1.4rem;color:var(--gold)}
+#values{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}#values span{display:block}
+#values div{font-size:.94rem}#values small{font-size:.78rem}
+#rows{margin-top:.8rem;display:grid;gap:.45rem}#rows button{display:grid;align-items:center;gap:.5rem;grid-template-columns:1.2fr 1fr 1fr;text-align:left;background:var(--panel);border-color:transparent}
+#rows button span{text-align:right;font-weight:500}#rows [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#rows small{display:block;font-weight:450}#lock{background:none;border:none;width:auto;color:var(--mint);font-size:.9rem;padding:.5rem}
+#search{max-width:45%;font-size:1rem;padding:.55rem}footer{text-align:center;padding:1.5rem 0}
+@media(min-width:760px){main{grid-template-columns:1fr 1fr}.radar{position:sticky;top:1rem;align-self:start}svg{max-height:60vh}}
+@media(max-width:390px){#values{grid-template-columns:1fr 1fr}#rows button{font-size:.92rem;padding:.6rem}#rows button span{font-size:.8rem}}
+</style>
+<header><h1>Flight Tracker</h1><button hidden id="lock"></button></header>
+<form id="login" autocomplete="off">
+<h2 id="title"></h2>
+<p id="intro"></p>
+<label><span id="hint"></span><input id="pin" type="text" inputmode="numeric" minlength="8" maxlength="8" pattern="[0-9]{8}" required autocomplete="off" placeholder="00000000"></label>
+<button id="connect"></button><output role="status" id="warning"></output>
+</form>
+<section hidden id="view">
+<div class="row top"><b id="location"></b><span id="age"></span></div>
+<main>
+<div class="radar">
+<svg viewBox="-150 -150 300 300">
+<g fill="none" stroke="#204256">
+<circle r="126" fill="#0b2031"/><circle r="84"/><circle r="42"/>
+<path d="M0 -126V126M-126 0H126M-89 -89L89 89M-89 89L89 -89" stroke-dasharray="3 5"/>
+<circle r="3" stroke="#68edd1" fill="#061523"/></g>
+<text y="-135">N</text><text x="141" y="4">E</text><text y="144">S</text><text x="-141" y="4" id="west">W</text>
+<g id="blips"></g></svg>
+<article id="detail"><div class="row"><strong id="callsign"></strong><span id="identity"></span></div>
+<div id="values"></div></article>
+</div>
+<div><div class="row"><h2 id="count"></h2><input type="search" id="search"></div><div id="rows"></div></div>
+</main>
+<footer><small id="expiry"></small></footer>
+</section>
+<script>
+const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t;
+let fr=navigator.language.startsWith('fr'), code='', chosen='', data=null, timer, expiry, epoch=0;
+const say=(en,frText)=>fr?frText:en;
+function login(message=''){
+  ++epoch;code='';data=null;chosen='';clearTimeout(timer);clearTimeout(expiry);
+  $('pin').value='';$('search').value='';$('connect').disabled=false;
+  $('view').hidden=$('lock').hidden=true;$('login').hidden=false;
+  for(const id of ['rows','blips','values','callsign','identity','location']) $(id).replaceChildren();
+  document.documentElement.lang=fr?'fr-CA':'en';
+  put('title',say('Live radar','Radar en direct'));
+  put('intro',say('Enter the code on your tracker. Use a trusted Wi-Fi network. This local view is read-only.','Entrez le code de votre appareil sur un réseau Wi-Fi de confiance. Cette vue est en lecture seule.'));
+  put('hint',say('8-digit code','Code à 8 chiffres'));
+  put('connect',say('View traffic','Voir le trafic'));
+  put('warning',message);
+}
+function el(tag,t){
+  const node=document.createElement(tag);node.textContent=t;return node;
+}
+function svg(tag,attrs,parent){
+  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const key of Object.keys(attrs)) n.setAttribute(key,attrs[key]);
+  parent.append(n);return n;
+}
+const altitude=n=>n===null?'—':data.metric?Math.round(n*.3048)+' m':Math.round(n)+(fr?' pi':' ft');
+const distance=n=>(n*(data.metric?1.852:1)).toFixed(1)+(data.metric?' km':' NM');
+function render(){
+  if(!data)return;
+  const text=$('search').value.trim().toUpperCase();
+  const items=data.planes.filter(p=>p.slice(0,4).some(s=>s.includes(text)));
+  const selected=items.find(p=>p[0]===chosen) || items[0];
+  if(selected)chosen=selected[0];
+  const select=id=>{chosen=id;render()};
+  const rows=$('rows'), group=$('blips');
+  rows.replaceChildren();group.replaceChildren();
+  put('count',items.length+say(items.length===1?' flight':' flights',items.length===1?' vol':' vols'));
+  if(!selected)rows.append(el('p',data.stale?say('Waiting for a fresh report…','En attente de données récentes…'):say('No flights in this view.','Aucun vol dans cette vue.')));
+  $('detail').hidden=!selected;
+  for(const p of items){
+    const [id,call,reg,type,e,n,alt,spd,track,rate,dist]=p, active=p===selected;
+    const btn=el('button',''), name=el('div',call);
+    name.append(el('small',type||reg||id));
+    btn.append(name,el('span',altitude(alt)),el('span',distance(dist)));
+    btn.setAttribute('aria-pressed',active);btn.onclick=()=>select(id);rows.append(btn);
+    if(active){
+      put('callsign',call);put('identity',[type,reg||id].filter(Boolean).join(' · '));
+      const speed=spd===null?'—':data.metric?Math.round(spd*1.852)+' km/h':Math.round(spd)+' kt';
+      const values=$('values');values.replaceChildren();
+      for(const [label,value] of [['Altitude',altitude(alt)],[say('Speed','Vitesse'),speed],['Distance',distance(dist)],[say('Track','Route'),track===null?'—':Math.round(track)%360+'°']]){
+        const cell=el('div','');cell.append(el('small',label),document.createElement('br'),value);values.append(cell);
+      }
+    }
+    const scale=126/data.range;
+    const g=svg('g',{transform:'translate('+e*scale+' '+-n*scale+')'},group);
+    g.onclick=btn.onclick;
+    const ink=active?'#ffbf5e':alt===null?'#a3bfd4':alt<10000?'#68edd1':alt>25000?'#e8a4ff':'#75cfff';
+    svg('circle',{r:14,fill:active?'#071525':'transparent',stroke:active?ink:'none'},g);
+    if(track===null)svg('circle',{r:5,fill:'none',stroke:ink,'stroke-width':2},g);
+    else svg('path',{fill:ink,d:'M0 -10 Q2 -9 2 -4 L10 2 V4 L2 1 L1 6 L4 8 V9 L0 8 L-4 9 V8 L-1 6 L-2 1 L-10 4 V2 L-2 -4 Q-2 -9 0 -10Z',transform:'rotate('+track+')'},g);
+  }
+  if(selected)group.append(group.children[items.indexOf(selected)]);
+}
+async function poll(id){
+  const controller=new AbortController(), abort=setTimeout(()=>controller.abort(),5000);
+  try{
+    const response=await fetch('/traffic',{headers:{'X-View-Code':code},cache:'no-store',signal:controller.signal});
+    if(id!==epoch)return;
+    if(response.status===403)return login(say('Check the code or reopen Live on the tracker.','Vérifiez le code ou rouvrez le radar sur l’appareil.'));
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    if(id!==epoch)return;
+    data=result;fr=data.fr;
+    document.documentElement.lang=fr?'fr-CA':'en';
+    $('view').hidden=$('lock').hidden=false;$('login').hidden=true;$('pin').value='';
+    put('lock',say('Lock view','Verrouiller'));put('west',fr?'O':'W');
+    $('search').placeholder=say('Filter','Filtrer');$('search').setAttribute('aria-label',$('search').placeholder);
+    put('location',data.label+'   /   '+distance(data.range));
+    put('age',data.stale?say('Waiting','En attente'):say('LIVE','DIRECT')+' · '+data.age+' s');
+    put('expiry','adsb.fi   ·   '+say('Closes in ','Fin dans ')+Math.ceil(data.expires/60)+' min');
+    render();
+    clearTimeout(expiry);expiry=setTimeout(()=>login(say('Session ended.','Session terminée.')),data.expires*1000);
+    timer=setTimeout(()=>poll(id),5000);
+  }catch{if(id===epoch)login(say('Tracker offline or session ended.','Appareil hors ligne ou session terminée.'))}
+  finally{clearTimeout(abort)}
+}
+$('search').oninput=render;
+$('login').onsubmit=e=>{e.preventDefault();code=$('pin').value;$('connect').disabled=true;poll(++epoch)};
+$('lock').onclick=()=>login();
+window.addEventListener('pagehide',()=>login());
+login();
+</script></html>)VIEW";
 } // namespace tracker::portal

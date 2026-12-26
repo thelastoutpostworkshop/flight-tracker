@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const html = readFileSync(new URL('../WebDashboard.h',import.meta.url),'utf8');
 const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const opts = {theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,
-              nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1};
+              nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1,french:0,watch:'A320',retention:2,category:4,autoZoom:0};
 const event = {preventDefault(){}};
 for (const paired of [false,true]) {
   const fields={}, ids={}, calls=[];
@@ -41,7 +41,15 @@ for (const paired of [false,true]) {
   assert.equal(ids.location.hidden,!paired);
   assert.equal(fields.utcOffset.children.length,27);
   assert.equal(fields.nightStart.value,22);
-  assert.equal(ids.radar.children.length,4);
+  assert.equal(ids.radar.children.length,5);
+  assert.equal(fields.watch.value,'A320');
+  assert.equal(fields.retention.value,2);
+  assert.equal(fields.category.value,4);
+  assert.equal(fields.category.children.length,6);
+  const bad={target:{files:[new Blob(['{"token":"x"}'])]}};
+  await ids.restore.onchange(bad);
+  assert.equal(ids.result.value,'Invalid tracker settings.');
+  assert.equal(fields.token.value,'example-token');
   assert.equal(airports.length,4);
   for (const airport of airports) {
     airport.onclick();
@@ -62,6 +70,7 @@ for (const paired of [false,true]) {
   assert.equal(calls[0][1].headers['X-Session'],'example-token');
   assert.equal(calls[1][1].headers['X-Offset'],65536);
   assert.equal(calls[1][1].body.size,4096);
+  assert.equal(calls[2][1].headers['X-Session'],'example-token');
   assert.equal(meter.value,100);
 }
 console.log('PASS dashboard controls, airport shortcuts, upload size, session, chunks and status');

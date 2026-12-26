@@ -17,7 +17,7 @@ void stress() {
   v.book=&b;
   v.clockReady=true;
   int checks=0;
-  for(int n=0;n<240;n++){
+  for(int n=0;n<2000;n++){
     Traffic& scan=t[n%2];
     scan.count=0;
     int flights=n%10 ? 70:0;
@@ -35,7 +35,7 @@ void stress() {
     v.update(scan);
     b.observe(v);
     for (int j=0;j<50;++j){
-      if (j%10==0) v.page=Page(j/10);
+      if (j%10==0) v.page=Page((j/10+n)%(int(Page::Live)+1));
       int x=random()%480, y=random()%272;
       uint8_t point[]={0x81,0,(uint8_t)x,(uint8_t)(x>>8),(uint8_t)y,(uint8_t)(y>>8)};
       input.report(point,v);
@@ -43,10 +43,10 @@ void stress() {
       input.report(point,v);
       assert(v.count()<=64 && v.selected>=0 && (v.count()==0 || v.selected<v.count()));
       assert(validOptions(v.options));
-      if(j%3==0) draw(frame+1,v);
+      if(j%10==0) draw(frame+1,v);
       assert(frame[0]==0xdeaf && frame[480*272+1]==0xdeaf);
       ++checks;
     }
   }
-  printf("PASS %d randomized contacts across 240 changing scans, including empty scans and time rollover\n",checks);
+  printf("PASS %d randomized contacts across 2000 changing scans, including empty scans and time rollover\n",checks);
 }

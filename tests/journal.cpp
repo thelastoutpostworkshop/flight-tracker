@@ -68,6 +68,30 @@ void totals() {
   assert(b.stats(30).unique==1 && b.typeAt(0).count==1);
 }
 
+void selectRetention() {
+  Storage memory;
+  memory.fill(0xff);
+  journal::testStorage(memory.data(),memory.size());
+  Book b;
+  assert(journal::begin(b,3));
+  for (int i=0;i<12;++i) observe(b,i,100+i,"A321","ACA003");
+  View v;
+  v.book=&b;
+  v.options.retention=3;
+  v.page=Page::Extras;
+  assert(v.tap(72,110)==Action::Repaint && v.page==Page::Retention);
+  assert(v.tap(104,253)==Action::Repaint && v.page==Page::Extras && v.options.retention==3);
+  assert(b.used==12);
+  v.tap(70,106);
+  assert(v.tap(80,179)==Action::Save && v.options.retention==2);
+  journal::tick(b,v.options.retention,500);
+  assert(b.used==7 && b.stats(7).unique==7);
+  journal::flush(b);
+  Book restored;
+  assert(journal::begin(restored,2) && restored.used==7);
+  journal::testStorage(nullptr,0);
+}
+
 void bounds() {
   Storage memory;
   memory.fill(0xff);
@@ -163,6 +187,7 @@ void powerFailure() {
 
 void testJournal() {
   totals();
+  selectRetention();
   bounds();
   powerFailure();
   puts("PASS: rolling 1/7/30-day stats, type watch, checkpoints, interrupted writes and foreign storage");

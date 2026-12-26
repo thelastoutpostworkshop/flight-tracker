@@ -4,6 +4,9 @@
 #include "Screen.h"
 #include "Book.h"
 #include "Journal.h"
+#include "Connection.h"
+#include "Health.h"
+#include "Recovery.h"
 #include "Speaker.h"
 #include "Routes.h"
 #include "WebGuard.h"
@@ -20,10 +23,13 @@
 #include <esp_app_desc.h>
 #include <time.h>
 
+// Defer Arduino's default OTA acceptance until hardware initialization.
+extern "C" bool verifyRollbackLater() { return true; }
+
 namespace tracker {
 namespace {
-constexpr char version[] = "0.9.0";
-constexpr uint32_t pollMs = 15000, setupMs = 300000;
+constexpr char version[] = "1.0.0";
+constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
 Arduino_NV3041A lcd(&bus, GFX_NOT_DEFINED, 0, true);
@@ -33,12 +39,13 @@ Settings settings;
 View ui;
 Touch touch;
 bool panelReady, checksPassed, configured, needsDraw = true, setupOpen, setupFailed;
-bool wasConnected, synced, haveFeed;
-uint32_t lastDraw, lastTouch, lastLog, lastDemo, lastJoin, setupStart, lastFeed;
-uint32_t retryMs, lastAttempt, clockStart;
+Connection connection;
+Health health;
+uint32_t lastDraw, lastTouch, lastLog, lastDemo, setupStart;
 uint32_t frames, taps;
 char build[20]{};
 bool pwm,optionsDirty;
+uint8_t appliedRetention;
 int lastLevel=-1;
 uint32_t changedAt=0;
 
@@ -190,9 +197,8 @@ void join() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(settings.ssid,settings.password);
-  lastJoin = millis();
+  connection.joining(millis());
   ui.status = "Joining Wi-Fi";
-  wasConnected = synced = false;
 }
 
 void receive(uint32_t now) {
@@ -206,16 +212,13 @@ void receive(uint32_t now) {
     needsDraw=true;
     return;
   }
-  lastAttempt = now;
+  connection.report(now,r.error);
+  health.report(!r.error);
   if (r.error) {
-    retryMs = retryMs < 30000 ? 30000 : retryMs < 150000 ? retryMs*2 : 300000;
     ui.status = r.error;
-    Serial.printf("[feed] %s retry=%lus\n",r.error,(unsigned long)retryMs/1000);
+    Serial.printf("[feed] %s retry=%lus\n",r.error,(unsigned long)connection.retryMs()/1000);
   } else {
     publish();
-    retryMs = pollMs;
-    lastFeed = now;
-    haveFeed = true;
     ui.status = nullptr;
     Serial.printf("[feed] adsb.fi OK aircraft=%d\n",ui.traffic->count);
   }
@@ -225,7 +228,7 @@ void receive(uint32_t now) {
 // Only a visible, current detail card can request a route. The cache is
 // volatile, includes unsuccessful responses, and never stores a position.
 void routeForSelection(uint32_t now) {
-  if (ui.page!=Page::Detail || ui.history || ui.lost || ui.status || !haveFeed) return;
+  if (ui.page!=Page::Detail || ui.history || ui.lost || ui.status || !connection.hasFeed()) return;
   if (!routeEligible(ui.detail)) {
     strcpy(ui.routeLabel,"Unavailable");
     return;
@@ -247,53 +250,19 @@ void routeForSelection(uint32_t now) {
 }
 
 void live(uint32_t now) {
-  if (haveFeed) {
-    ui.age = (now-lastFeed)/1000;
-    if (ui.age >= 90) {
-      // A network outage must never turn a last-known position into live traffic.
-      haveFeed = false;
-      ui.clear();
-      ui.status = "Feed expired";
-      needsDraw = true;
-    } else if (ui.age >= 30 && !ui.status) ui.status = "Stale data";
-  }
-  if (WiFi.status()!=WL_CONNECTED) {
-    if (wasConnected || now-lastJoin > 15000) ui.status = "Wi-Fi offline";
-    wasConnected = false;
-    if (!busy && now-lastJoin >= 30000) {
-      WiFi.reconnect();
-      lastJoin = now;
-    }
-    return;
-  }
-  if (!wasConnected) {
-    wasConnected = true;
-    configTime(0,0,"pool.ntp.org","time.cloudflare.com","time.google.com");
-    clockStart = now;
-    ui.status = "Syncing clock";
-    synced = false;
-    needsDraw = true;
-  }
-  // Certificate validation needs UTC. Never fall back to unverified HTTP.
-  if (time(nullptr) < 1735689600) {
-    if (now-clockStart >= 30000) ui.status = "NTP unavailable";
-    if (now-clockStart >= 120000) {
-      configTime(0,0,"pool.ntp.org","time.cloudflare.com","time.google.com");
-      clockStart = now;
-    }
-    return;
-  }
-  if (!synced) {
-    ui.status = "Waiting for feed";
-    synced = true;
-  }
-  if (!jobs) { ui.status = "Worker unavailable"; return; }
+  auto step=connection.tick(now,WiFi.status()==WL_CONNECTED,ui.clockReady,busy);
+  if (step.expired) ui.clear();
+  if (step.expired || ui.status!=step.status) needsDraw=true;
+  ui.status=step.status;
+  ui.age=step.age;
+  if (step.rejoin) WiFi.begin(settings.ssid,settings.password);
+  else if (step.reconnect) WiFi.reconnect();
+  if (step.sync) configTime(0,0,"pool.ntp.org","time.cloudflare.com","time.google.com");
+  if (!step.ready) return;
+  if (!jobs) { ui.status="Worker unavailable"; return; }
   Job job;
   job.destination=spare;
-  if (!busy && now-lastAttempt>=retryMs && xQueueSend(jobs,&job,0)==pdTRUE) {
-    busy = true;
-    if (!haveFeed) ui.status = "Loading flights";
-  }
+  if (step.fetch && xQueueSend(jobs,&job,0)==pdTRUE) busy=true;
   routeForSelection(now);
 }
 
@@ -321,11 +290,18 @@ void cancelSetup() {
 }
 
 void diagnostics() {
-  Serial.printf("[tracker] v%s build=%s GT911=%s self=%s frames=%lu taps=%lu mode=%s visible=%d heap=%lu\n",
+  health.sample(millis(),ESP.getFreeHeap());
+  Serial.printf("[tracker] v%s build=%s GT911=%s self=%s frames=%lu taps=%lu mode=%s visible=%d heap=%lu min=%lu psram=%lu journal=%s uptime=%lu\n",
                 version,build,panelReady?"OK":"FAIL",checksPassed?"PASS":"FAIL",
                 (unsigned long)frames,(unsigned long)taps,
                 ui.page==Page::Setup?"setup":ui.demo?"demo":ui.status?ui.status:"live",
-                ui.count(),(unsigned long)ESP.getFreeHeap());
+                ui.count(),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getMinFreeHeap(),
+                (unsigned long)ESP.getFreePsram(),ui.storage?"OK":"RAM",(unsigned long)millis()/1000);
+  if (configured && health.hours) {
+    Serial.printf("[health] hours=%lu noFeedHours=%lu good=%lu failed=%lu peakHeapDelta=%ld\n",
+                  (unsigned long)health.hours,(unsigned long)health.quietHours,
+                  (unsigned long)health.ok,(unsigned long)health.failed,(long)health.drift());
+  }
 }
 } // namespace
 
@@ -339,10 +315,12 @@ void begin() {
   digitalWrite(backlight,LOW);
   if (!lcd.begin(32000000) || lcd.width()!=width || lcd.height()!=height) {
     Serial.println("[boot] NV3041A failed");
+    verifyImage(false,false,false,false);
     return;
   }
   pixels = static_cast<uint16_t*>(ps_malloc(width*height*sizeof(uint16_t)));
   if (!pixels) {
+    verifyImage(false,false,false,false);
     lcd.fillScreen(0);
     lcd.setTextSize(2);
     lcd.setTextColor(0xffff);
@@ -361,6 +339,7 @@ void begin() {
   Serial.printf("[boot] %s OTA=%s\n",web::marker,portal::ota::available()?"ready":"unavailable");
   configured = loadSettings(settings);
   loadOptions(ui.options);
+  appliedRetention=ui.options.retention;
   loadBook();
   ui.origin=settings.center;
   ui.demo = !configured;
@@ -382,6 +361,7 @@ void begin() {
   display(millis());
   pwm=ledcAttach(backlight,5000,8);
   light();
+  verifyImage(true,panelReady,checksPassed,!configured || jobs);
   diagnostics();
 }
 
@@ -406,8 +386,11 @@ void tick() {
     Action action=pollTouch();
     if (action!=Action::None) { ++taps; needsDraw=true; }
     if (action==Action::Save || action==Action::Preview) {
-      if (configured && ui.book && ui.book->retention!=ui.options.retention)
-        journal::tick(*ui.book,ui.options.retention,now);
+      if (configured && ui.book && appliedRetention!=ui.options.retention) {
+        appliedRetention=ui.options.retention;
+        journal::tick(*ui.book,appliedRetention,now);
+        ui.logStart=ui.collectionStart=0;
+      }
       optionsDirty=true;
       changedAt=now;
       if (action==Action::Preview && !chirp()) ui.announce("Speaker unavailable");
@@ -416,7 +399,17 @@ void tick() {
       saveFavorites();
       ui.logStart=0;
     }
-    if (action==Action::Configure) {
+    if (action==Action::StartLive) {
+      if (portal::liveOpen() || portal::startLive(ui)) {
+        ui.liveIP=portal::liveHost();
+        ui.livePin=portal::liveCode();
+        ui.page=Page::Live;
+      } else ui.announce(ui.options.french?"Connecter le Wi-Fi":"Connect to Wi-Fi first");
+    } else if (action==Action::StopLive) {
+      portal::stopLive();
+    } else if (action==Action::Configure) {
+      portal::stopLive();
+      ui.liveLeft=0;
       flushOptions();
       ui.page=Page::Setup;
       setupStart=now;
@@ -450,6 +443,13 @@ void tick() {
     }
   } else {
     live(now);
+    portal::tickLive(ui);
+    ui.liveLeft=portal::liveSeconds();
+    if (ui.page==Page::Live && !ui.liveLeft) {
+      ui.page=Page::Radar;
+      ui.announce(ui.options.french?"Partage terminé":"Sharing ended");
+      needsDraw=true;
+    }
     journal::poll();
     ui.storage=journal::ready();
   }
@@ -459,6 +459,7 @@ void tick() {
   light();
 #if FLIGHT_TOUCH_TESTS
   if (ui.page!=Page::Setup) workshop::tick(build,panelReady);
+  if (millis()-now>=1000) needsDraw=true;
 #endif
   if (now-lastLog>=5000) { diagnostics(); lastLog=now; }
   delay(3);

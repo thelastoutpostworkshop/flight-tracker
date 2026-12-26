@@ -29,8 +29,8 @@ struct Traffic {
 };
 
 struct Book;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides };
-enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Live };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive };
 
 struct View {
   const Traffic* traffic = nullptr;
@@ -67,6 +67,9 @@ struct View {
   int offset() const { return localOffset(utc); }
   int statsTab=0, collectionStart=0;
   bool storage=false;
+  const char* liveIP="";
+  const char* livePin="";
+  int liveLeft=0;
   int count() const { return total; }
   int cx() const { return page==Page::Full ? 240 : radarX; }
   int cy() const { return page==Page::Full ? 136 : radarY; }

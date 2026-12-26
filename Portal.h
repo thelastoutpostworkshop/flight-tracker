@@ -12,6 +12,16 @@ struct Settings {
 bool loadSettings(Settings& s);
 
 namespace portal {
+// A read-only ten-minute view on the station network. tickLive runs from the
+// same loop as drawing, so neither server nor the worker owns the UI snapshot.
+bool startLive(const View& view);
+void stopLive();
+void tickLive(const View& view);
+bool liveOpen();
+const char* liveHost(); // Numeric IPv4, no protocol or slash
+const char* liveCode();
+int liveSeconds();
+
 bool begin(const Settings& current, const Options& options);
 const char* name();
 const char* password();

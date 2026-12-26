@@ -84,12 +84,14 @@ void show() {
   if (!localHost()) return reply(403,"Open http://192.168.4.1/ directly.");
   const bool enabled = ota::available();
   const Options& o=currentOptions;
-  char config[320];
+  char config[512];
   snprintf(config,sizeof config,
            "{theme:%u,brightness:%u,sleep:%u,altitude:%u,zoom:%u,cycle:%u,metric:%u,labels:%u,"
-           "trails:%u,estimate:%u,alerts:%u,sound:%u,autoDim:%u,utcOffset:%d,nightStart:%u,nightEnd:%u,map:%u}",
+           "trails:%u,estimate:%u,alerts:%u,sound:%u,autoDim:%u,utcOffset:%d,nightStart:%u,nightEnd:%u,map:%u,"
+           "autoZoom:%u,french:%u,eastern:%u,category:%u,retention:%u,watch:'%s'}",
            o.theme,o.brightness,o.sleep,o.altitude,o.zoom,o.cycle,o.metric,o.labels,o.trails,o.estimate,
-           o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map);
+           o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map,
+           o.autoZoom,o.french,o.eastern,o.category,o.retention,o.watch);
   String html(form);
   html.replace("@token",token);
   html.replace("@paired",prior.ssid[0] ? "true" : "false");
@@ -137,7 +139,16 @@ bool readOptions(Options& o) {
   o.sound = server.hasArg("sound");
   o.autoDim = server.hasArg("autoDim");
   o.map = server.hasArg("map");
-  return readNumber("theme",o.theme) && readNumber("brightness",o.brightness) &&
+  o.autoZoom = server.hasArg("autoZoom");
+  o.french = server.hasArg("french");
+  o.eastern = server.hasArg("eastern");
+  auto watch = server.arg("watch");
+  watch.trim();
+  watch.toUpperCase();
+  memset(o.watch,0,sizeof o.watch);
+  return copyField(o.watch,watch) &&
+         readNumber("category",o.category) && readNumber("retention",o.retention) &&
+         readNumber("theme",o.theme) && readNumber("brightness",o.brightness) &&
          readNumber("sleep",o.sleep) && readNumber("altitude",o.altitude) &&
          readNumber("zoom",o.zoom) && readNumber("cycle",o.cycle) &&
          readNumber("utcOffset",o.utcOffset) && readNumber("nightStart",o.nightStart) &&
@@ -176,7 +187,104 @@ void submit() {
 }
 } // namespace
 
+// The viewer and setup server share no routes or authentication state. This
+// prevents changing settings or replacing firmware from the home network.
+namespace {
+WebServer viewer(80);
+web::LiveGate gate;
+uint32_t station, mask;
+char address[16]{}, code[9]{};
+bool running=false;
+const View* sample=nullptr;
+
+bool fromLocalPhone() {
+  auto h=viewer.hostHeader();
+  uint32_t peer=viewer.client().remoteIP();
+  return liveOpen() && mask!=0 && (peer & mask)==(station & mask) &&
+         (h==address || h==String(address)+":80");
+}
+
+void privateHeaders() {
+  viewer.sendHeader("Cache-Control","no-store");
+  viewer.sendHeader("Referrer-Policy","no-referrer");
+  viewer.sendHeader("X-Content-Type-Options","nosniff");
+  viewer.sendHeader("Content-Security-Policy",
+                    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                    "connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+}
+
+void landing() {
+  privateHeaders();
+  if (!fromLocalPhone()) return viewer.send(403,"text/plain","Access denied");
+  viewer.send_P(200,"text/html; charset=utf-8",livePage);
+}
+
+void dispatch() {
+  privateHeaders();
+  const auto pin=viewer.header("X-View-Code");
+  if (!sample || !gate.accept(millis(),fromLocalPhone(),code,pin.c_str()))
+    return viewer.send(403,"text/plain","Access denied");
+  const size_t capacity=256u*(1+sample->count());
+  auto* body=static_cast<char*>(ps_malloc(capacity));
+  const size_t bytes=liveSnapshot(*sample,liveSeconds(),body,capacity);
+  if (bytes) viewer.send_P(200,"application/json",body,bytes);
+  else viewer.send(503,"text/plain","No snapshot");
+  free(body);
+}
+} // namespace
+
+bool startLive(const View& v) {
+  if (active || v.demo || WiFi.status()!=WL_CONNECTED) return false;
+  if (running) stopLive();
+  station=WiFi.localIP();
+  mask=WiFi.subnetMask();
+  if (!station || !mask) return false;
+  WiFi.localIP().toString().toCharArray(address,sizeof address);
+  snprintf(code,sizeof code,"%08u",unsigned(esp_random()%100000000));
+  static bool routes=false;
+  if (!routes) {
+    static const char* headers[]={"X-View-Code"};
+    viewer.collectHeaders(headers,1);
+    viewer.on("/",HTTP_GET,landing);
+    viewer.on("/traffic",HTTP_GET,dispatch);
+    viewer.onNotFound([]{ viewer.send(404,"text/plain","Unknown request"); });
+    routes=true;
+  }
+  viewer.begin();
+  gate.open(millis());
+  running=true;
+  return true;
+}
+
+const char* liveHost() { return address; }
+const char* liveCode() { return code; }
+int liveSeconds() { return running ? gate.seconds(millis()) : 0; }
+bool liveOpen() { return liveSeconds()!=0; }
+
+void stopLive() {
+  if (!running) return;
+  viewer.client().stop();
+  viewer.stop();
+  running=false;
+  gate={};
+  memset(code,0,sizeof code);
+  address[0]=0;
+}
+
+void tickLive(const View& v) {
+  if (!running) return;
+  if (!liveOpen() || active || v.demo || WiFi.status()!=WL_CONNECTED ||
+      uint32_t(WiFi.localIP())!=station || uint32_t(WiFi.subnetMask())!=mask) {
+    stopLive();
+    return;
+  }
+  sample=&v;
+  viewer.handleClient();
+  sample=nullptr;
+}
+
 bool begin(const Settings& current, const Options& options) {
+  stopLive();
   WiFi.persistent(false);
   if (!WiFi.mode(WIFI_AP)) return false;
   // Generate fresh session secrets with the radio active. Never send the AP passcode to the browser.

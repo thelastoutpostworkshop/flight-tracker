@@ -1,5 +1,7 @@
 """Run desktop tests and render 480 x 272 PNG previews under out/."""
 import argparse
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,7 +31,7 @@ def build(include):
         raise SystemExit("Install g++ or clang++ with C++17 support.")
     subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
                     "-I", str(include), "Traffic.cpp", "Feed.cpp", "Screen.cpp",
-                    "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp",
+                    "tests/connection.cpp", "tests/recovery.cpp", "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp",
                     "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",
                     "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "-o", target],
                    cwd=ROOT, check=True)
@@ -40,6 +42,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arduinojson", type=Path, default=DEFAULT)
     parser.add_argument("--live", action="store_true", help="Also query adsb.fi once for YUL")
+    parser.add_argument("--update-screens", action="store_true", help="Accept the current deterministic screen baselines")
     args = parser.parse_args()
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
@@ -48,15 +51,28 @@ def main():
         folder = Path(temp)
         command.append(folder.relative_to(ROOT).as_posix())
         if args.live:
-            request = urllib.request.Request(YUL, headers={"User-Agent": "FlightTracker/0.6 (desktop)"})
+            request = urllib.request.Request(YUL, headers={"User-Agent": "FlightTracker/1.0 (desktop)"})
             source = folder / "response.json"
             with urllib.request.urlopen(request, timeout=20) as response:
                 source.write_bytes(response.read(512 * 1024 + 1))
             command.append(source.relative_to(ROOT).as_posix())
         subprocess.run(command, cwd=ROOT, check=True)
+        hashes = {}
         for raw in sorted(folder.glob("*.rgb")):
+            if raw.stem != "live":
+                hashes[raw.stem] = hashlib.sha256(raw.read_bytes()).hexdigest()
             image = Image.frombytes("RGB", (480, 272), raw.read_bytes())
             image.save(out / (raw.stem + ".png"))
+    baseline = ROOT / "tests/screens.json"
+    if args.update_screens:
+        baseline.write_text(json.dumps(hashes, indent=2) + "\n", encoding="utf-8")
+        print(f"Recorded {len(hashes)} screen baselines")
+    else:
+        expected = json.loads(baseline.read_text(encoding="utf-8"))
+        changes = sorted(k for k in hashes.keys() | expected.keys() if hashes.get(k) != expected.get(k))
+        if changes:
+            raise SystemExit("Changed screens (review out/ previews): " + ", ".join(changes))
+        print(f"PASS: {len(hashes)} screen comparisons")
     if node := shutil.which("node"):
         subprocess.run([node, "tests/web.mjs"], cwd=ROOT, check=True)
     else:

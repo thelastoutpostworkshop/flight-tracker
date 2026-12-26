@@ -353,7 +353,7 @@ void scope(const View& v) {
     else strcpy(s,tr("Auto off","Manuel"));
     button(381,226,94,40,s,aqua);
     text(12,62,body,v.label,ink);
-    text(12,80,caption,v.demo?"DEMO":v.status?tr("OFFLINE","HORS LIGNE"):v.options.estimate?tr("LIVE + EST","DIRECT + EST"):tr("LIVE","DIRECT"),v.demo || v.status?gold:aqua);
+    text(12,80,caption,v.demo?"DEMO":v.status?tr("OFFLINE","HORS LIGNE"):v.options.estimate?tr("LIVE + EST","DIRECT EST"):tr("LIVE","DIRECT"),v.demo || v.status?gold:aqua);
     text(12,97,caption,"adsb.fi",dim);
     text(388,64,caption,v.options.metric?"< 3048 m":"< 10k ft",aqua);
     text(388,82,caption,v.options.metric?"3048-7620 m":"10-25k ft",blue);
@@ -398,7 +398,7 @@ void status(const View& v, int x) {
   text(x+12,21,sizeOf(body,s)>180 ? caption : body,s,c);
   if (v.page==Page::Radar) {
     if (v.demo) text(x+69,21,caption,tr("More > Wi-Fi","Plus > Wi-Fi"),dim);
-    else if (!v.status) text(419,21,caption,"adsb.fi",dim);
+    else if (!v.status) text(419,21,caption,v.liveLeft?"LAN":"adsb.fi",v.liveLeft?gold:dim);
   }
 }
 
@@ -520,7 +520,7 @@ void overheadPage(const View& v) {
   auto& a=v.at(i);
   auto p=approach(a,v.age);
   bool m=v.options.metric;
-  const char* title=v.status?tr("Last contact","Dernier signal"):a.distance<=2?tr("Overhead","Survol"):p.miss<=2?tr("Next pass","Prochain vol"):tr("Nearest","Plus proche");
+  const char* title=v.status || a.seen+v.age>=30?tr("Last contact","Dernier signal"):a.distance<=2?tr("Overhead","Survol"):p.miss<=2?tr("Next pass","Prochain vol"):tr("Nearest","Plus proche");
   center(183,26,body,title,gold);
   text(14,81,sizeOf(hero,a.callsign)>193?metric:hero,a.callsign,ink);
   fit(15,107,177,body,model(a),blue);
@@ -697,6 +697,20 @@ void statsPage(const View& v) {
   center(380,213,caption,v.demo?"DEMO":!v.storage?tr("RAM only","Mémoire vive"):mode[v.options.retention],dim);
 }
 
+void retentionPage(const View& v) {
+  center(240,25,metric,tr("Keep sightings","Conserver les observations"),ink);
+  center(240,49,caption,tr("A shorter period removes older sightings",
+      "Une durée plus courte supprime les anciennes observations"),dim);
+  const char* choices[]={"Session",tr("1 day","1 jour"),tr("7 days","7 jours"),tr("30 days","30 jours")};
+  for (int i=0;i<4;++i) {
+    int x=(i%2)*240, y=63+(i/2)*81;
+    bool current=i==v.options.retention;
+    box(x,y,239,80,current?active:panel);
+    center(x+119,y+46,metric,choices[i],current?aqua:ink);
+  }
+  button(0,225,480,47,tr("< Cancel","< Annuler"),aqua);
+}
+
 void extrasPage(const View& v) {
   const auto& o=v.options;
   const char* retention[]={"Session",tr("1 day","1 jour"),tr("7 days","7 jours"),tr("30 days","30 jours")};
@@ -753,6 +767,22 @@ void ambientPage(const View& v) {
   center(240,258,caption,tr("Tap anywhere to return","Toucher pour revenir"),dim);
 }
 
+void livePage(const View& v) {
+  text(17,31,metric,tr("Phone radar","Radar mobile"),ink);
+  char time[20];
+  snprintf(time,sizeof time,"%d:%02d",v.liveLeft/60,v.liveLeft%60);
+  text(396,31,body,time,aqua);
+  text(17,66,body,tr("1   Connect your phone to the same Wi-Fi","1   Utiliser le même Wi-Fi sur le téléphone"),dim);
+  char address[44];
+  snprintf(address,sizeof address,"http://%s/",v.liveIP);
+  box(18,81,444,42,panel);
+  center(240,108,metric,address,aqua);
+  text(17,151,body,tr("2   Open the link and enter this code","2   Ouvrir le lien et saisir ce code"),dim);
+  center(240,194,hero,v.livePin,gold);
+  button(0,225,214,47,"< Radar",ink);
+  button(215,225,265,47,tr("Stop sharing","Arrêter le partage"),aqua);
+}
+
 void settingsPage(const View& v) {
   const char* tabs[]={tr("Display","Écran"),"Radar",tr("Spotting","Alertes"),tr("Clock","Heure")};
   const char* labels[]={tr("Theme","Thème"),tr("Brightness","Luminosité"),tr("Night dimming","Atténuation de nuit"),tr("Sleep","Extinction"),tr("Flight labels","Étiquettes"),tr("Trails","Traces"),
@@ -783,8 +813,9 @@ void settingsPage(const View& v) {
     center(344,y+27,body,values[k],aqua);
     if (k!=15) { arrow(241,y+22,-1,dim); arrow(450,y+22,1,dim); }
   }
-  button(0,225,119,47,"< Radar",ink);
-  button(120,225,189,47,tr("Extras","Options"),aqua);
+  button(0,225,107,47,"< Radar",ink);
+  button(108,225,107,47,tr("Extras","Options"),aqua);
+  button(216,225,93,47,tr("Live","Direct"),v.liveLeft?gold:aqua);
   button(310,225,170,47,tr("Wi-Fi setup","Réglages Wi-Fi"),aqua);
 }
 } // namespace
@@ -813,9 +844,11 @@ void draw(uint16_t* pixels,const View& v) {
     case Page::Extras: extrasPage(v); break;
     case Page::Slides:
     case Page::Ambient: ambientPage(v); break;
+    case Page::Live: livePage(v); break;
+    case Page::Retention: retentionPage(v); break;
     case Page::Setup: return;
   }
-  if (v.notice[0]) {
+  if (v.notice[0] && v.page!=Page::Live) {
     int w=sizeOf(body,v.notice)+22;
     box(240-w/2,3,w,29,gold);
     center(240,23,body,v.notice,background);

@@ -16,6 +16,8 @@ void testInfo();
 void testWeb();
 void stress();
 void testJournal();
+void testConnection();
+void testRecovery();
 
 namespace {
 Aircraft contact(unsigned id, double lat, double lon = 0, float seen = 0) {
@@ -249,7 +251,7 @@ void render(const std::string& dir, const char* name, const View& v) {
   static uint16_t buffer[count + 2 * width];
   std::fill_n(buffer, count + 2 * width, 0xbeef);
   auto* frame = buffer + width;
-  if (v.page == Page::Setup) drawSetup(frame, "Flight-TEST", "EXAMPLE23456", 240);
+  if (v.page == Page::Setup) drawSetup(frame,"Flight-TEST","EXAMPLE23456",240,-1,nullptr,v.options.french);
   else draw(frame, v);
   for (int i = 0; i < width; ++i)
     assert(buffer[i] == 0xbeef && frame[count+i] == 0xbeef);
@@ -277,6 +279,8 @@ int main(int argc, char** argv) {
   testWeb();
   testMap();
   testJournal();
+  testConnection();
+  testRecovery();
   static uint16_t cache[width*height];
   cacheMap(cache);
   if (!touchSuite()) return 1;
@@ -328,12 +332,57 @@ int main(int argc, char** argv) {
   render(argv[1],"slides",v);
   v.page=Page::Extras;
   render(argv[1],"extras",v);
+  v.page=Page::Retention;
+  render(argv[1],"retention",v);
+  v.page=Page::Live;
+  v.liveIP="192.0.2.42";
+  v.livePin="12345678";
+  v.liveLeft=596;
+  render(argv[1],"sharing",v);
+  v.liveLeft=0;
+  v.page=Page::Extras;
   v.options.french=true;
   render(argv[1],"extras-fr",v);
   v.page=Page::Radar;
   render(argv[1],"radar-fr",v);
-  v.page = Page::Setup;
-  render(argv[1], "setup", v);
+  // Cover every page, control bank and key state with deterministic pixels.
+  v.page=Page::Setup;
+  render(argv[1],"setup-fr",v);
+  v.options.french=false;
+  render(argv[1],"setup",v);
+  v.page=Page::Settings;
+  for (int tab=1;tab<4;++tab) {
+    v.tab=tab;
+    std::string name="settings-"+std::to_string(tab);
+    render(argv[1],name.c_str(),v);
+  }
+  v.page=Page::Log;
+  v.logTab=1;
+  render(argv[1],"no-favorites",v);
+  v.logTab=2;
+  render(argv[1],"special",v);
+  v.page=Page::Full;
+  v.follow=true;
+  render(argv[1],"follow",v);
+  v.home();
+  v.demo=false;
+  v.status="Wi-Fi offline";
+  v.page=Page::Radar;
+  render(argv[1],"offline",v);
+  v.status=nullptr;
+  v.open(v.at(0));
+  v.insights=true;
+  v.route={"YUL","JFK","Montreal","New York","CA","US"};
+  render(argv[1],"route-fixture",v);
+  v.options.french=true;
+  v.insights=false;
+  render(argv[1],"detail-fr",v);
+  v.page=Page::Stats;
+  v.statsTab=2;
+  render(argv[1],"stats-fr",v);
+  v.page=Page::Full;
+  v.options.theme=1;
+  render(argv[1],"day-fr",v);
   std::puts("PASS: feed, aircraft, routes, web guards, maps, filters, motion, trails, clock, log and rendering");
   if (argc == 3) {
     std::ifstream file(argv[2], std::ios::binary);

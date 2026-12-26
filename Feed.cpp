@@ -154,7 +154,7 @@ const char* fetchFeed(Center center, Traffic& out) {
            center.lat, center.lon);
   esp_http_client_config_t config{};
   config.url = url;
-  config.user_agent = "FlightTracker/0.6 (ESP32-S3)";
+  config.user_agent = "FlightTracker/1.0 (ESP32-S3)";
   config.crt_bundle_attach = esp_crt_bundle_attach;
   config.disable_auto_redirect = true;
   config.timeout_ms = 7000;

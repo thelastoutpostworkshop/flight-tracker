@@ -22,6 +22,25 @@ inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n) {
   return true;
 }
 
+// A closed or expired session must be reopened on the touchscreen. Reject all
+// nonlocal clients even on routers that forward the device's HTTP port.
+struct LiveGate {
+  static constexpr uint32_t duration=10*60*1000;
+  uint32_t start=0;
+  int tries=0;
+  void open(uint32_t now) { start=now; tries=5; }
+  int seconds(uint32_t now) const {
+    uint32_t elapsed=now-start;
+    return tries && elapsed<duration ? (duration-elapsed+999)/1000 : 0;
+  }
+  bool accept(uint32_t now, bool local, const char* pin, const char* supplied) {
+    if (!seconds(now) || !local) return false;
+    if (strlen(pin)==8 && !strcmp(pin,supplied)) return true;
+    --tries;
+    return false;
+  }
+};
+
 // Arduino uses a common project name for unrelated sketches. This marker
 // distinguishes the board + OTA layout and is not a publisher signature.
 constexpr char marker[] = "flight-tracker-jc4827w543c-v06";

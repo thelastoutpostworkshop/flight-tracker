@@ -245,7 +245,7 @@ bool View::advance(uint32_t ms) {
   bool changed=false;
   if (notice[0] && now-noticeStart>=5000) { notice[0]=0; changed=true; }
   uint32_t idle=now-lastTouch;
-  bool rest=page!=Page::Setup && (options.sleep==1 ? idle>=300000 :
+  bool rest=page!=Page::Setup && page!=Page::Live && (options.sleep==1 ? idle>=300000 :
     options.sleep==2 ? idle>=900000 : options.sleep==3 && night() && idle>=30000);
   if (rest!=sleeping) { sleeping=rest; changed=true; }
   if (!sleeping && page==Page::Slides && total>1 && now-lastCycle>=10000u*(options.cycle?options.cycle:1)) {
@@ -281,13 +281,25 @@ Action View::tap(int x,int y) {
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
   if (page==Page::Setup) return y>=navTop ? Action::Cancel : Action::None;
+  if (page==Page::Live) {
+    if (y<225) return Action::None;
+    page=Page::Radar;
+    return x<215 ? Action::Repaint:Action::StopLive;
+  }
   if (page==Page::Slides || page==Page::Ambient) { page=Page::Radar; return Action::Repaint; }
+  if (page==Page::Retention) {
+    if (y>=225) { page=Page::Extras; return Action::Repaint; }
+    if (y<63) return Action::None;
+    options.retention=uint8_t((y<144?0:2)+(x<240?0:1));
+    page=Page::Extras;
+    return Action::Save;
+  }
   if (page==Page::Extras) {
     if (y>=225) { page=Page::Settings; return Action::Repaint; }
     switch (y/75*2+x/240) {
       case 0: options.french=!options.french; break;
       case 1: options.eastern=!options.eastern; break;
-      case 2: options.retention=(options.retention+1)%4; break;
+      case 2: page=Page::Retention; return Action::Repaint;
       case 3: options.watch[0]=0; if (book) book->watch[0]=0; break;
       case 4: page=Page::Ambient; return Action::Repaint;
       case 5: page=Page::Slides; return Action::Repaint;
@@ -322,7 +334,8 @@ Action View::tap(int x,int y) {
     if (y<43) { tab=x/120; return Action::Repaint; }
     if (y>=navTop) {
       if (x>=310) return Action::Configure;
-      if (x>=120) { page=Page::Extras; return Action::Repaint; }
+      if (x>=216) return Action::StartLive;
+      if (x>=108) { page=Page::Extras; return Action::Repaint; }
       page=Page::Radar;
       return Action::Repaint;
     }
