@@ -61,6 +61,8 @@ The simulator renders the real RGB565 interface to 480 × 272 PNGs in `out/`. It
 
 To test the QR screens independently, install the optional `opencv-python` package and run `python tools/check_qr.py` after `python tools/test.py`. The decoder reads the 480 × 272 previews and checks the access point credentials, local name, numeric fallback and session fragments against synthetic values, and confirms both About codes open the Maker Tools URL. The embedded renderer uses QR version 3-L with a four-module border and a maximum of 53 bytes.
 
+For a preview with audio, install FFmpeg and run `python tools/test.py --intro`. It renders the firmware's startup sequence at 30 fps with the generated 16 kHz sound effects and writes `out/intro.mp4`. The preview does not measure the physical display's frame rate or speaker volume.
+
 The static Live page is stored with gzip compression. After changing the `R"VIEW` section of [WebDashboard.h](../WebDashboard.h), run `python tools/live_page.py` and commit the regenerated [LivePageData.h](../LivePageData.h). Both the desktop and browser tests compare the decompressed bytes to the source.
 
 For browser touch testing, install Playwright Core with Chromium and run `node tests/dashboard.cjs`. This uses simulated HTTP responses. [Dashboard test details](web.md#developer-checks)

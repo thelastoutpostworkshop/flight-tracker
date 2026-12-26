@@ -274,6 +274,11 @@ int View::brightness() const {
 bool View::advance(uint32_t ms) {
   now=ms;
   bool changed=false;
+  if (page==Page::Intro && now-introStart>=introMs) {
+    page=afterIntro;
+    lastCycle=now;
+    changed=true;
+  }
   if (zoomFrom>0) {
     float target=float(ranges[zoom()]);
     uint32_t duration=std::max(target,zoomFrom)>3*std::min(target,zoomFrom) ? 440 : 300;
@@ -466,6 +471,14 @@ Action View::tap(int x,int y,const char* pressedLabel) {
   if (x<0 || x>=480 || y<0 || y>=272) return Action::None;
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
+  if (page==Page::Intro) { page=afterIntro; return Action::Repaint; }
+  if (page==Page::About) {
+    if (y<navTop) return Action::None;
+    if (x<160) page=Page::Extras;
+    else if (x<320) { introSound=!introSound; return Action::IntroSound; }
+    else startIntro(now);
+    return Action::Repaint;
+  }
   if (page==Page::Airports || page==Page::AirportKeys || page==Page::AirportConfirm)
     return airportTap(x,y);
   if ((page==Page::Radar && x<86 && y<36) ||
@@ -504,7 +517,7 @@ Action View::tap(int x,int y,const char* pressedLabel) {
     return Action::Save;
   }
   if (page==Page::Extras) {
-    if (y>=225) { page=Page::Settings; return Action::Repaint; }
+    if (y>=225) { page=x<240 ? Page::Settings : Page::About; return Action::Repaint; }
     switch (y/75*2+x/240) {
       case 0: options.french=!options.french; break;
       case 1: options.eastern=!options.eastern; break;

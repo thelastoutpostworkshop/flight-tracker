@@ -1,4 +1,5 @@
 #include "Screen.h"
+#include "Version.h"
 #include "Qr.h"
 #include "WebGuard.h"
 #include "AircraftInfo.h"
@@ -852,6 +853,9 @@ void retentionPage(const View& v) {
   button(0,225,480,47,tr("< Cancel","< Annuler"),aqua);
 }
 
+#include "About.h"
+#include "Intro.h"
+
 void extrasPage(const View& v) {
   const auto& o=v.options;
   const char* retention[]={"Session",tr("1 day","1 jour"),tr("7 days","7 jours"),tr("30 days","30 jours")};
@@ -864,7 +868,8 @@ void extrasPage(const View& v) {
     center(x,y+25,caption,labels[i],dim);
     center(x,y+52,body,values[i],i>=4?aqua:ink);
   }
-  button(0,225,480,47,tr("< Settings","< Réglages"),aqua);
+  button(0,225,239,47,tr("< Settings","< Réglages"),aqua);
+  button(240,225,240,47,tr("About","À propos"),aqua);
 }
 
 void ambientPage(const View& v) {
@@ -1101,6 +1106,7 @@ void draw(uint16_t* pixels,const View& v) {
   frame=pixels;
   french=v.options.french;
   palette(v.dayMode());
+  if (v.page==Page::Intro) { introPage(v); return; }
   box(0,0,width,height,background);
   switch (v.page) {
     case Page::Radar: scope(v); details(v); navigation(v); break;
@@ -1112,6 +1118,8 @@ void draw(uint16_t* pixels,const View& v) {
     case Page::Settings: settingsPage(v); break;
     case Page::Stats: statsPage(v); navigation(v); break;
     case Page::Extras: extrasPage(v); break;
+    case Page::About: aboutPage(v); break;
+    case Page::Intro: break;
     case Page::Slides:
     case Page::Ambient: ambientPage(v); break;
     case Page::Airports: airportList(v); break;
@@ -1121,7 +1129,7 @@ void draw(uint16_t* pixels,const View& v) {
     case Page::Retention: retentionPage(v); break;
     case Page::Setup: return;
   }
-  if (v.notice[0] && v.page!=Page::Live) {
+  if (v.notice[0] && v.page!=Page::Live && v.page!=Page::About) {
     int w=sizeOf(body,v.notice)+22;
     box(240-w/2,3,w,29,gold);
     center(240,23,body,v.notice,background);

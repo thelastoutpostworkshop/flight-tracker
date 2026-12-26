@@ -8,6 +8,8 @@ base = "http://flight-tracker.local/"
 key = "#0123456789abcdef01234567"
 wifi = "WIFI:T:WPA;S:Flight-TEST;P:EXAMPLE23456;;"
 expected = {
+    "about": "https://thelastoutpostworkshop.github.io/makertools/",
+    "about-fr": "https://thelastoutpostworkshop.github.io/makertools/",
     "setup": wifi,
     "setup-fr": wifi,
     "setup-link": base,
@@ -25,4 +27,4 @@ for name, text in expected.items():
     actual, _, _ = reader.detectAndDecode(image)
     if actual != text:
         raise SystemExit(f"Unexpected QR code in {path.name}")
-print(f"PASS decoded {len(expected)} Wi-Fi and dashboard QR codes")
+print(f"PASS decoded {len(expected)} Wi-Fi, dashboard and Maker Tools QR codes")

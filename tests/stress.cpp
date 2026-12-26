@@ -35,7 +35,7 @@ void stress() {
     v.update(scan);
     b.observe(v);
     for (int j=0;j<50;++j){
-      if (j%10==0) v.page=Page((j/10+n)%(int(Page::Live)+1));
+      if (j%10==0) v.page=Page((j/10+n)%(int(Page::Intro)+1));
       int x=random()%480, y=random()%272;
       uint8_t point[]={0x81,0,(uint8_t)x,(uint8_t)(x>>8),(uint8_t)y,(uint8_t)(y>>8)};
       input.report(point,v);

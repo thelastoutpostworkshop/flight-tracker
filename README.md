@@ -167,6 +167,16 @@ Connect your phone to the same trusted Wi-Fi as the tracker. Choose a screen and
 
 Both links use local HTTP. Keep your screen and QR codes private. [Phone dashboard, network setup and backups](docs/web.md)
 
+## Replay the intro or visit Maker Tools
+
+Tap anywhere to skip the three-second flyby at startup. The tracker starts connecting to Wi-Fi while the intro plays.
+
+Open **More → Extras → About** to replay the animation, check the version, or scan the QR code for [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/). **Intro sound** controls the radar pings and flyby on the optional speaker. It starts on and remembers your choice separately from flight alerts.
+
+| Startup | About |
+| --- | --- |
+| ![Passenger jet climbing over the airport at dawn](docs/intro.png) | ![The Last Outpost Workshop portrait and Maker Tools QR](docs/about.png) |
+
 ## If the screen looks empty
 
 - **No aircraft** can mean a quiet area. Increase the range, check the altitude filter and return the category on Nearby to **All**.

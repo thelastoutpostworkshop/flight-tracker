@@ -1,4 +1,5 @@
 #include "Tracker.h"
+#include "Version.h"
 #include "Feed.h"
 #include "Portal.h"
 #include "Screen.h"
@@ -26,7 +27,6 @@
 
 namespace tracker {
 namespace {
-constexpr char version[] = "1.3.0";
 constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -46,6 +46,25 @@ bool pwm,optionsDirty;
 uint8_t appliedRetention;
 int lastLevel=-1;
 uint32_t changedAt=0;
+bool introPlaying=false;
+int introFrames=0;
+
+void introAudio(uint32_t now) {
+  if (ui.page!=Page::Intro && introFrames) {
+    Serial.printf("[intro] %d frames in %lu ms\n",introFrames,(unsigned long)(now-ui.introStart));
+    introFrames=0;
+  }
+  if (ui.page==Page::Intro && ui.introSound) {
+    if (!introPlaying) {
+      introPlaying=true;
+      Serial.printf("[intro] I2S %s\n",startIntroSound()?"ready":"unavailable");
+    }
+    tickIntroSound(now-ui.introStart);
+  } else if (introPlaying) {
+    stopIntroSound();
+    introPlaying=false;
+  }
+}
 
 void loadBook() {
   if (void* storage=ps_malloc(sizeof(Book))) {
@@ -161,7 +180,7 @@ void publish() {
   if (ui.book) {
     bool alert=ui.book->observe(ui);
     if (configured) journal::tick(*ui.book,ui.options.retention,ui.now);
-    if (alert && ui.options.sound && !ui.demo && !chirp()) ui.announce("Speaker unavailable");
+    if (alert && ui.options.sound && !ui.demo && !introPlaying && !chirp()) ui.announce("Speaker unavailable");
     if (ui.logStart>=ui.book->listSize(ui.logTab)) ui.logStart=0;
   }
   needsDraw = true;
@@ -358,6 +377,7 @@ void live(uint32_t now) {
 }
 
 void display(uint32_t now) {
+  if (ui.page==Page::Intro) ++introFrames;
   if (ui.page==Page::Setup) {
     const char* wait = setupFailed ? "Could not start Wi-Fi" : "Starting setup...";
     ui.setupCancelOnly=!setupOpen;
@@ -483,6 +503,11 @@ void begin() {
   Serial.printf("[boot] %d offline map regions, USB updates\n",mapRegionCount());
   configured = loadSettings(settings);
   loadOptions(ui.options);
+  Preferences startup;
+  if (startup.begin("flight-tracker",true)) {
+    ui.introSound=startup.getBool("intro-sound",true);
+    startup.end();
+  }
   appliedRetention=ui.options.retention;
   loadBook();
   ui.origin=settings.center;
@@ -503,7 +528,9 @@ void begin() {
     makeDemo(*spare,0);
     publish();
   }
-  display(millis());
+  ui.startIntro(millis());
+  introAudio(ui.now);
+  display(ui.now);
   pwm=ledcAttach(backlight,5000,8);
   light();
   diagnostics();
@@ -533,6 +560,13 @@ void tick() {
     lastTouch=now;
     Action action=pollTouch();
     if (action!=Action::None) { ++taps; needsDraw=true; }
+    if (action==Action::IntroSound) {
+      Preferences startup;
+      if (!startup.begin("flight-tracker",false) || !startup.putBool("intro-sound",ui.introSound)) {
+        ui.introSound=!ui.introSound;
+        Serial.println("[intro] Could not save sound setting");
+      }
+    }
     if (action==Action::Save || action==Action::Preview) {
       if (configured && ui.book && appliedRetention!=ui.options.retention) {
         appliedRetention=ui.options.retention;
@@ -586,6 +620,7 @@ void tick() {
       now=millis();
     }
   }
+  introAudio(now);
   if (optionsDirty && now-changedAt>=1200) flushOptions();
   if (ui.page==Page::Setup) {
     if ((ui.setupLan || !busy) && !setupOpen && !setupFailed) {
@@ -633,6 +668,7 @@ void tick() {
   }
   bool moving=ui.page==Page::Full || ui.page==Page::Radar;
   uint32_t period=moving && !ui.demo && !ui.status && ui.options.estimate && ui.count() ? 95:1000;
+  if (ui.page==Page::Intro) period=33;
   if (!ui.sleeping && (needsDraw || now-lastDraw>=period)) display(now);
   light();
 #if FLIGHT_TOUCH_TESTS

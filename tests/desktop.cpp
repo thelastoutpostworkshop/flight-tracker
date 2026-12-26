@@ -2,6 +2,7 @@
 #include "../Screen.h"
 #include "../Airports.h"
 #include "../TouchTest.h"
+#include "../IntroSound.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -17,6 +18,7 @@ void testSerial();
 void testStation();
 void testPhotos();
 void testMap();
+void testIntroSound();
 void testInfo();
 void testWeb();
 void stress();
@@ -356,6 +358,24 @@ static airports::Airport locate(const char* code) {
 }
 
 int main(int argc, char** argv) {
+  if (argc==2 && !strcmp(argv[1],"--intro")) {
+    static uint16_t screen[width*height];
+    View movie;
+    movie.startIntro(0);
+    IntroSound sound;
+    std::ofstream picture("out/intro.rgb565",std::ios::binary);
+    std::ofstream audio("out/intro.s16",std::ios::binary);
+    for (unsigned i=0;i<View::introMs*30/1000;++i) {
+      movie.advance(i*1000/30);
+      draw(screen,movie);
+      picture.write(reinterpret_cast<char*>(screen),sizeof screen);
+    }
+    for (int i=0;i<int(View::introMs)*IntroSound::framesPerMs;++i) {
+      int16_t value=sound.sample(i);
+      audio.write(reinterpret_cast<char*>(&value),sizeof value);
+    }
+    return picture && audio ? 0 : 1;
+  }
   if (argc==3 && !strcmp(argv[1],"--locate")) {
     auto airport=locate(argv[2]);
     if (!*airport.code()) { std::fprintf(stderr,"Unknown airport code: %s\n",argv[2]); return 1; }
@@ -377,6 +397,7 @@ int main(int argc, char** argv) {
   testInfo();
   testWeb();
   testMap();
+  testIntroSound();
   testJournal();
   testConnection();
   static uint16_t cache[width*height];
@@ -494,6 +515,21 @@ int main(int argc, char** argv) {
   render(argv[1],"slides",v);
   v.page=Page::Extras;
   render(argv[1],"extras",v);
+  View preview=v;
+  preview.page=Page::About;
+  render(argv[1],"about",preview);
+  preview.options.french=true;
+  preview.introSound=false;
+  render(argv[1],"about-fr",preview);
+  preview.options.french=false;
+  preview.introSound=true;
+  preview.startIntro(0xffffff00u);
+  for (unsigned ms:{0u,500u,1600u,2400u,2999u}) {
+    preview.advance(preview.introStart+ms);
+    assert(preview.page==Page::Intro);
+    render(argv[1],("intro-"+std::to_string(ms)).c_str(),preview);
+  }
+  assert(preview.advance(preview.introStart+3000) && preview.page==Page::About);
   v.page=Page::Retention;
   render(argv[1],"retention",v);
   v.page=Page::Live;

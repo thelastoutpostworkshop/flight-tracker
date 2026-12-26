@@ -204,6 +204,18 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.options.utcOffset==-4);
   tap(225,247);
   expect(v.page==Page::Extras);
+  // Use the actual page renderers, but keep sound and storage isolated.
+  expect(tap(355,247)==Action::Repaint && v.page==Page::About);
+  expect(tap(397,123)==Action::None && v.page==Page::About);
+  expect(tap(231,247)==Action::IntroSound && !v.introSound);
+  expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
+  expect(tap(232,85)==Action::Repaint && v.page==Page::About);
+  expect(tap(289,247)==Action::IntroSound && v.introSound);
+  expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
+  v.advance(v.introStart+View::introMs-1);
+  expect(v.page==Page::Intro);
+  expect(v.advance(v.introStart+View::introMs) && v.page==Page::About);
+  expect(tap(60,246)==Action::Repaint && v.page==Page::Extras);
   expect(tap(89,22)==Action::Save && v.options.french);
   expect(tap(340,23)==Action::Save && v.options.eastern);
   expect(tap(72,111)==Action::Repaint && v.page==Page::Retention);

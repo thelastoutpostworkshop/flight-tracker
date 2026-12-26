@@ -36,8 +36,8 @@ struct Traffic {
 
 struct Book;
 struct Photo;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live };
-enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Intro };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi, IntroSound };
 
 struct AirportPicker {
   char query[25]{};
@@ -76,6 +76,15 @@ struct View {
   uint32_t age = 0, now = 0, utc = 0, sampleTime = 0, lastCycle = 0, lastTouch = 0;
   int selected = 0, pageStart = 0, tab = 0, logStart = 0, logTab = 0;
   Page page = Page::Radar, back = Page::Radar;
+  static constexpr uint32_t introMs=3000;
+  uint32_t introStart=0;
+  bool introSound=true;
+  Page afterIntro=Page::Radar;
+  void startIntro(uint32_t ms) {
+    afterIntro=page==Page::About ? Page::About : Page::Radar;
+    page=Page::Intro;
+    now=introStart=lastTouch=ms;
+  }
   Aircraft detail{};
   bool history = false, lost = false;
   char routeLabel[32]{};

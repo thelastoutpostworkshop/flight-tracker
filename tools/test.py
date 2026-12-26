@@ -34,7 +34,7 @@ def build(include):
                     "tests/connection.cpp", "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp", "ZoomTest.cpp",
                     "Photos.cpp", "tests/photos.cpp", "CardTest.cpp", "Details.cpp", "Qr.cpp",
                     "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",
-                    "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "-lz", "-o", target],
+                    "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "tests/intro_sound.cpp", "-lz", "-o", target],
                    cwd=ROOT, check=True)
     return [*prefix, target]
 
@@ -45,11 +45,21 @@ def main():
     parser.add_argument("--live", nargs="?", const="YUL", type=str.upper, metavar="CODE",
                         help="Also query adsb.fi once for an IATA or ICAO code (default YUL)")
     parser.add_argument("--update-screens", action="store_true", help="Accept the current deterministic screen baselines")
+    parser.add_argument("--intro", action="store_true", help="Also export the three-second intro and sound with FFmpeg")
     args = parser.parse_args()
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     subprocess.run([sys.executable, "tools/live_page.py", "--check"], cwd=ROOT, check=True)
     command = build(args.arduinojson.resolve())
+    if args.intro:
+        subprocess.run([*command, "--intro"], cwd=ROOT, check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb565le",
+                        "-video_size", "480x272", "-framerate", "30", "-i", "out/intro.rgb565",
+                        "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "out/intro.s16",
+                        "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                        "-movflags", "+faststart", "out/intro.mp4"], cwd=ROOT, check=True)
+        (out/"intro.rgb565").unlink()
+        (out/"intro.s16").unlink()
     with tempfile.TemporaryDirectory(dir=out) as temp:
         folder = Path(temp)
         if args.live:
