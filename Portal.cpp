@@ -17,7 +17,7 @@ namespace tracker {
 namespace {
 constexpr char storage[] = "flight-tracker";
 constexpr char key[] = "settings-v1";
-constexpr char optionsKey[] = "options-v3";
+constexpr char optionsKey[] = "options-v4";
 constexpr char allowed[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
 
 bool valid(const Settings& s) {
@@ -64,11 +64,16 @@ bool loadOptions(Options& o) {
   if (!prefs.begin(storage,true)) return false;
   // The previous intro switch could be saved without a display record.
   // Leave old keys untouched and migrate on the next successful save.
-  const bool current=prefs.isKey(optionsKey);
-  const bool v2=!current && prefs.isKey("options-v2");
-  if (!current && prefs.isKey("intro-sound")) o.introSound=prefs.getBool("intro-sound",true);
-  const char* name=current ? optionsKey : v2 ? "options-v2" : "options-v1";
-  const size_t n=current ? sizeof o : v2 ? web::v2Size : web::legacySize;
+  const char* name=optionsKey;
+  size_t n=sizeof o;
+  if (!prefs.isKey(optionsKey)) {
+    if (prefs.isKey("options-v3")) { name="options-v3"; n=web::v3Size; }
+    else {
+      if (prefs.isKey("intro-sound")) o.introSound=prefs.getBool("intro-sound",true);
+      if (prefs.isKey("options-v2")) { name="options-v2"; n=web::v2Size; }
+      else { name="options-v1"; n=web::legacySize; }
+    }
+  }
   uint8_t raw[sizeof o];
   return prefs.getBytesLength(name)==n && prefs.getBytes(name,raw,n)==n &&
          web::decodeOptions(o,raw,n,o.introSound);
@@ -151,10 +156,10 @@ void show() {
   snprintf(config,sizeof config,
            "{lan:%u,theme:%u,brightness:%u,sleep:%u,altitude:%u,zoom:%u,cycle:%u,metric:%u,labels:%u,"
            "trails:%u,estimate:%u,alerts:%u,sound:%u,autoDim:%u,utcOffset:%d,nightStart:%u,nightEnd:%u,map:%u,"
-           "autoZoom:%u,french:%u,eastern:%u,category:%u,retention:%u,volume:%u,introSound:%u,watch:'%s'}",
+           "autoZoom:%u,french:%u,eastern:%u,category:%u,retention:%u,volume:%u,introSound:%u,confirmSound:%u,watch:'%s'}",
            lan,o.theme,o.brightness,o.sleep,o.altitude,o.zoom,o.cycle,o.metric,o.labels,o.trails,o.estimate,
            o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map,
-           o.autoZoom,o.french,o.eastern,o.category,o.retention,o.volume,o.introSound,o.watch);
+           o.autoZoom,o.french,o.eastern,o.category,o.retention,o.volume,o.introSound,o.confirmSound,o.watch);
   String html(form);
   html.replace("@token",token);
   html.replace("@paired",prior.ssid[0] ? "true" : "false");
@@ -197,6 +202,7 @@ bool readOptions(Options& o) {
   o.alerts = server.hasArg("alerts");
   o.sound = server.hasArg("sound");
   o.introSound = server.hasArg("introSound");
+  o.confirmSound = server.hasArg("confirmSound");
   o.autoDim = server.hasArg("autoDim");
   o.map = server.hasArg("map");
   o.autoZoom = server.hasArg("autoZoom");

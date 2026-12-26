@@ -6,11 +6,13 @@
 
 void testIntroSound() {
   using tracker::IntroSound;
+  using tracker::ConfirmationSound;
   using tracker::speakerSample;
   assert(IntroSound::source(-1)==0 && IntroSound::source(IntroSound::length)==0);
   assert(IntroSound::sample(23000,255)==0 && speakerSample(2100,255,false)==0);
   constexpr int original[]={0,160,270,445,690,1024,1380,1800,2300,2920,3640};
-  int previous=0;
+  int previous=0,previousConfirmation=0;
+  assert(!ConfirmationSound::sample(-1,10) && !ConfirmationSound::sample(ConfirmationSound::length,10));
   for (int volume=0;volume<=10;++volume) {
     int peak=0;
     int64_t energy=0;
@@ -31,10 +33,20 @@ void testIntroSound() {
       assert(rms>2600 && rms<2900);
     }
     previous=peak;
+    int confirmationPeak=0;
+    for (int i=0;i<ConfirmationSound::length;++i) {
+      int value=ConfirmationSound::sample(i,volume);
+      if (!i || i==ConfirmationSound::length-1 || !volume) assert(value==0);
+      confirmationPeak=std::max(confirmationPeak,std::abs(value));
+    }
+    assert(confirmationPeak<speakerSample(1050,volume,false) || !volume);
+    if (volume) assert(confirmationPeak>previousConfirmation);
+    previousConfirmation=confirmationPeak;
     assert(speakerSample(2100,volume,false)==2100*original[volume]/1024);
     assert(speakerSample(2100,volume,false)==-speakerSample(-2100,volume,false));
     if (volume) assert(speakerSample(2100,volume,false)>speakerSample(2100,volume-1,false));
   }
   assert(speakerSample(2100,0,false)==0 && speakerSample(2100,5,false)==2100);
   std::printf("PASS: Cabin welcome PCM, quiet tail, mute, unchanged alerts and full volume peak %d/32768\n",previous);
+  std::printf("PASS: 48 ms confirmation, mute, ten audible levels and peak %d/32768\n",previousConfirmation);
 }

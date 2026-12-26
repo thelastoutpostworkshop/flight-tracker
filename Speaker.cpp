@@ -115,6 +115,22 @@ void tickIntroSound(uint32_t elapsedMs) {
   }
 }
 
+static bool sendTone(size_t count) {
+  size_t sent=0,bytes=count*2*sizeof(int16_t);
+  if (i2s_channel_write(tx,samples,bytes,&sent,80)==ESP_OK && sent==bytes) return true;
+  closeSpeaker();
+  return false;
+}
+
+bool playConfirmation(uint8_t volume) {
+  if (!volume || playing) return true;
+  if (!beginSpeaker(false)) return false;
+  static_assert(ConfirmationSound::length*2<=sizeof samples/sizeof *samples);
+  for (int i=0;i<ConfirmationSound::length;++i)
+    samples[i*2]=samples[i*2+1]=ConfirmationSound::sample(i,volume);
+  return sendTone(ConfirmationSound::length);
+}
+
 bool chirp(uint8_t volume) {
   if (!volume) return true;
   stopIntroSound();
@@ -125,9 +141,6 @@ bool chirp(uint8_t volume) {
     int16_t s=int16_t(2100*sinf(phase)*sinf(i*.00306796f));
     samples[i*2]=samples[i*2+1]=speakerSample(s,volume,false);
   }
-  size_t sent=0;
-  if (i2s_channel_write(tx,samples,sizeof samples,&sent,80)==ESP_OK && sent==sizeof samples) return true;
-  closeSpeaker();
-  return false;
+  return sendTone(1024);
 }
 }

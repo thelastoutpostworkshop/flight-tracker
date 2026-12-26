@@ -158,8 +158,8 @@ void TouchTest::cards(uint16_t* frame) {
   tap(420,62);
   expect(tap(70,246)==Action::Favorite && book.favorites.has(a));
   expect(tap(220,246)==Action::Favorite && book.favorites.has(a,true));
-  expect(tap(401,246)==Action::Save && book.watches(a) && !strcmp(o.watch,a.type));
-  expect(tap(401,246)==Action::Save && !book.watches(a) && !*o.watch);
+  expect(tap(401,246)==Action::Confirm && book.watches(a) && !strcmp(o.watch,a.type));
+  expect(tap(401,246)==Action::Confirm && !book.watches(a) && !*o.watch);
   tap(431,21);
   expect(v.page==Page::Radar && v.selected==0);
   v.open(a);

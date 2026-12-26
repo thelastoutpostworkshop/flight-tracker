@@ -72,6 +72,7 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 - If the airport is missing, enter your own decimal coordinates. The selected location is sent to [adsb.fi](https://adsb.fi/) during live tracking.
 - Under **Radar & flights → Units**, choose **Aviation** (knots and nautical miles), **Metric** (km/h and kilometers) or **Imperial** (mph and miles). This also sets units for the live viewer. [All conversions](../README.md#choose-your-units)
 - Under **Sound → Speaker volume**, set the tracker's optional speaker from **0%** (muted) to **100%**. Choose **Intro sound** for Cabin welcome and **Audible alerts** for flight alerts. To hear alerts, also enable **Spotting alerts → Aircraft alerts**.
+- **Confirmation sounds** controls the quiet tone for favorites, Watch and airport changes. Saving a new Home location or watched type from the dashboard on your usual Wi-Fi also plays the tone on the tracker.
 - Change the radar, flight cycling, display, sleep schedule and alert options. Automatic Montréal time handles seasonal time changes. Turn this off to use the fixed UTC offset. The watch field accepts an aircraft type code of up to six letters or digits. Clear it to remove the watch.
 - Use **Save settings** on your usual Wi-Fi. The separate setup network offers **Save and restart** for network changes.
 
@@ -79,7 +80,7 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 
 Open **Backup & restore** and tap **Download backup**. This exports the current form, including any unsaved edits, as `flight-tracker.json`. Keep the file private because it contains the tracking coordinates. It includes the Home location and units. Wi-Fi names, passwords, access codes, the last touchscreen airport selection, favorites and sightings are excluded.
 
-Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. Older backups without volume and intro controls keep the current values for those two settings. Review the location, alerts, volume, retention and display before saving. To discard imported changes, cancel on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
+Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. If an older backup lacks the volume, intro or confirmation controls, the form keeps their current values. Review the location, alerts, volume, retention and display before saving. To discard imported changes, cancel on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
 
 ## Firmware
 

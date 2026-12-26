@@ -20,4 +20,9 @@ struct IntroSound {
     return speakerSample(source(frame),volume,true);
   }
 };
+
+struct ConfirmationSound {
+  static constexpr int length=48*IntroSound::framesPerMs;
+  static int16_t sample(int frame,uint8_t volume);
+};
 }

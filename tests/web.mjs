@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const html = readFileSync(new URL('../WebDashboard.h',import.meta.url),'utf8');
 const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const opts = {theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,volume:7,introSound:0,sound:1,
+const opts = {theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,volume:7,introSound:0,confirmSound:0,sound:1,
               nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1,french:0,watch:'A320',retention:2,category:4,autoZoom:0};
 const event = {preventDefault(){}};
 for (const paired of [false,true]) {
@@ -66,7 +66,7 @@ for (const paired of [false,true]) {
   assert.equal(fields.volume.value,7);
   assert.deepEqual(fields.volume.options.map(o=>o.text),['0% · Muted','10%','20%','30%','40%','50%','60%','70%','80%','90%','100%']);
   const sounds=ids.sounds.children.map(label=>label.children[0]);
-  assert.deepEqual(sounds.map(s=>[s.name,s.checked]),[['introSound',false],['sound',true]]);
+  assert.deepEqual(sounds.map(s=>[s.name,s.checked]),[['introSound',false],['confirmSound',false],['sound',true]]);
   const bad={target:{files:[new Blob(['{"token":"x"}'])]}};
   await ids.restore.onchange(bad);
   assert.equal(ids.result.value,'Invalid tracker settings.');

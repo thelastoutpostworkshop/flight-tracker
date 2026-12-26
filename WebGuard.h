@@ -9,13 +9,16 @@ namespace tracker::web {
 // Reject invalid representations before accessing the underlying bool fields.
 constexpr size_t legacySize = 17;
 constexpr size_t v2Size = 29;
+constexpr size_t v3Size = 31;
 inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n, bool savedIntro=true) {
   static_assert(offsetof(Options,category)==legacySize);
-  static_assert(offsetof(Options,volume)==v2Size && sizeof(Options)==31);
-  if (n!=legacySize && n!=v2Size && n!=sizeof(Options)) return false;
+  static_assert(offsetof(Options,volume)==v2Size && offsetof(Options,confirmSound)==v3Size &&
+                sizeof(Options)==32);
+  if (n!=legacySize && n!=v2Size && n!=v3Size && n!=sizeof(Options)) return false;
   if (n==legacySize && raw[6]>1) return false;
   constexpr size_t flags[] = {7,8,9,10,11,12,16,offsetof(Options,autoZoom),
-                              offsetof(Options,french),offsetof(Options,eastern),offsetof(Options,introSound)};
+                              offsetof(Options,french),offsetof(Options,eastern),offsetof(Options,introSound),
+                              offsetof(Options,confirmSound)};
   for (auto offset:flags) if (offset<n && raw[offset]>1) return false;
   Options candidate;
   candidate.introSound=savedIntro;

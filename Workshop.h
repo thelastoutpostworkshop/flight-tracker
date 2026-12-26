@@ -82,6 +82,7 @@ inline bool stationRoundTrip(JsonDocument& response) {
   options.metric=2;
   options.volume=7;
   options.introSound=false;
+  options.confirmSound=false;
   bool wrote=station::save(prefs,airportKey,home,"YQB") &&
              prefs.putBytes(optionsKey,&options,sizeof options)==sizeof options;
   prefs.end();
@@ -94,7 +95,7 @@ inline bool stationRoundTrip(JsonDocument& response) {
     Options loaded;
     units=prefs.getBytes(optionsKey,raw,sizeof raw)==sizeof raw &&
           web::decodeOptions(loaded,raw,sizeof raw) && loaded.imperial();
-    audio=units && loaded.volume==7 && !loaded.introSound;
+    audio=units && loaded.volume==7 && !loaded.introSound && !loaded.confirmSound;
     prefs.end();
   }
   bool removedAirport=station::save(cleanup,airportKey,home,"");
@@ -180,6 +181,7 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
     m["regions"]=mapRegionCount();
     m["volume_pct"]=current.options.volume*10;
     m["intro_sound"]=current.options.introSound;
+    m["confirm_sound"]=current.options.confirmSound;
     m["gt911"]=sensor;
     m["self"]=selfCheck;
     m["live"]=live;

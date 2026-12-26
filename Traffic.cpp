@@ -492,18 +492,21 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       else startIntro(now);
       return Action::Repaint;
     }
-    if (y<49) return Action::None;
-    if (y<113) {
+    if (y<volumeTop) return Action::None;
+    if (y<soundRowsTop) {
       int level=options.volume;
       if (x<volumeLeft) --level;
       else if (x>=volumeRight) ++level;
       else level=1+(x-volumeLeft)/volumeStep;
       if (level<0 || level>10 || level==options.volume) return Action::None;
       options.volume=uint8_t(level);
-    } else if (y<169) options.introSound=!options.introSound;
-    else {
+    } else if (y<soundRowsTop+soundRowHeight) options.introSound=!options.introSound;
+    else if (y<soundRowsTop+2*soundRowHeight) {
       options.sound=!options.sound;
       if (options.sound && options.volume) return Action::Preview;
+    } else {
+      options.confirmSound=!options.confirmSound;
+      if (options.confirmSound && options.volume) return Action::Confirm;
     }
     return Action::Save;
   }
@@ -554,7 +557,11 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       case 0: options.french=!options.french; break;
       case 1: options.eastern=!options.eastern; break;
       case 2: page=Page::Retention; return Action::Repaint;
-      case 3: options.watch[0]=0; if (book) book->watch[0]=0; break;
+      case 3:
+        if (!options.watch[0]) return Action::None;
+        options.watch[0]=0;
+        if (book) book->watch[0]=0;
+        return Action::Confirm;
       case 4: page=Page::Ambient; return Action::Repaint;
       case 5: page=Page::Slides; return Action::Repaint;
     }
@@ -573,7 +580,7 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       if (x>=320) {
         if (!book->toggleWatch(detail)) return Action::None;
         strcpy(options.watch,book->watch);
-        return Action::Save;
+        return Action::Confirm;
       }
       bool op=x>=160;
       if (!book->favorites.toggle(detail,op)) {

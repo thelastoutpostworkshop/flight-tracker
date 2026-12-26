@@ -144,7 +144,7 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}
 <details id="audio"><summary>Sound</summary>
 <label>Speaker volume<select name="volume"></select></label>
 <div id="sounds"></div>
-<p>Volume controls the intro and flight alerts on the tracker’s speaker.</p></details>
+<p>Set the volume to 0% to mute the tracker without changing your sound choices.</p></details>
 <details><summary>Backup &amp; restore</summary>
 <p id="backupHelp">Save the current form, including coordinates, to a private JSON file. Wi-Fi credentials, favorites and history are excluded.</p>
 <button type="button" id="export">Download backup</button>
@@ -196,6 +196,7 @@ check('display','eastern','Automatic Montréal time');
 check('display','autoDim','Dim automatically at night');
 check('spotting','alerts','Aircraft alerts');
 check('sounds','introSound','Intro sound');
+check('sounds','confirmSound','Confirmation sounds');
 check('sounds','sound','Audible alerts');
 function setNetwork(){
   if(cfg.lan){f.keep.checked=true;return}
@@ -206,7 +207,7 @@ function setNetwork(){
 f.keep.checked=paired; f.keep.onchange=setNetwork; setNetwork();
 // Only transfer these specific controls. Never serialize the whole form.
 const fields=['metric','theme','brightness','sleep','altitude','zoom','cycle','utcOffset','nightStart','nightEnd','category','retention','volume'];
-const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','eastern','alerts','sound','introSound'];
+const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','eastern','alerts','sound','introSound','confirmSound'];
 const keys=['version','label','lat','lon','watch',...fields,...flags];
 const say=(en,fr)=>cfg.french?fr:en;
 // The board serves the directory once. Filtering stays entirely on the phone.
@@ -344,6 +345,7 @@ function verify(b){
     b.volume=+f.volume.value;
     b.introSound=f.introSound.checked;
   }
+  if(!Object.prototype.hasOwnProperty.call(b,'confirmSound'))b.confirmSound=f.confirmSound.checked;
   if(!Object.prototype.hasOwnProperty.call(b,'metric'))b.metric=+f.metric.value;
   if(typeof b.metric==='boolean')b.metric=+b.metric;
   const bounded=(v,n)=>Number.isFinite(v) && Math.abs(v)<=n;
@@ -427,7 +429,8 @@ if(cfg.french){
     'Aircraft alerts':'Alertes de passage','Audible alerts':'Alertes sonores','Watch aircraft type':'Type à surveiller',
     'Keep sightings':'Historique','Session only':'Session seulement','1 day':'1 jour','7 days':'7 jours','30 days':'30 jours',
     'Sound':'Son','Speaker volume':'Volume du haut-parleur','0% · Muted':'0% · Muet','Intro sound':'Son au démarrage',
-    'Volume controls the intro and flight alerts on the tracker’s speaker.':'Le volume règle le son au démarrage et les alertes de vol sur le haut-parleur de l’appareil.',
+    'Confirmation sounds':'Sons de confirmation',
+    'Set the volume to 0% to mute the tracker without changing your sound choices.':'Réglez le volume à 0 % pour couper le son sans modifier vos préférences.',
     'Backup & restore':'Sauvegarde et restauration','Download backup':'Télécharger la copie','Restore from backup':'Restaurer une copie',
     'Save the current form, including coordinates, to a private JSON file. Wi-Fi credentials, favorites and history are excluded.':'Le fichier JSON privé contient les réglages et les coordonnées. Il exclut le réseau Wi-Fi, les favoris et l’historique.',
     'Save and restart':'Enregistrer et redémarrer'

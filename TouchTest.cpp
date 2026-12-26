@@ -147,8 +147,9 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.page==Page::Detail && v.back==Page::Overhead);
   tap(156,61);
   expect(v.detailTab==1);
-  expect(tap(372,244)==Action::Save && book.watches(v.detail));
-  expect(tap(372,244)==Action::Save && !book.watches(v.detail));
+  expect(tap(372,244)==Action::Confirm && book.watches(v.detail) && !strcmp(v.options.watch,v.detail.type));
+  expect(tap(372,244)==Action::Confirm && !book.watches(v.detail) && !*v.options.watch);
+  expect(tap(372,244)==Action::Confirm && book.watches(v.detail));
   tap(22,18); tap(25,18);
   expect(v.page==Page::Flights);
   for (int i=1;i<=6;++i)
@@ -192,8 +193,11 @@ void TouchTest::run(uint16_t* frame) {
   tap(430,61);
   expect(!v.options.alerts);
   expect(tap(420,111)==Action::Repaint && v.page==Page::Sound);
-  expect(v.options.volume==5 && v.options.introSound && !v.options.sound);
-  expect(tap(420,191)==Action::Preview && v.options.sound);
+  expect(v.options.volume==5 && v.options.introSound && !v.options.sound && v.options.confirmSound);
+  expect(tap(420,203)==Action::Save && !v.options.confirmSound);
+  expect(tap(40,203)==Action::Confirm && v.options.confirmSound);
+  expect(v.options.introSound && !v.options.sound);
+  expect(tap(420,159)==Action::Preview && v.options.sound);
   expect(tap(40,80)==Action::Save && v.options.volume==4);
   expect(tap(440,80)==Action::Save && v.options.volume==5);
   expect(tap(399,80)==Action::Save && v.options.volume==10);
@@ -201,9 +205,12 @@ void TouchTest::run(uint16_t* frame) {
   expect(tap(80,80)==Action::Save && v.options.volume==1);
   expect(tap(79,80)==Action::Save && !v.options.volume);
   expect(tap(20,80)==Action::None && !v.options.volume);
-  expect(v.options.introSound && v.options.sound);
-  expect(tap(40,190)==Action::Save && !v.options.sound);
-  expect(tap(40,190)==Action::Save && v.options.sound); // no chirp at zero
+  expect(v.options.introSound && v.options.sound && v.options.confirmSound);
+  expect(tap(40,159)==Action::Save && !v.options.sound);
+  expect(tap(40,180)==Action::Save && v.options.sound); // no chirp at zero
+  expect(tap(40,181)==Action::Save && !v.options.confirmSound);
+  expect(tap(420,224)==Action::Save && v.options.confirmSound); // no confirmation at zero
+  expect(v.options.introSound && v.options.sound && !v.options.volume);
   expect(tap(224,80)==Action::Save && v.options.volume==5);
   expect(tap(224,80)==Action::None && v.options.volume==5);
   expect(tap(50,247)==Action::Repaint && v.page==Page::Settings && v.tab==2);
@@ -224,14 +231,16 @@ void TouchTest::run(uint16_t* frame) {
   expect(tap(50,247)==Action::Repaint && v.page==Page::Settings && v.tab==3);
   tap(225,247);
   expect(v.page==Page::Extras);
+  expect(tap(360,111)==Action::Confirm && !*v.options.watch && !*book.watch);
+  expect(tap(360,111)==Action::None); // no watch left to clear
   // Use the actual page renderers, but keep sound and storage isolated.
   expect(tap(355,247)==Action::Repaint && v.page==Page::About);
   expect(tap(397,123)==Action::None && v.page==Page::About);
   expect(tap(231,247)==Action::Repaint && v.page==Page::Sound);
-  expect(tap(420,141)==Action::Save && !v.options.introSound && v.options.sound);
+  expect(tap(420,115)==Action::Save && !v.options.introSound && v.options.sound && v.options.confirmSound);
   expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
   expect(tap(232,85)==Action::Repaint && v.page==Page::Sound);
-  expect(tap(30,141)==Action::Save && v.options.introSound);
+  expect(tap(30,115)==Action::Save && v.options.introSound);
   expect(tap(405,247)==Action::Repaint && v.page==Page::Intro);
   expect(v.advance(v.introStart+View::introMs) && v.page==Page::Sound);
   expect(tap(60,246)==Action::Repaint && v.page==Page::About);

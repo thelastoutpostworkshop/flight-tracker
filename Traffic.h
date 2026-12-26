@@ -14,6 +14,7 @@ constexpr int navTop = 225, rowTop = 30, rowHeight = 39, rowsPerPage = 4;
 // Left edges of the six More buttons, shared by drawing and hit testing.
 constexpr int moreNav[]={0,78,171,246,326,411,480};
 constexpr int volumeLeft=80, volumeStep=32, volumeRight=volumeLeft+10*volumeStep;
+constexpr int volumeTop=38, soundRowHeight=44, soundRowsTop=navTop-3*soundRowHeight;
 
 struct Aircraft {
   char hex[9]{}, callsign[10]{}, registration[13]{}, type[7]{};
@@ -40,7 +41,7 @@ struct Traffic {
 struct Book;
 struct Photo;
 enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Sound, Photo, Intro };
-enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi, Confirm };
 
 struct AirportPicker {
   char query[25]{};

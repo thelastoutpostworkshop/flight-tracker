@@ -80,7 +80,7 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | `touch` | `{}` | Touchscreen navigation, selecting YQB, aircraft label taps, both About shortcuts, volume, mute, independent sound switches, replay and skip |
 | `cards` | `{}` | Swipes, opening and closing a full-screen photo, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
 | `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks mDNS startup, a fresh session key, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
-| `station` | `{}` | Writes YQB, Imperial units, 70% volume and a disabled intro sound to temporary preference keys, reopens and verifies the records, then removes the keys |
+| `station` | `{}` | Writes YQB, Imperial units, 70% volume and disabled intro and confirmation sounds to temporary preference keys, reopens and verifies the records, then removes the keys |
 | `media` | `{}` | Decodes a 16 × 16 synthetic JPEG and checks the RGB565 pixels entirely offline |
 | `media` | `{"live":true}` | Requests a fixed public example route and thumbnail, checks route geometry, decoding and credit, and reports the byte count. Requires the live feed. Limited to one request per minute |
 | `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
@@ -108,9 +108,11 @@ Maker Workshop sends each command as one newline-terminated AMW v1 JSON request 
 
 The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks airport shortcuts, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `400A0B` to Airport-Data. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
 
-A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for both sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
+A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for all three sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
 
-The `options-v3` record adds the speaker level and intro switch to the existing 29-byte settings. When upgrading, the loader reads the prior `options-v2` or `options-v1` record and honors the separate `intro-sound` switch, even if no other options were saved. The next settings save writes the new record. Tests use temporary keys and leave user preferences intact.
+The 32-byte `options-v4` record adds the confirmation switch to the `options-v3` preferences, preserving the previous volume and intro settings. The loader also reads `options-v2` and `options-v1` and honors their separate `intro-sound` switch. The next save writes the new record. Tests use temporary keys and leave user preferences intact.
+
+Successful favorite, Watch and airport changes share a 48 ms tone with a soft attack and falling pitch. The confirmation switch starts enabled. It works independently of flight alerts and the intro, and respects the master volume. The touchscreen plays the tone when the switch is turned on so you can listen without changing a favorite.
 
 The network worker scales the decoded JPEG into a 128 × 72 tile and a 480 × 272 view in PSRAM, preserving the aspect ratio. The full-screen view adds 255 KiB to each of at most three photo slots. The phone uses its existing JPEG. A phone lookup skips the slot currently enlarged on the tracker. Both views use the original thumbnail and keep the photographer credit visible.
 
@@ -119,6 +121,12 @@ The network worker scales the decoded JPEG into a 128 × 72 tile and a 480 × 27
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
 
 ## v1.3.0 verification record
+
+### Cabin welcome and confirmation sounds
+
+Maker Workshop installed build `b2fc3109e` on COM8. The running build matched the compiled ELF. The application occupies 2,814,928 bytes, leaving 1,117,232 bytes in the factory partition. The board restored 10 sightings and the previous 100% volume. The intro queued 48,000 samples and rendered 47 frames in 3.054 seconds.
+
+All eight serial requests passed, including 1,025 touch checks, 254 flight card checks and the temporary audio settings round trip. The dashboard test kept Wi-Fi connected. The desktop suite passed 63 screen comparisons, nine QR checks and tests for silent endings and mute. Simulated I2S playback checked consecutive replays, mid-note skips and the confirmation samples. The physical speaker still needs a listening check for the reported end click.
 
 ### Sunrise, volume and full-screen aircraft photos
 

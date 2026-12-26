@@ -36,7 +36,12 @@ void testWeb() {
   assert(decodeOptions(restored,raw,sizeof raw,false) && restored.volume==10 && restored.introSound);
   raw[offsetof(Options,volume)]=0;
   raw[offsetof(Options,introSound)]=0;
-  assert(decodeOptions(restored,raw,sizeof raw) && !restored.volume && !restored.introSound);
+  raw[offsetof(Options,confirmSound)]=0;
+  assert(decodeOptions(restored,raw,v3Size) && !restored.volume && !restored.introSound && restored.confirmSound);
+  assert(decodeOptions(restored,raw,sizeof raw) && !restored.volume && !restored.introSound && !restored.confirmSound);
+  raw[offsetof(Options,confirmSound)]=2;
+  assert(!decodeOptions(restored,raw,sizeof raw));
+  raw[offsetof(Options,confirmSound)]=1;
   raw[offsetof(Options,introSound)]=2;
   assert(!decodeOptions(restored,raw,sizeof raw));
   memcpy(raw,&o,sizeof raw);

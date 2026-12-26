@@ -13,9 +13,10 @@ struct Options {
   uint8_t category=0, retention=1;
   bool autoZoom=false, french=false, eastern=true;
   char watch[7]{};
-  // Keep the v2 prefix intact. The speaker level is shared by both sounds.
+  // Keep earlier preferences as a prefix. All sounds share one volume.
   uint8_t volume=5;  // 0 mutes, 1..10 = 10..100 percent
   bool introSound=true;
+  bool confirmSound=true;
   bool meters() const { return metric==1; }
   bool imperial() const { return metric==2; }
   float distanceFactor() const { return meters()?1.852f:imperial()?1.15077945f:1.f; }

@@ -85,17 +85,25 @@ void loadBook() {
   }
 }
 
+void confirmChange() {
+  if (ui.options.confirmSound && ui.options.volume && !playConfirmation(ui.options.volume))
+    ui.announce(ui.options.french?"Son indisponible":"Speaker unavailable");
+}
+
 void saveFavorites() {
   if (!ui.book) return;
   auto& favorites=ui.book->favorites;
   Preferences p;
   if (!p.begin("flight-tracker",false) || p.putBytes("favorites",&favorites,sizeof favorites)!=sizeof favorites)
     ui.announce("Could not save favorites");
+  else confirmChange();
 }
 
-void flushOptions() {
-  if (optionsDirty && !saveOptions(ui.options)) ui.announce("Settings save failed");
+bool flushOptions() {
+  bool saved=!optionsDirty || saveOptions(ui.options);
+  if (!saved) ui.announce("Settings save failed");
   optionsDirty=false;
+  return saved;
 }
 
 void light() {
@@ -421,6 +429,7 @@ void applyDashboard() {
   if (!portal::takeSettings(next,options)) return;
   bool moved=next.center.lat!=settings.center.lat || next.center.lon!=settings.center.lon ||
              strcmp(next.label,settings.label);
+  bool watchChanged=strcmp(options.watch,ui.options.watch)!=0;
   settings=next;
   if (ui.options.zoom!=options.zoom || ui.options.autoZoom!=options.autoZoom) {
     ui.home();
@@ -440,6 +449,7 @@ void applyDashboard() {
   cancelSetup();
   if (moved) relocate(settings.center,settings.label,millis());
   ui.announce(ui.options.french?"Réglages enregistrés":"Settings saved");
+  if (moved || watchChanged) confirmChange();
 }
 
 void diagnostics() {
@@ -560,6 +570,11 @@ void tick() {
     lastTouch=now;
     Action action=pollTouch();
     if (action!=Action::None) { ++taps; needsDraw=true; }
+    if (action==Action::Confirm) {
+      // Save Watch changes and enabling confirmation sounds before feedback.
+      optionsDirty=true;
+      if (flushOptions()) confirmChange();
+    }
     if (action==Action::Save || action==Action::Preview) {
       if (configured && ui.book && appliedRetention!=ui.options.retention) {
         appliedRetention=ui.options.retention;
@@ -582,9 +597,11 @@ void tick() {
         center={a.lat,a.lon};
         name=a.code();
       }
+      bool changed=center.lat!=ui.origin.lat || center.lon!=ui.origin.lon || strcmp(name,ui.label);
       bool saved=name[0] && saveStation(settings,action==Action::TrackHome?"":name);
       relocate(center,name,now);
       if (!saved) ui.announce(ui.options.french?"Aéroport non enregistré":"Airport not saved");
+      else if (changed) confirmChange();
     } else if (action==Action::StartLive) {
       if (portal::liveOpen() || portal::startLive(ui)) {
         ui.liveIP=portal::liveHost();
