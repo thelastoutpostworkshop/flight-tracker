@@ -53,7 +53,7 @@ def main():
         if args.live:
             result = subprocess.check_output([*command, "--locate", args.live], cwd=ROOT, text=True)
             lat, lon = result.split()
-            request = urllib.request.Request(FEED.format(lat, lon), headers={"User-Agent": "FlightTracker/1.1 (desktop)"})
+            request = urllib.request.Request(FEED.format(lat, lon), headers={"User-Agent": "FlightTracker/1.2 (desktop)"})
             source = folder / "response.json"
             with urllib.request.urlopen(request, timeout=20) as response:
                 source.write_bytes(response.read(512 * 1024 + 1))

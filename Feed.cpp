@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 
@@ -45,6 +46,48 @@ double number(JsonVariantConst value, double fallback = NAN) {
   return std::isfinite(n) ? n : fallback;
 }
 
+float reading(JsonVariantConst field,double low,double high) {
+  double n=number(field);
+  return n>=low && n<=high ? float(n):NAN;
+}
+
+void equipment(JsonObjectConst report,Aircraft& a) {
+  const char* owner=report["ownOp"];
+  if (owner) {
+    size_t n=0;
+    while (*owner && n<sizeof a.owner-1) {
+      unsigned char c=*owner++;
+      if (c>=32 && c<127 && (c!=' ' || (n && a.owner[n-1]!=' '))) a.owner[n++]=c;
+    }
+    while (n && a.owner[n-1]==' ') --n;
+    a.owner[n]=0;
+  }
+  auto field=report["year"];
+  int year=field.is<int>() ? field.as<int>() : 0;
+  if (const char* s=field.as<const char*>(); s && strlen(s)==4 && strspn(s,"0123456789")==4)
+    year=atoi(s);
+  if (year>=1903 && year<=2100) a.year=year;
+  const char* sq=report["squawk"];
+  if (sq && strlen(sq)==4 && strspn(sq,"01234567")==4) strcpy(a.squawk,sq);
+  copyLabel(a.emergency,report["emergency"]);
+  copyLabel(a.source,report["type"]);
+  a.geometric=reading(report["alt_geom"],-2000,100000);
+  a.selectedAltitude=reading(report["nav_altitude_mcp"],-2000,100000);
+  if (!std::isfinite(a.selectedAltitude)) a.selectedAltitude=reading(report["nav_altitude_fms"],-2000,100000);
+  a.heading=reading(report["true_heading"],0,360);
+  a.magHeading=reading(report["mag_heading"],0,360);
+  a.selectedHeading=reading(report["nav_heading"],0,360);
+  a.ias=reading(report["ias"],0,3000);
+  a.tas=reading(report["tas"],0,5000);
+  a.mach=reading(report["mach"],0,10);
+  a.roll=reading(report["roll"],-180,180);
+  a.windDir=reading(report["wd"],0,360);
+  a.windSpeed=reading(report["ws"],0,500);
+  a.oat=reading(report["oat"],-120,70);
+  a.rssi=reading(report["rssi"],-200,0);
+  a.qnh=reading(report["nav_qnh"],800,1100);
+}
+
 void addReport(JsonObjectConst report, Center center, Traffic& out) {
   if (report["ground"] == true || report["alt_baro"] == "ground") return;
   const char* hex = report["hex"];
@@ -71,6 +114,7 @@ void addReport(JsonObjectConst report, Center center, Traffic& out) {
   if (a.track < 0 || a.track >= 360) a.track = NAN;
   if (a.altitude < -2000 || a.altitude > 150000) a.altitude = NAN;
   if (std::abs(a.rate) > 100000) a.rate = NAN;
+  equipment(report,a);
   out.add(a, center);
 }
 
@@ -124,7 +168,10 @@ const char* parseFeed(const char* json, size_t length, Center center, Traffic& o
 #endif
   JsonObject wanted = filter["ac"][0].to<JsonObject>();
   for (const char* key : {"hex", "flight", "r", "t", "desc", "lat", "lon", "seen_pos", "seen",
-                          "alt_baro", "alt_geom", "ground", "gs", "track", "baro_rate", "geom_rate"})
+                          "alt_baro", "alt_geom", "ground", "gs", "track", "baro_rate", "geom_rate",
+                          "ownOp","year","squawk","emergency","type","nav_altitude_mcp","nav_altitude_fms",
+                          "true_heading","mag_heading","nav_heading","ias","tas","mach","roll","wd","ws",
+                          "oat","rssi","nav_qnh"})
     wanted[key] = true;
   if (filter.overflowed()) return "Low memory";
   BodyReader input{json, json + length};
@@ -154,7 +201,7 @@ const char* fetchFeed(Center center, Traffic& out) {
            center.lat, center.lon);
   esp_http_client_config_t config{};
   config.url = url;
-  config.user_agent = "FlightTracker/1.1 (ESP32-S3)";
+  config.user_agent = "FlightTracker/1.2 (ESP32-S3)";
   config.crt_bundle_attach = esp_crt_bundle_attach;
   config.disable_auto_redirect = true;
   config.timeout_ms = 7000;

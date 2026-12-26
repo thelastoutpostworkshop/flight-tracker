@@ -18,6 +18,12 @@ struct Aircraft {
   double lat = 0, lon = 0;
   float altitude = NAN, speed = NAN, track = NAN, rate = NAN, seen = 0;
   float distance = 0, east = 0, north = 0;  // nautical miles from the station
+  // Optional live fields. Keep missing readings distinct from real zeroes.
+  char owner[61]{}, squawk[5]{}, emergency[16]{}, source[15]{};
+  uint16_t year=0;
+  float geometric=NAN, selectedAltitude=NAN, heading=NAN, magHeading=NAN, selectedHeading=NAN;
+  float ias=NAN, tas=NAN, mach=NAN, roll=NAN, windDir=NAN, windSpeed=NAN, oat=NAN;
+  float rssi=NAN, qnh=NAN;
 };
 
 struct Traffic {

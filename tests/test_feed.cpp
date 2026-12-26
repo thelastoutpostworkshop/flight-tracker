@@ -50,6 +50,20 @@ void testFeed() {
   assert(traffic.count == 1 && std::strlen(a.callsign) < sizeof(a.callsign));
   assert(std::isnan(a.speed) && std::isnan(a.altitude) && std::isnan(a.track) && std::isnan(a.rate));
 
+  assert(!parse(R"({"ac":[{"hex":"abcd01","lat":45,"lon":-73,"year":"2014","ownOp":"  Test Air   Inc. ",
+    "type":"adsb_icao","emergency":"none","squawk":"0431","nav_altitude_mcp":33000,
+    "true_heading":91,"mag_heading":103,"nav_heading":93,"alt_geom":31231,"ias":282,"tas":437,
+    "mach":0.76,"wd":0,"ws":0,"oat":-47,"rssi":-11.5,"roll":-2.5,"nav_qnh":1013.2}]})"));
+  assert(a.year==2014 && !strcmp(a.owner,"Test Air Inc.") && !strcmp(a.squawk,"0431"));
+  assert(!strcmp(a.emergency,"NONE") && !strcmp(a.source,"ADSB_ICAO"));
+  assert(a.geometric==31231 && a.selectedAltitude==33000 && a.heading==91 && a.magHeading==103 && a.selectedHeading==93);
+  assert(a.ias==282 && a.tas==437 && a.mach==.76f && a.roll==-2.5f && a.rssi==-11.5f);
+  assert(a.windDir==0 && a.windSpeed==0 && a.oat==-47 && a.qnh==1013.2f);
+  assert(!parse(R"({"ac":[{"hex":"abcd02","lat":45,"lon":-73,"year":2020,"nav_altitude_fms":4000,
+    "squawk":"8888","wind":true,"mach":-1,"rssi":20,"oat":"unknown","tas":false,"wd":400,"ws":-8}]})"));
+  assert(a.year==2020 && a.selectedAltitude==4000 && !a.squawk[0] && !a.owner[0]);
+  assert(std::isnan(a.mach) && std::isnan(a.rssi) && std::isnan(a.oat) && std::isnan(a.tas));
+  assert(std::isnan(a.windDir) && std::isnan(a.windSpeed));
   for (const char* invalid : {"", "{}", "[]", "<html>", "{\"ac\":null}", "{\"ac\":{}}",
                               "{\"ac\":[false]}", "{\"ac\":[null]}", "{\"ac\":[1]}",
                               "{\"ac\":[}]", "{\"ac\":[]}{}", "{\"ac\":[]}bad"}) {
