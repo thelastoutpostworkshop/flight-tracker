@@ -32,7 +32,7 @@ def build(include):
     subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
                     "-I", str(include), "Airports.cpp", "tests/airports.cpp", "tests/serial.cpp", "tests/station.cpp", "Traffic.cpp", "Feed.cpp", "Screen.cpp",
                     "tests/connection.cpp", "tests/recovery.cpp", "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp", "ZoomTest.cpp",
-                    "Photos.cpp", "tests/photos.cpp", "CardTest.cpp", "Details.cpp",
+                    "Photos.cpp", "tests/photos.cpp", "CardTest.cpp", "Details.cpp", "Qr.cpp",
                     "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",
                     "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "-lz", "-o", target],
                    cwd=ROOT, check=True)
@@ -48,6 +48,7 @@ def main():
     args = parser.parse_args()
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
+    subprocess.run([sys.executable, "tools/live_page.py", "--check"], cwd=ROOT, check=True)
     command = build(args.arduinojson.resolve())
     with tempfile.TemporaryDirectory(dir=out) as temp:
         folder = Path(temp)

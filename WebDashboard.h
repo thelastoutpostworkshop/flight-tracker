@@ -79,11 +79,12 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 #pages button:disabled{opacity:.45}#pages{gap:.25rem;margin:.4rem 0}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#69e6ce" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8"/><path d="M16 16L26 6"/></svg>
-<h1>Flight Tracker</h1><span>v1.2.0</span></header>
-<nav><button aria-pressed="true" id="settingsTab">Settings</button><button aria-pressed="false" id="firmwareTab">Firmware</button></nav>
+<h1>Flight Tracker</h1><span>v1.2.2</span></header>
+<nav id="sections"><button aria-pressed="true" id="settingsTab">Settings</button><button aria-pressed="false" id="firmwareTab">Firmware</button></nav>
+<p id="lanNote" hidden></p>
 <form id="setup" method="post" action="/save" autocomplete="off">
 <input type="hidden" name="token" value="@token">
-<details open>
+<details open id="network">
 <summary>Wi-Fi</summary>
 <label class="check"><input type="checkbox" name="keep">@keep</label>
 <div id="wifi">
@@ -205,6 +206,7 @@ check('display','autoDim','Dim automatically at night');
 check('spotting','alerts','Aircraft alerts');
 check('spotting','sound','Audible alerts');
 function setNetwork(){
+  if(cfg.lan){f.keep.checked=true;return}
   $('wifi').hidden=f.ssid.disabled=f.pass.disabled=f.keep.checked;
   $('location').hidden=!paired && f.keep.checked;
   if($('location').hidden)closeSearch();
@@ -383,7 +385,7 @@ $('restore').onchange=async e=>{
     for(const k of ['lat','lon']) f[k].value=b[k].toFixed(6);
     for(const k of flags) f[k].checked=b[k];
     rangeLabels();
-    $('result').value=say('Review the restored settings, then save and restart.','Vérifiez les réglages, puis enregistrez et redémarrez.');
+    $('result').value=cfg.lan?say('Review the restored settings before saving.','Vérifiez les réglages avant de les enregistrer.'):say('Review the restored settings, then save and restart.','Vérifiez les réglages, puis enregistrez et redémarrez.');
   }catch{$('result').value=invalid}
 };
 setup.addEventListener('invalid',e=>{const section=e.target.closest('details');if(section)section.open=true},true);
@@ -391,18 +393,28 @@ function tab(firmware){
   setup.hidden=firmware; $('updates').hidden=!firmware;
   $('settingsTab').setAttribute('aria-pressed',!firmware); $('firmwareTab').setAttribute('aria-pressed',firmware);
 }
-$('settingsTab').onclick=()=>tab(false); $('firmwareTab').onclick=()=>tab(true);
+if(cfg.lan){
+  f.keep.hidden=true;setup.prepend(f.keep);
+  $('network').remove();$('sections').remove();$('updates').remove();
+  $('lanNote').hidden=false;
+  $('lanNote').textContent=say('To switch networks, tap Change Wi-Fi on the tracker.','Pour changer de réseau, touchez « Changer de Wi-Fi » sur l’appareil.');
+  setup.querySelector('.go').textContent=say('Save settings','Enregistrer les réglages');
+}else{
+  $('settingsTab').onclick=()=>tab(false); $('firmwareTab').onclick=()=>tab(true);
+}
 setup.onsubmit=async e=>{
   e.preventDefault();
   const button=setup.querySelector('.go');
   button.disabled=true; $('saved').value=say('Saving…','Enregistrement…');
   try{
+    if(cfg.lan)f.keep.checked=true;
     const res=await fetch('/save',{method:'POST',body:new URLSearchParams(new FormData(setup))});
     const result=await res.text();
-    $('saved').value=res.ok?say(result,'Enregistré. Redémarrage… Reconnectez votre téléphone au réseau habituel.'):result;
+    $('saved').value=res.ok?say(result,cfg.lan?'Réglages enregistrés. L’appareil reste connecté.':'Enregistré. Redémarrage… Reconnectez votre téléphone au réseau habituel.'):result;
     button.disabled=res.ok;
   }catch{$('saved').value=say('Connection lost. Check the tracker.','Connexion perdue. Vérifiez l’appareil.');button.disabled=false}
 };
+if(!cfg.lan){
 const form=$('update'), state=$('state'), meter=form.querySelector('progress');
 function progress(n){
   meter.hidden=false;meter.value=n;
@@ -431,6 +443,7 @@ form.onsubmit=async e=>{
     }
   }catch(error){state.value=error.message+say(' Check the tracker.',' Vérifiez l’appareil.');button.disabled=$('settingsTab').disabled=false}
 };
+}
 if(cfg.french){
   document.documentElement.lang='fr-CA';
   const fr={
@@ -481,8 +494,8 @@ constexpr char livePage[] = R"VIEW(<!doctype html>
 header{padding:1.1rem 0}h1,h2,p{margin:0}h1{font-size:1.25rem}h2{font-size:1.05rem}
 b,strong{color:var(--mint)}small,span,label,p{color:var(--mute);font-size:.87rem}button,input{font:inherit;color:inherit;border-radius:.65rem;padding:.75rem;border:1px solid var(--edge);background:var(--bg);width:100%}
 input{min-width:0}button{cursor:pointer;font-weight:650;touch-action:manipulation}button:focus-visible,input:focus-visible{outline:2px solid var(--gold)}
-article,form{background:var(--panel);padding:1rem;border-radius:1rem}form{max-width:25rem;margin:9vh auto 0;display:grid;gap:1rem}
-form input{font-size:1.5rem;letter-spacing:.25em;text-align:center;margin-top:.4rem}form button{background:var(--mint);color:#052134;border:0}
+article{background:var(--panel);padding:1rem;border-radius:1rem}#login{max-width:25rem;margin:9vh auto 0;display:grid;gap:.85rem;padding:1.4rem}
+#title{color:var(--mint);font-size:1.3rem}#intro{font-size:1rem;color:var(--ink)}
 output{color:var(--gold)}output:empty{display:none}.top{border-bottom:1px solid var(--edge);padding:0 0 .8rem}
 main{display:grid;gap:1.5rem;margin-top:1rem}svg{width:100%;display:block;margin:auto;max-height:45vh;touch-action:manipulation}
 svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:pointer}
@@ -503,8 +516,14 @@ svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:poin
 #hero img{display:block;width:100%;border-radius:.5rem}
 #hero a{color:var(--mute);font-size:.73rem;display:block}
 #flight{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.25rem}
-#flight div:last-child{text-align:right}
-#flight b{font-size:1.15rem}
+#flight button{padding:.38rem;min-height:3.5rem;height:100%;border-color:#40756f}
+#flight button:hover{background:#153b44}
+#flight b{font-size:1.15rem}#flight b:after{content:" ›"}
+#flight small{font-weight:450}
+dialog{width:min(92%,23rem);background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:1rem;overflow-wrap:anywhere}
+dialog::backdrop{background:#020c18bf}
+dialog p{margin:.65rem 0 1rem}dialog button{margin-top:.5rem}
+#send{color:#052134;background:var(--mint)}#send:disabled{opacity:.65}
 #sheet svg{background:var(--bg);border-radius:.5rem;max-height:6.5rem}
 #note{font-size:.8rem;color:var(--mute)}
 #note:empty,#hero:empty{display:none}
@@ -522,12 +541,12 @@ main>*{min-width:0}
 @media(max-width:390px){#values{grid-template-columns:1fr 1fr}#rows button{font-size:.92rem;padding:.6rem}#rows button span{font-size:.8rem}}
 </style>
 <header><h1>Flight Tracker</h1><button hidden id="lock"></button></header>
-<form id="login" autocomplete="off">
+<article id="login">
 <h2 id="title"></h2>
 <p id="intro"></p>
-<label><span id="hint"></span><input id="pin" type="text" inputmode="numeric" minlength="8" maxlength="8" pattern="[0-9]{8}" required autocomplete="off" placeholder="00000000"></label>
-<button id="connect"></button><output role="status" id="warning"></output>
-</form>
+<output role="status" id="warning"></output>
+<p id="approvalHint"></p>
+</article>
 <section hidden id="view">
 <div class="row top"><b id="location"></b><span id="age"></span></div>
 <main>
@@ -550,21 +569,37 @@ main>*{min-width:0}
 </main>
 <footer><small id="expiry"></small></footer>
 </section>
+<dialog id="airport" aria-labelledby="place" aria-describedby="approval">
+<h2 id="place"></h2><p id="approval" role="status"></p>
+<button id="send"></button><button id="dismiss"></button>
+</dialog>
 <script>
 const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t;
-let fr=navigator.language.startsWith('fr'), code='', chosen='', data=null, timer, expiry, epoch=0;
+let fr=navigator.language.startsWith('fr'), code='', chosen='', data=null, timer, expiry, polling, epoch=0;
 const say=(en,frText)=>fr?frText:en;
 function login(message=''){
   closeDetails();++epoch;code='';data=null;chosen='';clearTimeout(timer);clearTimeout(expiry);
-  $('pin').value='';$('search').value='';$('connect').disabled=false;
+  polling?.abort();$('search').value='';
   $('view').hidden=$('lock').hidden=true;$('login').hidden=false;
   for(const id of ['rows','blips','values','callsign','identity','location']) $(id).replaceChildren();
   document.documentElement.lang=fr?'fr-CA':'en';
-  put('title',say('Live radar','Radar en direct'));
-  put('intro',say('Enter the code on your tracker. Use a trusted Wi-Fi network. This local view is read-only.','Entrez le code de votre appareil sur un réseau Wi-Fi de confiance. Cette vue est en lecture seule.'));
-  put('hint',say('8-digit code','Code à 8 chiffres'));
-  put('connect',say('View traffic','Voir le trafic'));
+  put('title',say('Scan the QR code','Scannez le code QR'));
+  $('intro').hidden=false;
+  put('intro',say('Join the same trusted Wi-Fi network as the tracker. On the tracker, open More → Live and scan the QR code with your phone.','Connectez votre téléphone au même réseau Wi-Fi de confiance que l’appareil. Sur l’appareil, ouvrez Plus → Direct et scannez le code QR avec votre téléphone.'));
+  put('approvalHint',say('Airport requests need approval on the tracker.','Confirmez les demandes de suivi sur l’appareil.'));
   put('warning',message);
+}
+function scan(){
+  const token=location.hash.slice(1);
+  if(location.hash)history.replaceState(null,'','/');
+  login();
+  if(!/^[a-f0-9]{24}$/.test(token)){
+    if(token)put('warning',say('Invalid link. Scan again.','Lien invalide. Scannez à nouveau.'));
+    return;
+  }
+  code=token;$('intro').hidden=true;
+  put('title',say('Connecting…','Connexion…'));
+  poll(epoch);
 }
 function el(tag,t){
   const node=document.createElement(tag);node.textContent=t;return node;
@@ -581,6 +616,7 @@ const distance=n=>!Number.isFinite(n)?'—':scaled(n).toFixed(1)+(metric()?' km'
 let opened='',tab=0,extra=null,photo='',detailReq;
 const tabs=$('tabs'),sheet=$('sheet'),hero=$('hero'),grid=$('values');
 function closeDetails(){
+  dismiss();
   detailReq?.abort();detailReq=extra=start=null;opened='';tab=0;photoReset();
   hero.replaceChildren();grid.replaceChildren();put('note','');
 }
@@ -591,8 +627,9 @@ function photoReset(){
 let start;
 const card=$('detail');
 card.onpointerdown=e=>{
-  if(opened && e.isPrimary && !e.target.closest('button,a')){
-    start=[e.clientX,e.clientY];card.setPointerCapture(e.pointerId);
+  const airport=e.target.closest('#flight button');
+  if(opened && e.isPrimary && (airport||!e.target.closest('button,a'))){
+    start=[e.clientX,e.clientY];(airport||card).setPointerCapture(e.pointerId);
   }else start=null;
 };
 card.onpointercancel=()=>start=null;
@@ -665,13 +702,58 @@ function cell(title,value,wide=false){
   if(wide)n.className='wide';
   n.append(el('small',title),String(value??'—')||'—');grid.append(n);
 }
+const dialog=$('airport'),send=$('send');
+let request;
+function dismiss(){
+  if(!request)return;
+  request.controller?.abort();clearTimeout(request.timeout);
+  const trigger=$(request.end);
+  request=null;dialog.close();trigger?.focus({preventScroll:true});
+  put('place','');put('approval','');put('send','');
+}
+$('dismiss').onclick=dismiss;
+dialog.oncancel=e=>{e.preventDefault();dismiss()};
+function offer(d,end){
+  const id=d[end];
+  request={end,from:d.from,to:d.to,body:new URLSearchParams({hex:d.hex,callsign:d.callsign,code:id})};
+  put('place',[id,d[end+'Name']].filter(Boolean).join(' · '));
+  put('approval',say('After sending, tap “Track airport” on the tracker within 30 seconds.','Après l’envoi, touchez « Suivre cet aéroport » sur l’appareil dans les 30 secondes.'));
+  put('send',say('Send '+id+' to tracker','Envoyer '+id+' à l’appareil'));
+  put('dismiss',say('Cancel','Annuler'));
+  send.hidden=send.disabled=false;dialog.showModal();
+}
+send.onclick=async()=>{
+  const r=request;
+  if(!r||send.disabled)return;
+  send.disabled=true;
+  put('approval',say('Sending…','Envoi…'));
+  put('dismiss',say('Close','Fermer'));
+  r.controller=new AbortController();
+  const timeout=setTimeout(()=>r.controller.abort(),6000);
+  let status;
+  try{
+    status=(await fetch('/airport',{method:'POST',headers:{'X-View-Code':code},body:r.body,signal:r.controller.signal})).status;
+  }catch{}finally{clearTimeout(timeout)}
+  if(request!==r)return;
+  if(status===403)return login(say('Session ended.','Session terminée.'));
+  if(status===202){
+    put('approval',say('Confirm on tracker · Tap “Track airport” within 30 seconds.','Confirmez sur l’appareil · Touchez « Suivre cet aéroport » dans les 30 secondes.'));
+    r.timeout=setTimeout(dismiss,30000);
+  }else if(status===404)put('approval',say('Airport not found.','Aéroport introuvable.'));
+  else{
+    put('approval',status===409?say('Open Radar or Live on the tracker and try again.','Ouvrez Radar ou Direct sur l’appareil et réessayez.'):say('Request unavailable. Check the tracker.','Demande indisponible. Vérifiez l’appareil.'));
+    send.disabled=false;
+  }
+  if(send.disabled){send.hidden=true;$('dismiss').focus()}
+};
 function flight(d){
   if(d.from&&d.to){
     const line=el('div','');line.id='flight';
-    const place=(code,name)=>{
-      const v=el('div','');v.append(el('b',code),el('small',name||''));return v;
+    const place=end=>{
+      const v=el('button','');v.id=end;v.setAttribute('aria-haspopup','dialog');
+      v.append(el('b',d[end]),el('small',d[end+'Name']||''));v.onclick=()=>offer(d,end);return v;
     };
-    line.append(place(d.from,d.fromName),el('small','→'),place(d.to,d.toName));hero.append(line);
+    line.append(place('from'),el('small','→'),place('to'));hero.append(line);
     if(Array.isArray(d.path)&&d.path.length>1){
       const map=svg('svg',{viewBox:'0 0 320 92'},hero);
       const xy=([x,y])=>[14+x*292,12+y*68];
@@ -695,6 +777,8 @@ function panel(){
   const p=data?.planes.find(r=>r[0]===chosen);
   if(!p)return;
   const [id,call,reg,type,e,n,alt,spd,track,rate,dist]=p,d=extra||{};
+  if(request&&(tab!==1||d.from!==request.from||d.to!==request.to))dismiss();
+  const focused=document.activeElement.closest('#flight button')?.id;
   put('callsign',call);put('identity',[d.flightNumber,type,reg||id].filter(Boolean).join(' · '));
   hero.replaceChildren();grid.replaceChildren();put('note','');
   tabs.hidden=$('collapse').hidden=!opened;$('more').hidden=!!opened;
@@ -742,6 +826,7 @@ function panel(){
     cell(say('Category','Catégorie'),fr?({Cargo:'Fret',General:'Privé',Helicopter:'Hélicoptère',Other:'Autre'})[d.category]||d.category:d.category);
   }
   if(!extra||!extra.hex)put('note',!extra?say('Loading…','Chargement…'):say('Details unavailable','Détails indisponibles'));
+  if(focused)$(focused)?.focus({preventScroll:true});
 }
 
 function render(){
@@ -775,16 +860,17 @@ function render(){
 }
 async function poll(id){
   const controller=new AbortController(), abort=setTimeout(()=>controller.abort(),5000);
+  polling=controller;
   try{
     const response=await fetch('/traffic',{headers:{'X-View-Code':code},cache:'no-store',signal:controller.signal});
     if(id!==epoch)return;
-    if(response.status===403)return login(say('Check the code or reopen Live on the tracker.','Vérifiez le code ou rouvrez le radar sur l’appareil.'));
+    if(response.status===403)return login(say('Session ended. Scan again.','Session terminée. Scannez à nouveau.'));
     if(!response.ok)throw Error();
     const result=await response.json();
     if(id!==epoch)return;
     data=result;fr=data.fr;
     document.documentElement.lang=fr?'fr-CA':'en';
-    $('view').hidden=$('lock').hidden=false;$('login').hidden=true;$('pin').value='';
+    $('view').hidden=$('lock').hidden=false;$('login').hidden=true;
     put('lock',say('Lock view','Verrouiller'));put('west',fr?'O':'W');
     $('search').placeholder=say('Filter','Filtrer');$('search').setAttribute('aria-label',$('search').placeholder);
     put('location',data.label+'   /   '+distance(data.range));
@@ -794,12 +880,12 @@ async function poll(id){
     clearTimeout(expiry);expiry=setTimeout(()=>login(say('Session ended.','Session terminée.')),data.expires*1000);
     timer=setTimeout(()=>poll(id),5000);
   }catch{if(id===epoch)login(say('Tracker offline or session ended.','Appareil hors ligne ou session terminée.'))}
-  finally{clearTimeout(abort)}
+  finally{clearTimeout(abort);if(polling===controller)polling=null}
 }
 $('search').oninput=render;
-$('login').onsubmit=e=>{e.preventDefault();code=$('pin').value;$('connect').disabled=true;poll(++epoch)};
 $('lock').onclick=()=>login();
 window.addEventListener('pagehide',()=>login());
-login();
+window.addEventListener('hashchange',scan);
+scan();
 </script></html>)VIEW";
 } // namespace tracker::portal

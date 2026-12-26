@@ -31,7 +31,7 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 namespace tracker {
 namespace {
-constexpr char version[] = "1.2.0";
+constexpr char version[] = "1.2.2";
 constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -134,6 +134,7 @@ struct Result {
 QueueHandle_t jobs, results;
 bool busy, discardResult;
 int setupAirport=-1;
+bool setupPaired=false;
 void networkTask(void*) {
   for (;;) {
     Job job;
@@ -364,9 +365,10 @@ void live(uint32_t now) {
 void display(uint32_t now) {
   if (ui.page==Page::Setup) {
     const char* wait = setupFailed ? "Could not start Wi-Fi" : "Starting setup...";
+    ui.setupCancelOnly=!setupOpen || portal::progress()>=0 || portal::error();
     drawSetup(pixels,setupOpen ? portal::name() : nullptr,setupOpen ? portal::password() : wait,
               now-setupStart<setupMs ? int((setupMs-(now-setupStart)+999)/1000) : 0,
-              portal::progress(),portal::error(),ui.options.french);
+              portal::progress(),portal::error(),ui);
   } else draw(pixels,ui);
   lcd.draw16bitRGBBitmap(0,0,pixels,width,height);
   ++frames;
@@ -375,13 +377,50 @@ void display(uint32_t now) {
 }
 
 void cancelSetup() {
-  if (setupOpen || setupFailed) {
-    portal::end();
-    join();
+  if (setupOpen || setupFailed) portal::end();
+  setupOpen=setupFailed=false;
+  ui.setupLan=ui.setupLink=ui.directIP=false;
+  ui.liveIP=ui.liveKey="";
+  ui.page=Page::Radar;
+  needsDraw=true;
+}
+
+void relocate(Center center,const char* name,uint32_t now) {
+  if (!*name || !ui.setStation(center,name)) return;
+  // The worker may still own a buffer from the previous tracking location.
+  discardResult=busy;
+  for (auto& entry:recent) entry=Lookup{};
+  for (auto& entry:pictures) entry.hex[0]=0;
+  ui.photo=nullptr;
+  *phoneHex=0;
+  connection.relocate(now);
+}
+
+void applyDashboard() {
+  Settings next;
+  Options options;
+  if (!portal::takeSettings(next,options)) return;
+  bool moved=next.center.lat!=settings.center.lat || next.center.lon!=settings.center.lon ||
+             strcmp(next.label,settings.label);
+  settings=next;
+  if (ui.options.zoom!=options.zoom || ui.options.autoZoom!=options.autoZoom) {
+    ui.home();
+    ui.preciseNM=ui.zoomFrom=0;
+    ui.fitZoom=options.zoom;
   }
-  setupOpen = setupFailed = false;
-  ui.page = Page::Radar;
-  needsDraw = true;
+  ui.options=options;
+  if (ui.book) {
+    strcpy(ui.book->watch,options.watch);
+    if (appliedRetention!=options.retention) {
+      appliedRetention=options.retention;
+      journal::tick(*ui.book,appliedRetention,ui.now);
+      ui.logStart=ui.collectionStart=0;
+    }
+  }
+  ui.filter();
+  cancelSetup();
+  if (moved) relocate(settings.center,settings.label,millis());
+  ui.announce(ui.options.french?"Réglages enregistrés":"Settings saved");
 }
 
 void diagnostics() {
@@ -483,8 +522,11 @@ void tick() {
   if (!pixels) { Serial.println("[boot] Check LCD and PSRAM profile"); delay(3000); return; }
   if (portal::restarting()) {
     if (portal::tick()) {
-      if (configured && ui.book) journal::flush(*ui.book);
-      ESP.restart();
+      if (portal::onLan()) applyDashboard();
+      else {
+        if (configured && ui.book) journal::flush(*ui.book);
+        ESP.restart();
+      }
     }
     delay(3);
     return;
@@ -493,6 +535,7 @@ void tick() {
   time_t timeNow=time(nullptr);
   ui.clockReady=timeNow>=1735689600;
   ui.utc=ui.clockReady ? uint32_t(timeNow) : 0;
+  if (ui.phoneRequest() && (!portal::liveOpen() || WiFi.status()!=WL_CONNECTED)) ui.liveLeft=0;
   if (ui.advance(now)) needsDraw=true;
   receive(now);
   if (now-lastTouch>=10 && portal::progress()<50) {
@@ -522,21 +565,13 @@ void tick() {
         name=a.code();
       }
       bool saved=name[0] && saveStation(settings,action==Action::TrackHome?"":name);
-      if (name[0] && ui.setStation(center,name)) {
-        // An in-flight request owns a separate buffer and a copy of the
-        // previous origin. Wait for it to finish, then drop that response.
-        discardResult=busy;
-        for (auto& entry:recent) entry=Lookup{};
-        for (auto& entry:pictures) entry.hex[0]=0;
-        ui.photo=nullptr;
-        *phoneHex=0;
-        connection.relocate(now);
-      }
+      relocate(center,name,now);
       if (!saved) ui.announce(ui.options.french?"Aéroport non enregistré":"Airport not saved");
     } else if (action==Action::StartLive) {
       if (portal::liveOpen() || portal::startLive(ui)) {
         ui.liveIP=portal::liveHost();
-        ui.livePin=portal::liveCode();
+        ui.liveKey=portal::liveKey();
+        ui.directIP=!portal::named();
         ui.page=Page::Live;
       } else ui.announce(ui.options.french?"Connecter le Wi-Fi":"Connect to Wi-Fi first");
     } else if (action==Action::StopLive) {
@@ -546,9 +581,15 @@ void tick() {
       ui.liveLeft=0;
       flushOptions();
       setupAirport=ui.page==Page::AirportConfirm ? ui.picker.choice:-1;
+      ui.setupLan=configured && WiFi.status()==WL_CONNECTED;
+      ui.setupLink=ui.directIP=false;
       ui.page=Page::Setup;
       setupStart=now;
       display(now);
+    } else if (action==Action::ChangeWiFi) {
+      cancelSetup();
+      ui.page=Page::Setup;
+      setupStart=now=millis();
     } else if (action==Action::Cancel) {
       cancelSetup();
       now=millis();
@@ -556,17 +597,29 @@ void tick() {
   }
   if (optionsDirty && now-changedAt>=1200) flushOptions();
   if (ui.page==Page::Setup) {
-    if (!busy && !setupOpen && !setupFailed) {
-      setupOpen=portal::begin(settings,ui.options,setupAirport);
+    if ((ui.setupLan || !busy) && !setupOpen && !setupFailed) {
+      setupPaired=false;
+      setupOpen=portal::begin(settings,ui.options,setupAirport,ui.setupLan);
+      ui.directIP=!portal::named();
+      ui.liveIP=portal::name();
+      ui.liveKey=portal::setupKey();
       setupFailed=!setupOpen;
       needsDraw=true;
       setupStart=now=millis();
+    }
+    if (ui.setupLan) {
+      live(now);
+      journal::poll();
     }
     if (setupOpen) {
       int before=portal::progress();
       portal::tick();
       if (portal::progress()!=before) needsDraw=true;
       if (portal::restarting()) { display(millis()); return; }
+    }
+    if (setupOpen && !ui.setupLan && !setupPaired && WiFi.softAPgetStationNum()) {
+      setupPaired=ui.setupLink=true;
+      needsDraw=true;
     }
     if (portal::progress()>=0) setupStart=now;
     if (now-setupStart>=setupMs) { cancelSetup(); now=millis(); }
@@ -578,9 +631,11 @@ void tick() {
     }
   } else {
     live(now);
+    const auto before=ui.page;
     portal::tickLive(ui);
+    if (before!=ui.page) needsDraw=true;
     ui.liveLeft=portal::liveSeconds();
-    if (ui.page==Page::Live && !ui.liveLeft) {
+    if ((ui.page==Page::Live || ui.phoneRequest()) && !ui.liveLeft) {
       ui.page=Page::Radar;
       ui.announce(ui.options.french?"Partage terminé":"Sharing ended");
       needsDraw=true;

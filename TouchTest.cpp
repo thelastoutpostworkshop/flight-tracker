@@ -223,6 +223,46 @@ void TouchTest::run(uint16_t* frame) {
   v.page=Page::Setup;
   expect(tap(77,65)==Action::None);
   expect(tap(55,239)==Action::Cancel);
+
+  // Changing the address on a QR screen keeps the current network and session.
+  v.demo=false;
+  constexpr char key[]="0123456789abcdef01234567";
+  v.liveIP="192.168.1.42";
+  v.liveKey=key;
+  v.liveLeft=200;
+  v.page=Page::Live;
+  v.directIP=false;
+  auto addresses=[&](Page page) {
+    for (bool direct:{true,false}) {
+      expect(tap(120,190)==Action::Repaint && v.directIP==direct && v.page==page);
+    }
+  };
+  addresses(Page::Live);
+  expect(v.liveLeft==200 && !strcmp(v.liveKey,key) && !strcmp(v.liveIP,"192.168.1.42"));
+  expect(tap(50,245)==Action::Repaint && v.page==Page::Radar);
+  v.liveLeft=0;
+  v.liveKey=v.liveIP="";
+  v.page=Page::Setup;
+  v.setupLan=true;
+  v.directIP=false;
+  v.setupCancelOnly=true;
+  expect(tap(410,241)==Action::Cancel && tap(121,190)==Action::None);
+  v.setupCancelOnly=false;
+  addresses(Page::Setup);
+  expect(v.setupLan && tap(50,245)==Action::Cancel);
+  v.page=Page::Setup;
+  v.setupLan=true;
+  expect(tap(331,244)==Action::ChangeWiFi);
+
+  // The fallback hotspot has separate Wi-Fi and setup URL codes.
+  v.page=Page::Setup;
+  v.setupLan=v.setupLink=v.directIP=false;
+  expect(tap(120,190)==Action::None && !v.directIP && !v.setupLink);
+  expect(tap(330,245)==Action::Repaint && v.setupLink && !v.setupLan);
+  addresses(Page::Setup);
+  expect(v.setupLink && tap(330,245)==Action::Repaint && !v.setupLink && !v.setupLan);
+  expect(tap(50,245)==Action::Cancel);
+  v.demo=true;
   v.page=Page::Radar;
   v.sleeping=true;
   tap(172,248);

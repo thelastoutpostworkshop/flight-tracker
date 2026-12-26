@@ -37,7 +37,7 @@ struct Traffic {
 struct Book;
 struct Photo;
 enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live };
-enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi };
 
 struct AirportPicker {
   char query[25]{};
@@ -111,7 +111,8 @@ struct View {
   int statsTab=0, collectionStart=0;
   bool storage=false, shortLog=false;
   const char* liveIP="";
-  const char* livePin="";
+  const char* liveKey="";
+  bool setupLan=false,setupLink=false,directIP=false,setupCancelOnly=false;
   int liveLeft=0;
   int count() const { return total; }
   int cx() const { return page==Page::Full ? 240 : radarX; }

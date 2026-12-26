@@ -1,5 +1,6 @@
 #include "TouchTest.h"
 #include "Airports.h"
+#include "Details.h"
 #include "Screen.h"
 #include <cmath>
 #include <cstring>
@@ -194,5 +195,26 @@ void TouchTest::cards(uint16_t* frame) {
   v.update(sample);
   expect(v.count()==1 && !strcmp(v.at(0).hex,"DE0002") && fabsf(v.at(0).distance-1)<.01f);
   render();
+
+  // A phone can propose a route endpoint. A deliberate tap on the device
+  // is still required, even if the user was already pressing the screen.
+  if (!v.count()) return;
+  route();
+  const auto& plane=v.at(0);
+  auto request=[&]() { return proposeAirport(v,plane,&v.route,plane.callsign,"YUL"); };
+  v.page=Page::Live;
+  v.liveLeft=200;
+  v.advance(v.now+1000);
+  expect(!v.sleeping && request()==202 && v.phoneRequest());
+  expect(!strcmp(airports::get(v.picker.choice).code(),"YUL") && !strcmp(v.label,"YQB"));
+  expect(tap(330,245)==Action::None && v.phoneRequest());
+  expect(tap(50,245)==Action::Repaint && v.page==Page::Live && v.liveLeft==200);
+  expect(request()==409 && v.page==Page::Live);
+  expect(tap(50,245)==Action::Repaint && v.page==Page::Radar);
+  v.advance(v.now+1000);
+  expect(request()==202 && v.phoneRequest());
+  v.advance(v.now+1000);
+  expect(tap(330,245)==Action::TrackAirport && !strcmp(airports::get(v.picker.choice).code(),"YUL"));
+  expect(v.origin.lat==site.lat && v.origin.lon==site.lon && !strcmp(v.label,"YQB"));
 }
 } // namespace tracker

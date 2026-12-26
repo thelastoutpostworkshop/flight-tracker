@@ -331,7 +331,7 @@ void render(const std::string& dir, const char* name, const View& v) {
   static uint16_t buffer[count + 2 * width];
   std::fill_n(buffer, count + 2 * width, 0xbeef);
   auto* frame = buffer + width;
-  if (v.page == Page::Setup) drawSetup(frame,"Flight-TEST","EXAMPLE23456",240,-1,nullptr,v.options.french);
+  if (v.page == Page::Setup) drawSetup(frame,"Flight-TEST","EXAMPLE23456",240,-1,nullptr,v);
   else draw(frame, v);
   for (int i = 0; i < width; ++i)
     assert(buffer[i] == 0xbeef && frame[count+i] == 0xbeef);
@@ -493,9 +493,12 @@ int main(int argc, char** argv) {
   render(argv[1],"retention",v);
   v.page=Page::Live;
   v.liveIP="192.0.2.42";
-  v.livePin="12345678";
+  v.liveKey="0123456789abcdef01234567";
   v.liveLeft=596;
   render(argv[1],"sharing",v);
+  v.directIP=true;
+  render(argv[1],"sharing-ip",v);
+  v.directIP=false;
   v.liveLeft=0;
   v.page=Page::Extras;
   v.options.french=true;
@@ -507,6 +510,13 @@ int main(int argc, char** argv) {
   render(argv[1],"setup-fr",v);
   v.options.french=false;
   render(argv[1],"setup",v);
+  v.setupLink=true;
+  render(argv[1],"setup-link",v);
+  v.setupLan=true;
+  render(argv[1],"setup-lan",v);
+  v.options.french=true;
+  render(argv[1],"setup-lan-fr",v);
+  v.setupLan=v.setupLink=v.options.french=false;
   v.page=Page::Settings;
   for (int tab=1;tab<4;++tab) {
     v.tab=tab;

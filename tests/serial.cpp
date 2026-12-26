@@ -19,11 +19,12 @@ void testSerial() {
   assert(run("zoom","{}").kind==Command::Zoom);
   assert(run("cards","{}").kind==Command::Cards);
   assert(run("station","{}").kind==Command::Station);
+  assert(run("wifi","{}").kind==Command::Wifi);
   assert(run("media","{}").kind==Command::Media);
   assert(run("media",R"({"live":true})").live);
   assert(run("media",R"({"live":1})").kind==Command::Invalid);
   assert(run("media",R"({"live":true,"hex":"400A0B"})").kind==Command::Invalid);
-  for (auto name:{"cards","station","media"}) {
+  for (auto name:{"cards","station","media","wifi"}) {
     assert(run(name,"null").kind==Command::Invalid);
     assert(run(name,"[]").kind==Command::Invalid);
     assert(run(name,R"({"code":"YQB"})").kind==Command::Invalid);
@@ -59,5 +60,5 @@ void testSerial() {
     bad[bad.find(field)]='X';
     assert(parseRequest(bad.c_str()).kind==Command::Ignore);
   }
-  std::puts("PASS: AMW v1 touch, zoom, cards, airport, station, media and health requests, invalid parameters and framing");
+  std::puts("PASS: AMW v1 touch, zoom, cards, airport, station, media, wifi and health requests, invalid parameters and framing");
 }

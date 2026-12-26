@@ -4,12 +4,14 @@
 #include "Airports.h"
 #include "LastAirport.h"
 #include "WebDashboard.h"
+#include "LivePageData.h"
 #include "WebGuard.h"
 #include "WebUpdate.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <esp_random.h>
 
 namespace tracker {
@@ -79,36 +81,77 @@ bool saveOptions(const Options& o) {
 namespace portal {
 namespace {
 const IPAddress ip(192,168,4,1);
-WebServer server(ip,80);
+WebServer server(80);
 Settings prior;
 Options currentOptions;
-char network[12]{}, passcode[13]{}, token[25]{};
-bool active, saved;
+char network[16]{}, passcode[13]{}, token[web::keySize+1]{};
+bool active,saved,lan,keepStation,hasName;
+uint32_t setupIP;
+void randomKey(char* key) {
+  snprintf(key,web::keySize+1,"%08x%08x%08x",unsigned(esp_random()),unsigned(esp_random()),unsigned(esp_random()));
+}
+void startName() {
+  hasName=MDNS.begin(web::dashboardName);
+  if (hasName) MDNS.addService("http","tcp",80);
+}
+void stopName() {
+  if (hasName) MDNS.end();
+  hasName=false;
+}
 uint32_t savedAt;
 
 void reply(int code, const String& body, bool page=false) {
   server.sendHeader("Cache-Control","no-store");
+  server.sendHeader("Referrer-Policy","no-referrer");
   server.sendHeader("Content-Security-Policy",
                     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
                     "connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
   server.send(code,page ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",body);
 }
 
-bool localHost() {
-  const String host = server.hostHeader();
-  return !saved && (host == "192.168.4.1" || host == "192.168.4.1:80");
+bool accessPointClient() {
+  return active && !lan && server.client().localIP()==ip &&
+         web::hostMatches(server.hostHeader().c_str(),"192.168.4.1");
 }
 
+bool localHost() {
+  if (saved || !active) return false;
+  if (!lan) return accessPointClient();
+  uint32_t peer=server.client().remoteIP(), local=WiFi.localIP(), mask=WiFi.subnetMask();
+  return mask && (peer&mask)==(local&mask) && web::hostMatches(server.hostHeader().c_str(),network);
+}
+
+// The landing page contains no coordinates, preferences or credentials.
+// Strip the QR fragment from history and exchange it in the POST body.
+const char entry[] = R"ENTRY(<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight Tracker</title><style>body{color:#eef7fa;background:#071525;max-width:26rem;margin:10vh auto;padding:1rem;font:1rem/1.5 system-ui}h2{color:#68edd1}</style>
+<h2>Flight Tracker</h2><p id="hint">Scan the QR code under More → Wi-Fi on your tracker.</p>
+<form method="post" action="/settings"><input type="hidden" name="token"></form>
+<script>
+function openSettings(){
+  const k=location.hash.slice(1);
+  if(location.hash)history.replaceState(null,'','/');
+  if(!/^[0-9a-f]{24}$/.test(k))return;
+  const f=document.forms[0];f.elements.token.value=k;f.submit();
+}
+if(navigator.language.startsWith('fr'))document.getElementById('hint').textContent='Scannez le code QR sous Plus → Wi-Fi sur le radar.';
+addEventListener('hashchange',openSettings);openSettings();
+</script></html>)ENTRY";
+
 void show() {
-  if (!localHost()) return reply(403,"Open http://192.168.4.1/ directly.");
-  const bool enabled = ota::available();
+  if (!localHost()) return reply(403,"Open setup on the tracker.");
+  if (lan && server.method()==HTTP_GET) return reply(200,entry,true);
+  if (lan && (!*prior.ssid || !web::sessionMatches(token,server.arg("token").c_str())))
+    return reply(403,"Scan the current QR on the tracker.");
+  const bool enabled=!lan && ota::available();
   const Options& o=currentOptions;
   char config[512];
   snprintf(config,sizeof config,
-           "{theme:%u,brightness:%u,sleep:%u,altitude:%u,zoom:%u,cycle:%u,metric:%u,labels:%u,"
+           "{lan:%u,theme:%u,brightness:%u,sleep:%u,altitude:%u,zoom:%u,cycle:%u,metric:%u,labels:%u,"
            "trails:%u,estimate:%u,alerts:%u,sound:%u,autoDim:%u,utcOffset:%d,nightStart:%u,nightEnd:%u,map:%u,"
            "autoZoom:%u,french:%u,eastern:%u,category:%u,retention:%u,watch:'%s'}",
-           o.theme,o.brightness,o.sleep,o.altitude,o.zoom,o.cycle,o.metric,o.labels,o.trails,o.estimate,
+           lan,o.theme,o.brightness,o.sleep,o.altitude,o.zoom,o.cycle,o.metric,o.labels,o.trails,o.estimate,
            o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map,
            o.autoZoom,o.french,o.eastern,o.category,o.retention,o.watch);
   String html(form);
@@ -174,7 +217,9 @@ bool readOptions(Options& o) {
 }
 
 void submit() {
-  if (!localHost() || server.arg("token") != token) return reply(403,"Reopen http://192.168.4.1/ and try again.");
+  if (!localHost() || server.arg("token")!=token) return reply(403,"Scan the current dashboard QR.");
+  if (lan && (!*prior.ssid || !server.hasArg("keep") || server.hasArg("ssid") || server.hasArg("pass")))
+    return reply(403,"Use Change Wi-Fi on the tracker.");
   if (progress()>=0) return reply(409,"Firmware update in progress.");
   Options o=currentOptions;
   if (!readOptions(o)) return reply(400,"Check your display and tracking options.");
@@ -206,27 +251,28 @@ void submit() {
   // A new home selected on the phone replaces the previous airport override.
   if (!demo && (s.center.lat!=prior.center.lat || s.center.lon!=prior.center.lon || strcmp(s.label,prior.label)))
     saveStation(s,"");
-  reply(200,"Saved. The tracker will restart. You can reconnect to your usual Wi-Fi.");
+  if (lan) { prior=s; currentOptions=o; }
+  reply(200,lan?"Saved. The tracker is still connected.":"Saved. The tracker will restart. You can reconnect to your usual Wi-Fi.");
   savedAt = millis();
   saved = true;
 }
 } // namespace
 
 // The viewer and setup server share no routes or authentication state. This
-// prevents changing settings or replacing firmware from the home network.
+// keeps live flight access separate from settings and firmware uploads.
 namespace {
 WebServer viewer(80);
 web::LiveGate gate;
 uint32_t station, mask;
-char address[16]{}, code[9]{};
+char address[16]{}, code[web::keySize+1]{};
 bool running=false;
-const View* sample=nullptr;
+View* sample=nullptr;
 
 bool fromLocalPhone() {
   auto h=viewer.hostHeader();
   uint32_t peer=viewer.client().remoteIP();
   return liveOpen() && mask!=0 && (peer & mask)==(station & mask) &&
-         (h==address || h==String(address)+":80");
+         web::hostMatches(h.c_str(),address);
 }
 
 void privateHeaders() {
@@ -241,7 +287,9 @@ void privateHeaders() {
 void landing() {
   privateHeaders();
   if (!fromLocalPhone()) return viewer.send(403,"text/plain","Access denied");
-  viewer.send_P(200,"text/html; charset=utf-8",livePage);
+  viewer.sendHeader("Content-Encoding","gzip");
+  viewer.send_P(200,"text/html; charset=utf-8",
+                reinterpret_cast<const char*>(livePageGzip),sizeof livePageGzip);
 }
 
 bool authorized() {
@@ -272,6 +320,21 @@ void details(bool image) {
   free(body);
 }
 
+// The browser names a visible flight and an endpoint. Never accept a
+// location, a directory index or a request to change preferences over HTTP.
+void requestAirport() {
+  if (!authorized()) return;
+  const auto hex=viewer.arg("hex"), call=viewer.arg("callsign"), airport=viewer.arg("code");
+  if (hex.length()!=strlen(hex.c_str()) || call.length()!=strlen(call.c_str()) ||
+      airport.length()!=strlen(airport.c_str())) return viewer.send(400,"text/plain","Invalid field");
+  const auto* plane=visibleAircraft(*sample,hex.c_str());
+  if (!plane) return viewer.send(404,"text/plain","Flight unavailable");
+  const auto extra=lookupDetails(*plane,false);
+  const int status=proposeAirport(*sample,*plane,extra.route,call.c_str(),airport.c_str());
+  viewer.send(status,"text/plain",status==202?"Confirm on tracker":
+              status==409?"Open Radar or Live":"Airport unavailable");
+}
+
 void dispatch() {
   if (!authorized()) return;
   const size_t capacity=256u*(1+sample->count());
@@ -290,7 +353,8 @@ bool startLive(const View& v) {
   mask=WiFi.subnetMask();
   if (!station || !mask) return false;
   WiFi.localIP().toString().toCharArray(address,sizeof address);
-  snprintf(code,sizeof code,"%08u",unsigned(esp_random()%100000000));
+  randomKey(code);
+  startName();
   static bool routes=false;
   if (!routes) {
     static const char* headers[]={"X-View-Code"};
@@ -299,6 +363,7 @@ bool startLive(const View& v) {
     viewer.on("/traffic",HTTP_GET,dispatch);
     viewer.on("/detail",HTTP_GET,[]{details(false);});
     viewer.on("/photo",HTTP_GET,[]{details(true);});
+    viewer.on("/airport",HTTP_POST,requestAirport);
     viewer.onNotFound([]{ viewer.send(404,"text/plain","Unknown request"); });
     routes=true;
   }
@@ -309,7 +374,7 @@ bool startLive(const View& v) {
 }
 
 const char* liveHost() { return address; }
-const char* liveCode() { return code; }
+const char* liveKey() { return code; }
 int liveSeconds() { return running ? gate.seconds(millis()) : 0; }
 bool liveOpen() { return liveSeconds()!=0; }
 
@@ -317,13 +382,14 @@ void stopLive() {
   if (!running) return;
   viewer.client().stop();
   viewer.stop();
+  stopName();
   running=false;
   gate={};
   memset(code,0,sizeof code);
   address[0]=0;
 }
 
-void tickLive(const View& v) {
+void tickLive(View& v) {
   if (!running) return;
   if (!liveOpen() || active || v.demo || WiFi.status()!=WL_CONNECTED ||
       uint32_t(WiFi.localIP())!=station || uint32_t(WiFi.subnetMask())!=mask) {
@@ -335,20 +401,30 @@ void tickLive(const View& v) {
   sample=nullptr;
 }
 
-bool begin(const Settings& current, const Options& options,int airport) {
+// On a configured tracker, keep the station associated and the feed running.
+// The temporary WPA2 network is reserved for first use and network changes.
+bool begin(const Settings& current,const Options& options,int airport,bool useLan) {
   stopLive();
-  WiFi.persistent(false);
-  if (!WiFi.mode(WIFI_AP)) return false;
-  // Generate fresh session secrets with the radio active. Never send the AP passcode to the browser.
-  constexpr char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  for (size_t i = 0; i < sizeof passcode - 1; ++i) passcode[i] = alphabet[esp_random() & 31];
-  snprintf(network, sizeof network, "Flight-%04X", unsigned(esp_random() & 0xffff));
-  snprintf(token, sizeof token, "%08x%08x%08x", unsigned(esp_random()), unsigned(esp_random()), unsigned(esp_random()));
-  if (!WiFi.softAP(network, passcode, 1, 0, 1, false, WIFI_AUTH_WPA2_PSK, WIFI_CIPHER_TYPE_CCMP) ||
-      !WiFi.softAPConfig(ip, ip, IPAddress(255, 255, 255, 0))) {
-    end();
-    return false;
+  lan=useLan;
+  if (lan) {
+    if (WiFi.status()!=WL_CONNECTED || !uint32_t(WiFi.localIP()) || !uint32_t(WiFi.subnetMask())) return false;
+    setupIP=WiFi.localIP();
+    WiFi.localIP().toString().toCharArray(network,sizeof network);
+  } else {
+    WiFi.persistent(false);
+    keepStation=*current.ssid;
+    if (!WiFi.mode(keepStation?WIFI_AP_STA:WIFI_AP)) return false;
+    constexpr char alphabet[]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    for (size_t i=0;i<sizeof passcode-1;i++) passcode[i]=alphabet[esp_random()&31];
+    snprintf(network,sizeof network,"Flight-%04X",unsigned(esp_random()&0xffff));
+    if (!WiFi.softAP(network,passcode,1,0,1,false,WIFI_AUTH_WPA2_PSK,WIFI_CIPHER_TYPE_CCMP) ||
+        !WiFi.softAPConfig(ip,ip,IPAddress(255,255,255,0))) {
+      end();
+      return false;
+    }
   }
+  randomKey(token);
+  startName();
   currentOptions = validOptions(options) ? options : Options{};
   prior = valid(current) ? current : Settings{};
   if (airport>=0 && airport<airports::count()) {
@@ -361,6 +437,7 @@ bool begin(const Settings& current, const Options& options,int airport) {
   if (!routes) {
     ota::routes(server,token);
     server.on("/", HTTP_GET, show);
+    server.on("/settings",HTTP_POST,show);
     server.on("/airports.tsv",HTTP_GET,[]{
       if (!localHost()) return reply(403,"Open setup on the tracker.");
       server.sendHeader("Content-Encoding","gzip");
@@ -369,7 +446,7 @@ bool begin(const Settings& current, const Options& options,int airport) {
                     reinterpret_cast<const char*>(airports::gzipData()),airports::gzipSize());
     });
     server.on("/save", HTTP_POST, submit);
-    server.onNotFound([] { reply(404, "Open http://192.168.4.1/ for setup."); });
+    server.onNotFound([] { reply(404, "Open setup on the tracker."); });
     routes = true;
   }
   server.begin();
@@ -380,9 +457,27 @@ bool begin(const Settings& current, const Options& options,int airport) {
 const char* name() { return network; }
 const char* password() { return passcode; }
 bool restarting() { return active && saved; }
+bool onLan() { return active && lan; }
+bool named() { return hasName; }
+const char* setupKey() { return token; }
+bool accessPointHost() { return accessPointClient(); }
+bool takeSettings(Settings& home,Options& options) {
+  if (!onLan() || !saved || millis()-savedAt<600) return false;
+  home=prior;
+  options=currentOptions;
+  return true;
+}
 
 bool tick() {
   if (!active) return false;
+  if (lan && !saved) {
+    if (WiFi.status()!=WL_CONNECTED || !uint32_t(WiFi.localIP())) return false;
+    if (uint32_t(WiFi.localIP())!=setupIP) {
+      setupIP=WiFi.localIP();
+      WiFi.localIP().toString().toCharArray(network,sizeof network);
+      randomKey(token);
+    }
+  }
   if (!saved || progress()==100) server.handleClient();
   if (ota::advance()) {
     savedAt = millis();
@@ -396,7 +491,10 @@ void end() {
   ota::close();
   server.client().stop();
   server.stop();
-  WiFi.mode(WIFI_OFF);
+  stopName();
+  if (!lan) WiFi.mode(keepStation?WIFI_STA:WIFI_OFF);
+  lan=keepStation=false;
+  memset(network,0,sizeof network);
   prior = Settings{};
   memset(passcode, 0, sizeof passcode);
   memset(token, 0, sizeof token);

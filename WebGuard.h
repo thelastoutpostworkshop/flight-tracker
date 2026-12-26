@@ -23,6 +23,23 @@ inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n) {
   return true;
 }
 
+constexpr char dashboardHost[]="flight-tracker.local";
+constexpr char dashboardName[]="flight-tracker";
+constexpr size_t keySize=24;
+// The server validates the exact local host, optional default port and
+// interface. A session key lives in the QR fragment, never the HTTP URL.
+inline bool hostMatches(const char* host,const char* numeric) {
+  if (!host || !*host || !numeric || !*numeric) return false;
+  auto matches=[&](const char* name) {
+    const size_t n=strlen(name);
+    return !strncmp(name,host,n) && (!host[n] || !strcmp(host+n,":80"));
+  };
+  return matches(numeric) || matches(dashboardHost);
+}
+inline bool sessionMatches(const char* key,const char* supplied) {
+  return key && supplied && strlen(key)==keySize && !strcmp(key,supplied);
+}
+
 // A closed or expired session must be reopened on the touchscreen. Reject all
 // nonlocal clients even on routers that forward the device's HTTP port.
 struct LiveGate {
@@ -36,7 +53,7 @@ struct LiveGate {
   }
   bool accept(uint32_t now, bool local, const char* pin, const char* supplied) {
     if (!seconds(now) || !local) return false;
-    if (strlen(pin)==8 && !strcmp(pin,supplied)) return true;
+    if (sessionMatches(pin,supplied)) return true;
     --tries;
     return false;
   }

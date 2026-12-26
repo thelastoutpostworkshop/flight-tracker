@@ -2,6 +2,7 @@
 #include "../Details.h"
 #include "../Airports.h"
 #include "../Photos.h"
+#include "../Qr.h"
 #include "../WebDashboard.h"
 #include "../WebGuard.h"
 #include <cassert>
@@ -36,8 +37,24 @@ void testWeb() {
   assert(!decodeOptions(restored,raw,legacySize));
   raw[offsetof(Options,metric)]=3;
   assert(!decodeOptions(restored,raw,sizeof raw));
+  {
+    std::vector<uint16_t> frame(480*272+2,0xace0);
+    auto* pixels=frame.data()+1;
+    assert(!drawQr(nullptr,0,0,"A") && !drawQr(pixels,0,0,nullptr));
+    assert(!drawQr(pixels,296,0,"A") && !drawQr(pixels,0,88,"A"));
+    assert(!drawQr(pixels,0,0,"http://flight-tracker.local/#0123456789abcdef012345678"));
+    assert(pixels[0]==0xace0);
+    assert(drawQr(pixels,295,87,"http://flight-tracker.local/#0123456789abcdef01234567"));
+    assert(frame.front()==0xace0 && frame.back()==0xace0 && pixels[480*272-1]==0xffff);
+  }
   LiveGate gate;
-  const char* pin="01234567";
+  assert(hostMatches("flight-tracker.local","192.0.2.1"));
+  assert(hostMatches("flight-tracker.local:80","192.168.4.1"));
+  assert(hostMatches("192.0.2.1:80","192.0.2.1"));
+  for (auto h:{"","flight-tracker.local.evil","flight-tracker.local:0","192.0.2.11","192.0.2.1:8080"})
+    assert(!hostMatches(h,"192.0.2.1"));
+  const char* pin="0123456789abcdef01234567";
+  assert(!sessionMatches("01234567","01234567") && !sessionMatches(pin,"") && sessionMatches(pin,pin));
   assert(!gate.accept(0,true,pin,pin));
   uint32_t beginning=0xffff0000u;
   gate.open(beginning);

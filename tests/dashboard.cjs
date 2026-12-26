@@ -6,10 +6,18 @@ const fs=require('node:fs');
   fs.mkdirSync('out',{recursive:true});
   const header=fs.readFileSync('WebDashboard.h','utf8');
   const source=header.split('R"HTML(')[1].split(')HTML"')[0];
-  const live=header.split('R"VIEW(')[1].split(')VIEW"')[0];
+  const packed=fs.readFileSync('LivePageData.h','ascii').split('{')[1].split('}')[0];
+  const live=require('node:zlib').gunzipSync(Buffer.from(packed.match(/\d+/g).map(Number))).toString('utf8');
+  assert.equal(live,header.split('R"VIEW(')[1].split(')VIEW"')[0].replace(/\r\n/g,'\n'));
+  const token='0123456789abcdef01234567', expired='f'.repeat(24);
+  const local='http://flight-tracker.local/',ip='http://192.168.1.42/';
   const opts={theme:0,brightness:3,sleep:0,altitude:0,zoom:1,cycle:0,metric:0,labels:1,trails:1,estimate:1,alerts:1,sound:0,autoDim:1,utcOffset:-5,nightStart:22,nightEnd:7,map:0,category:0,retention:1,watch:'',autoZoom:0,french:0,eastern:1};
   const tokens={options:JSON.stringify(opts),token:'mock-test',paired:'true',keep:'Keep saved Wi-Fi',label:'YUL',lat:'45.470600',lon:'-73.740800',capacity:'1966080',slot:'Dual app slots ready',disabled:''};
-  const pageHtml=source.replace(/@(\w+)/g,(m,key)=>key in tokens?tokens[key]:m);
+  function setupPage(french,lan){
+    const values={...tokens,options:JSON.stringify({...opts,french:+french,...(lan?{lan:1}:{})})};
+    if(lan)Object.assign(values,{disabled:'disabled',slot:'Install the OTA layout by USB first',token});
+    return source.replace(/@(\w+)/g,(m,key)=>key in values?values[key]:m);
+  }
   const catalog=fs.readFileSync('AirportData.h','ascii').split('airportData[] = {')[1].split('};')[0];
   const realAirports=require('node:zlib').gunzipSync(Buffer.from(catalog.match(/\d+/g).map(Number))).toString('utf8');
   const airports=[
@@ -29,10 +37,12 @@ const fs=require('node:fs');
   // Test the actual headers. A simulated CSP can accidentally permit a photo
   // or request the device would block.
   const portal=fs.readFileSync('Portal.cpp','utf8');
+  const entry=portal.split('R"ENTRY(')[1].split(')ENTRY"')[0];
   const policies=[...portal.matchAll(/sendHeader\("Content-Security-Policy",\s*((?:"[^"]+"\s*)+)\);/g)]
     .map(([,strings])=>[...strings.matchAll(/"([^"]+)"/g)].map(m=>m[1]).join(''));
-  assert.equal(policies.length,2);
-  const [setupPolicy,livePolicy]=policies;
+  const setupPolicy=policies.find(value=>value.includes("form-action 'self'"));
+  const livePolicy=policies.find(value=>value.includes("img-src blob:;"));
+  assert.match(setupPolicy,/connect-src 'self'/);
   assert.match(livePolicy,/img-src blob:;/);
   assert.match(livePolicy,/form-action 'none'/);
   const traffic={label:'YUL',age:4,expires:582,stale:false,range:25,metric:0,fr:false,planes:[
@@ -67,11 +77,22 @@ const fs=require('node:fs');
         return c.toDataURL('image/jpeg').split(',')[1];
       }),'base64');
       let photos=0,details=0;
-      let saved,uploads=0,showLive=false,requests=0,mode='normal',frSetup=false,directory=0;
+      const sent=[];
+      let airportStatus=202;
+      let saved,uploads=0,showLive=false,requests=0,mode='normal',frSetup=false,lan=false,directory=0;
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/*',async r=>{
         const req=r.request(), path=new URL(req.url()).pathname;
-        if(path==='/') return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:showLive?live:frSetup?pageHtml.replace('"french":0','"french":1'):pageHtml,headers:{'Content-Security-Policy':showLive?livePolicy:setupPolicy}});
+        if(path==='/'||path==='/settings'){
+          if(path==='/settings'){
+            assert(lan);
+            assert.equal(req.url(),local+'settings');
+            assert.equal(req.method(),'POST');
+            assert.deepEqual(Object.fromEntries(new URLSearchParams(req.postData())),{token});
+          }else assert.equal(req.method(),'GET');
+          const body=showLive?live:lan&&path==='/'?entry:setupPage(frSetup,lan);
+          return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body,headers:{'Content-Security-Policy':showLive?livePolicy:setupPolicy}});
+        }
         if(path==='/airports.tsv'){
           directory++;
           assert.equal(req.method(),'GET');
@@ -79,11 +100,21 @@ const fs=require('node:fs');
           if(mode==='unavailable')return r.fulfill({status:503,body:'Unavailable'});
           return r.fulfill({contentType:'text/tab-separated-values; charset=utf-8',body:mode==='catalog'?realAirports:airports});
         }
+        if(path==='/airport'){
+          assert.equal(req.url(),local+'airport');
+          assert.equal(req.method(),'POST');
+          assert.equal(req.headers()['x-view-code'],token);
+          assert.match(req.headers()['content-type'],/^application\/x-www-form-urlencoded/);
+          const body=Object.fromEntries(new URLSearchParams(req.postData()));
+          assert.deepEqual(body,{hex:'DE0000',callsign:'ACA418',code:body.code});
+          sent.push(body.code);
+          return r.fulfill({status:airportStatus,body:''});
+        }
         if(path==='/detail'||path==='/photo'){
           assert.equal(req.method(),'GET');
-          assert.equal(req.headers()['x-view-code'],'01234567');
+          assert.equal(req.headers()['x-view-code'],token);
           const url=new URL(req.url());
-          assert.equal(url.host,'tracker.test');assert.match(url.search,/^\?hex=[A-F\d]{6}$/);
+          assert.equal(url.host,'flight-tracker.local');assert.match(url.search,/^\?hex=[A-F\d]{6}$/);
           const id=url.searchParams.get('hex');
           if(path==='/photo'){
             photos++;
@@ -93,19 +124,28 @@ const fs=require('node:fs');
           if(mode==='locked')return r.fulfill({status:403,body:'Denied'});
           if(mode==='missing')return r.fulfill({status:404,body:'Unavailable'});
           const p=traffic.planes.find(p=>p[0]===id);
-          return r.fulfill({json:aircraft(id,p?p[1]:'<img src=x>')});
+          const json=aircraft(id,p?p[1]:'<img src=x>');
+          if(mode==='rerouted')json.to='YQB';
+          return r.fulfill({json});
         }
         if(path==='/traffic'){
           ++requests;
           assert.equal(req.method(),'GET');
-          assert.equal(new URL(req.url()).search,'');
-          if(req.headers()['x-view-code']!=='01234567') return r.fulfill({status:403,body:'Denied'});
+          assert([local+'traffic',ip+'traffic'].includes(req.url()));
+          assert(!req.headers().referer?.includes('#'));
+          if(req.headers()['x-view-code']===expired)return r.fulfill({status:403,body:'Denied'});
+          assert.equal(req.headers()['x-view-code'],token);
           if(mode==='offline')return r.abort();
           const payload=mode==='stale'?{...traffic,fr:true,stale:true,planes:[]}:
             mode==='fr'?{...traffic,fr:true,metric:1}:mode==='imperial'?{...traffic,metric:2}:mode==='unknown'?{...traffic,metric:1,planes:[['BAD000','<img src=x>','Q','',4,7,null,null,null,null,8.1]]}:traffic;
           return r.fulfill({json:payload});
         }
-        if(path==='/save') {saved=new URLSearchParams(req.postData());return r.fulfill({body:'Saved settings.'})}
+        if(path==='/save'){
+          assert.equal(req.method(),'POST');
+          if(lan)assert.equal(req.url(),local+'save');
+          saved=new URLSearchParams(req.postData());
+          return r.fulfill({body:lan?'Saved. The tracker is still connected.':'Saved settings.'});
+        }
         if(path==='/update'){assert.equal(req.headers()['x-session'],'mock-test');uploads++;return r.fulfill({body:'OK'});}
         if(path==='/progress'){assert.equal(req.headers()['x-session'],'mock-test');return r.fulfill({body:'100'});}
         return r.abort();
@@ -291,26 +331,92 @@ const fs=require('node:fs');
       assert.equal(saved.get('label'),'YQB');
       assert.equal(saved.get('lat'),'46.79110');
       assert.equal(saved.get('lon'),'-71.39330');
-      mode='normal'; showLive=true;
-      await page.addInitScript(()=>{Date.now=()=>Date.UTC(2026,11,26,13,4,0)});
-      await page.reload();
-      const login=async pin=>{
-        await page.locator('#pin').fill(pin);
-        await page.locator('#connect').tap();
+      mode='normal';lan=true;
+      for(const french of [false,true]){
+        frSetup=french;saved=undefined;
+        await page.goto(local+'#bad');
+        assert.equal(page.url(),local);
+        assert.equal(await page.locator('#setup').count(),0);
+        assert.match(await page.locator('#hint').textContent(),/QR/);
+        assert(!(await page.content()).includes(token));
+        await page.evaluate(key=>{location.hash=key},token);
+        await page.waitForURL(local+'settings',{timeout:5000});
+        assert.equal(page.url(),local+'settings');
+        assert.equal(await page.locator('#network,#firmwareTab,#updates,[name=pass],[name=ssid]').count(),0);
+        assert(await field('keep').isChecked() && await field('keep').isHidden());
+        assert.match(await page.locator('#lanNote').textContent(),french?/Changer de Wi-Fi/:/Change Wi-Fi/);
+        const save=page.getByRole('button',{name:french?'Enregistrer les réglages':'Save settings',exact:true});
+        assert(await save.isVisible());
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        if(w===412&&!french)await page.screenshot({path:'out/phone-lan.png'});
+        await page.locator('details:has(#restore) summary').tap();
+        await restore(backup);
+        await page.locator('#result').filter({hasText:french?'Vérifiez':'Review'}).waitFor();
+        assert.doesNotMatch(await page.locator('#result').textContent(),/restart|redémarr/i);
+        await input.fill('cyqb');
+        await matches.first().tap();await checkQuebec();
+        // The saved network must survive a form reset or browser state restoration.
+        await field('keep').evaluate(n=>{n.checked=false});
+        await save.tap();
+        await page.locator('#saved').filter({hasText:french?'reste connecté':'still connected'}).waitFor();
+        assert(await save.isDisabled());
+        assert.equal(saved.get('token'),token);assert.equal(saved.get('label'),'YQB');
+        assert.equal(saved.get('metric'),'2');
+        assert(saved.has('keep')&&!saved.has('ssid')&&!saved.has('pass'));
+        assert.equal(uploads,2);
+      }
+      lan=frSetup=false;showLive=true;
+      await page.addInitScript(()=>{
+        Date.now=()=>Date.UTC(2026,11,26,13,4,0);
+        const original=window.fetch;
+        window.fetch=(...args)=>{
+          if(location.hash)throw Error('Session link not cleared before fetch');
+          return original(...args);
+        };
+      });
+      const rescan=async (hash=token)=>{
+        await page.evaluate(value=>{location.hash=value},hash);
+        await page.waitForFunction(()=>!location.hash);
       };
+      const privacy=async (url,locked=false)=>{
+        assert.equal(page.url(),url);
+        assert(await page.evaluate(()=>!history.state&&!localStorage.length&&!sessionStorage.length&&!document.cookie));
+        assert(!(await page.locator('body').textContent()).includes(token));
+        if(locked)assert(await page.evaluate(()=>code===''&&data===null));
+      };
+      await page.goto(local);
+      assert.equal(await page.locator('#pin,#connect,#login input').count(),0);
+      assert.match(await page.locator('#title').textContent(),/QR/);
+      assert.match(await page.locator('#intro').textContent(),/More → Live/);
+      if(w===412)await page.screenshot({path:'out/phone-scan.png'});
+      await privacy(local,true);
+      for(const bad of ['01234567',token.toUpperCase(),token+'0',token.slice(1),'g'.repeat(24)]){
+        await rescan(bad);
+        await privacy(local,true);
+        assert.match(await page.locator('#warning').textContent(),/Invalid/);
+      }
       assert.equal(requests,0);
-      await login('11234567');
-      await page.waitForFunction(()=>document.getElementById('warning').textContent.length);
+      await rescan(expired);
+      await page.locator('#warning').filter({hasText:'Session ended'}).waitFor();
+      await privacy(local,true);
       assert(await page.locator('#view').isHidden());
-      await login('01234567');
+      await page.goto(ip+'#'+token);
       await page.locator('#rows button').first().waitFor();
+      await privacy(ip);
+      await page.reload();
+      await privacy(ip,true);
+      assert.equal(requests,2);
+      await page.goto(local+'#'+token);
+      await page.locator('#rows button').first().waitFor();
+      await privacy(local);
       if(w===412)await page.screenshot({path:'out/phone-live.png'});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       assert.equal(await page.locator('#blips g').count(),7);
       const card=page.locator('#detail'), tabs=page.locator('#tabs button'), panel=page.locator('#sheet');
       const session=await page.context().newCDPSession(page);
-      const swipe=async dir=>{
-        const {x,y,width,height}=await panel.boundingBox();
+      const swipe=async (dir,start=panel)=>{
+        const {x,width}=await panel.boundingBox();
+        const {y,height}=await start.boundingBox();
         const move=(type,f)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:f===null?[]:[{x:x+width*f,y:y+height/2,id:1}]});
         const f=dir==='left'?.8:.2;
         await move('touchStart',f);await move('touchMove',.5);
@@ -342,7 +448,47 @@ const fs=require('node:fs');
       assert((await panel.textContent()).includes('69%'));
       assert((await panel.textContent()).includes('2:03'));
       await shot('flight');
-      await swipe('left');await active(2);
+      const origin=page.locator('#from'),destination=page.locator('#to');
+      const dialog=page.getByRole('dialog'), send=dialog.locator('#send'), dismiss=dialog.locator('#dismiss');
+      const response=async text=>dialog.locator('#approval').filter({hasText:text}).waitFor({timeout:3500});
+      assert.equal(await panel.locator('button[aria-haspopup=dialog]').count(),2);
+      await swipe('right',origin);await active(0);
+      assert(await dialog.isHidden());
+      await tabs.nth(1).tap();await active(1);
+      await origin.tap();
+      assert.equal(await send.textContent(),'Send YYZ to tracker');
+      await response('Track airport');
+      await shot('request');
+      await dismiss.tap();
+      await destination.press('Enter');
+      assert.equal(await send.textContent(),'Send YUL to tracker');
+      await page.keyboard.press('Escape');
+      assert(await dialog.isHidden());
+      assert(await destination.evaluate(n=>document.activeElement===n));
+      assert.deepEqual(sent,[]);
+      await origin.tap();
+      for(const [status,message] of [[409,'Radar or Live'],[503,'unavailable'],[404,'Airport not found']]){
+        airportStatus=status;
+        await send.tap();await response(message);
+      }
+      assert(await send.isHidden());
+      await dismiss.tap();
+      airportStatus=202;
+      await destination.tap();await send.tap();await response('Confirm on tracker');
+      assert.match(await dialog.textContent(),/30 seconds/);
+      assert(await send.isHidden());
+      if(w===412){
+        await page.waitForResponse(r=>r.url().includes('/detail?'),{timeout:7500});
+        await response('Confirm on tracker');
+        await dismiss.tap();await origin.tap();
+        mode='rerouted';
+        await dialog.waitFor({state:'hidden',timeout:7500});
+        assert.match(await destination.textContent(),/YQB/);
+        mode='normal';
+      }else await dismiss.tap();
+      assert.deepEqual(sent,['YYZ','YYZ','YYZ','YUL']);
+      await swipe('left',destination);await active(2);
+      assert(await dialog.isHidden());
       assert((await panel.textContent()).includes('12000 ft'));
       assert((await panel.textContent()).includes('1150 ft/min'));
       assert((await panel.textContent()).includes('0.410'));
@@ -385,9 +531,10 @@ const fs=require('node:fs');
       await page.waitForFunction(()=>document.querySelector('#note').textContent.includes('unavailable'));
       assert(!(await panel.textContent()).includes('Air Canada'));
       await page.locator('#lock').tap();
+      await privacy(local,true);
       assert.equal(await page.locator('#callsign').textContent(),'');
       assert.equal(await panel.textContent().then(x=>x.trim()),'');
-      mode='imperial';await login('01234567');
+      mode='imperial';await rescan();
       await page.locator('#more').tap();
       await page.waitForFunction(()=>document.querySelector('#hero').textContent.includes('Airbus A321'));
       assert((await panel.textContent()).includes('7063 ft'));
@@ -404,17 +551,22 @@ const fs=require('node:fs');
       assert((await panel.textContent()).includes('29.84 inHg'));
       assert((await panel.textContent()).includes('17 mph'));
       await page.locator('#lock').tap();
-      mode='unknown';await login('01234567');
+      mode='unknown';await rescan();
       await page.locator('#detail').waitFor();
       assert.equal(await page.locator('#callsign').textContent(),'<img src=x>');
       assert.equal(await page.locator('img').count(),0);
       assert((await page.locator('#values').textContent()).includes('15.0 km'));
       await page.locator('#lock').tap();
-      mode='fr';await login('01234567');
+      mode='fr';await rescan();
       await page.locator('#more').tap();
       await active(0);
       await page.waitForFunction(()=>document.querySelector('#hero').textContent.includes('Airbus A321'),undefined,{timeout:4000});
       assert.equal(await tabs.nth(2).textContent(),'Télémétrie');
+      await tabs.nth(1).tap();await active(1);
+      await origin.tap();assert.equal(await send.textContent(),'Envoyer YYZ à l’appareil');
+      await send.tap();await response('Confirmez sur l’appareil');
+      assert.equal(sent.at(-1),'YYZ');
+      await dismiss.tap();
       await tabs.nth(2).tap();await active(2);
       assert((await panel.textContent()).includes('5.8 m/s'));
       assert((await panel.textContent()).includes('470 km/h'));
@@ -427,15 +579,24 @@ const fs=require('node:fs');
       assert.equal(await panel.locator('img').count(),0);
       assert((await panel.textContent()).trim()==='');
       await page.locator('#lock').tap();
-      await login('01234567');
+      assert.match(await page.locator('#intro').textContent(),/Plus → Direct/);
+      await rescan();
       await page.locator('#view').waitFor();
       assert.equal(await page.locator('#age').textContent(),'En attente');
       assert(await page.locator('#detail').isHidden());
       await page.locator('#lock').tap();
-      mode='offline';await login('01234567');
+      mode='fr';await rescan();
+      await page.locator('#more').tap();await tabs.nth(1).tap();
+      airportStatus=403;
+      await origin.tap();await send.tap();
+      await page.locator('#warning').filter({hasText:'Session terminée'}).waitFor();
+      assert(await dialog.isHidden());
+      assert(await page.locator('#view').isHidden());
+      await privacy(local,true);
+      mode='offline';await rescan();
       await page.waitForFunction(()=>document.getElementById('warning').textContent.includes('hors ligne'));
       assert.deepEqual(errors,[]);
-      console.log('PASS',w,'airport search, shortcuts, offline fallback, localized controls, backup/restore, mock OTA, three unit systems, live login, filters, four details, touch swipes, attribution and stale data');
+      console.log('PASS',w,'airport search, shortcuts, offline fallback, localized controls, backup/restore, mock OTA, LAN setup, three unit systems, automatic QR session, clean URLs, lock, filters, four details, airport requests, touch swipes, attribution and stale data');
       await page.close();
     }
   }finally{await browser.close();}

@@ -304,7 +304,7 @@ bool View::advance(uint32_t ms) {
     changed=true;
   }
   uint32_t idle=now-lastTouch;
-  bool rest=page!=Page::Setup && page!=Page::Live && (options.sleep==1 ? idle>=300000 :
+  bool rest=page!=Page::Setup && page!=Page::Live && !phoneRequest() && (options.sleep==1 ? idle>=300000 :
     options.sleep==2 ? idle>=900000 : options.sleep==3 && night() && idle>=30000);
   if (rest!=sleeping) { sleeping=rest; changed=true; }
   if (!sleeping && page==Page::Slides && total>1 && now-lastCycle>=10000u*(options.cycle?options.cycle:1)) {
@@ -469,8 +469,18 @@ Action View::tap(int x,int y) {
     page=Page::Airports;
     return Action::Repaint;
   }
-  if (page==Page::Setup) return y>=navTop ? Action::Cancel : Action::None;
+  if (page==Page::Setup) {
+    if (setupCancelOnly) return y>=navTop?Action::Cancel:Action::None;
+    if (y>=navTop) {
+      if (x<210) return Action::Cancel;
+      if (setupLan) return Action::ChangeWiFi;
+      setupLink=!setupLink;
+    } else if ((setupLan || setupLink) && x<265 && y>=155) directIP=!directIP;
+    else return Action::None;
+    return Action::Repaint;
+  }
   if (page==Page::Live) {
+    if (x<265 && y>=155 && y<225) { directIP=!directIP; return Action::Repaint; }
     if (y<225) return Action::None;
     page=Page::Radar;
     return x<215 ? Action::Repaint:Action::StopLive;

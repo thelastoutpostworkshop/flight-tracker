@@ -18,6 +18,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <WiFi.h>
 #include <esp_random.h>
 #include <new>
 
@@ -106,6 +107,38 @@ inline bool stationRoundTrip(JsonDocument& response) {
   return airport && units && clean;
 }
 
+// Run only from an idle station and use a disposable setup record. Neither
+// the session key nor the local address is printed. Never process a save.
+inline bool checkWifi(JsonDocument& response) {
+  if (WiFi.status()!=WL_CONNECTED || portal::liveOpen() || WiFi.getMode()!=WIFI_STA) {
+    response["message"]="Needs a connected tracker with sharing closed";
+    return false;
+  }
+  auto ip=WiFi.localIP();
+  auto steady=[&]() {
+    return WiFi.status()==WL_CONNECTED && WiFi.getMode()==WIFI_STA && WiFi.localIP()==ip;
+  };
+  bool connected=true;
+  bool opened=portal::begin(Settings{},Options{},-1,true);
+  bool named=portal::named();
+  bool gated=portal::onLan() && strlen(portal::setupKey())==web::keySize;
+  // Empty credentials allow the landing page only. No session key is
+  // disclosed. Allow time for the host to resolve the local name.
+  for (int i=0;opened && i<250;++i) {
+    portal::tick();
+    delay(20);
+    connected &= steady();
+  }
+  portal::end();
+  connected &= steady();
+  auto m=response["metrics"].to<JsonObject>();
+  m["dashboard"]=opened && gated;
+  m["mdns"]=named;
+  m["connected"]=connected;
+  m["closed"]=!portal::onLan() && !*portal::setupKey();
+  return connected && named && opened && gated && !portal::onLan() && !*portal::setupKey();
+}
+
 inline void request(const char* line,bool sensor,bool selfCheck,const View& current) {
   const auto r=parseRequest(line);
   if (r.kind==Command::Ignore) return;
@@ -114,7 +147,9 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   response["id"]=r.id;
   bool passed=false;
   if (r.kind==Command::Invalid) {
-    response["message"]="Expected touch, zoom, cards or station with {}, airport {code, map?}, media or health {live?}";
+    response["message"]="Expected touch, zoom, cards, wifi or station with {}, airport {code, map?}, media or health {live?}";
+  } else if (r.kind==Command::Wifi) {
+    passed=checkWifi(response);
   } else if (r.kind==Command::Station) {
     passed=stationRoundTrip(response);
   } else if (r.kind==Command::Media && r.live) {
@@ -220,7 +255,7 @@ inline void tick(const char* build,bool sensor,bool selfCheck,const View& curren
   static bool discard;
   if (!Serial) return;
   if (millis()-last>=1500 && Serial.availableForWrite()>=128) {
-    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","cards","airport","station","media","health"]})" "\n",
+    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","cards","airport","station","media","wifi","health"]})" "\n",
                   build,(unsigned long)boot);
     last=millis();
   }

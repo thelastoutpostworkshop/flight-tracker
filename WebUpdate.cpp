@@ -29,8 +29,7 @@ void clear(const char* message) {
 }
 
 bool localRequest() {
-  String host = http->hostHeader();
-  return (host=="192.168.4.1" || host=="192.168.4.1:80") && !restarting();
+  return accessPointHost() && !restarting();
 }
 
 int number(const String& text) {
@@ -104,8 +103,7 @@ void finishChunk() {
 }
 
 void report() {
-  const String host=http->hostHeader();
-  if ((host!="192.168.4.1" && host!="192.168.4.1:80") || http->header("X-Session")!=csrf)
+  if (!accessPointHost() || http->header("X-Session")!=csrf)
     return note(403,"Reopen setup.");
   if (fault || percent<0) return note(400,fault ? fault : "No active update.");
   note(200,String(percent));

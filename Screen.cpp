@@ -1,4 +1,6 @@
 #include "Screen.h"
+#include "Qr.h"
+#include "WebGuard.h"
 #include "AircraftInfo.h"
 #include "Book.h"
 #include "Map.h"
@@ -899,18 +901,27 @@ void ambientPage(const View& v) {
   center(240,258,caption,tr("Tap anywhere to return","Toucher pour revenir"),dim);
 }
 
+void linkPanel(const View& v,int seconds,bool setup) {
+  const bool hotspot=setup && !v.setupLan;
+  const char* ip=hotspot?"192.168.4.1":v.liveIP;
+  const char* host=v.directIP ? ip : web::dashboardHost;
+  char url[64],timer[16];
+  snprintf(url,sizeof url,"http://%s/%s%s",host,hotspot?"":"#",hotspot?"":v.liveKey);
+  snprintf(timer,sizeof timer,"%d:%02d",seconds/60,seconds%60);
+  fit(15,34,185,metric,setup?tr("Dashboard","Tableau de bord"):tr("Phone radar","Radar mobile"),ink);
+  text(206,34,body,timer,aqua);
+  text(15,69,body,hotspot?tr("2   Open dashboard","2   Ouvrir le tableau"):
+       tr("Scan to open","Scanner pour ouvrir"),ink);
+  fit(15,92,246,caption,hotspot?tr("Stay on the Flight network","Rester sur le réseau Flight"):
+      tr("Use the same Wi-Fi as the tracker","Utiliser le même Wi-Fi que le radar"),dim);
+  fit(15,130,248,body,host,aqua);
+  text(15,148,caption,tr("Keep this QR private","Garder ce QR privé"),dim);
+  button(12,164,247,43,v.directIP?tr("Use .local","Utiliser .local"):tr("Use IP address","Utiliser l'adresse IP"),blue);
+  if (!drawQr(frame,279,19,url)) center(370,110,caption,tr("Link unavailable","Lien indisponible"),gold);
+}
+
 void livePage(const View& v) {
-  text(17,31,metric,tr("Phone radar","Radar mobile"),ink);
-  char time[20];
-  snprintf(time,sizeof time,"%d:%02d",v.liveLeft/60,v.liveLeft%60);
-  text(396,31,body,time,aqua);
-  text(17,66,body,tr("1   Connect your phone to the same Wi-Fi","1   Utiliser le même Wi-Fi sur le téléphone"),dim);
-  char address[44];
-  snprintf(address,sizeof address,"http://%s/",v.liveIP);
-  box(18,81,444,42,panel);
-  center(240,108,metric,address,aqua);
-  text(17,151,body,tr("2   Open the link and enter this code","2   Ouvrir le lien et saisir ce code"),dim);
-  center(240,194,hero,v.livePin,gold);
+  linkPanel(v,v.liveLeft,false);
   button(0,225,214,47,"< Radar",ink);
   button(215,225,265,47,tr("Stop sharing","Arrêter le partage"),aqua);
 }
@@ -1093,29 +1104,42 @@ void draw(uint16_t* pixels,const View& v) {
   }
 }
 
-void drawSetup(uint16_t* pixels,const char* network,const char* key,int seconds,int progress,const char* error,bool fr) {
-  french=fr;
+void drawSetup(uint16_t* pixels,const char* network,const char* key,int seconds,int progress,
+               const char* error,const View& v) {
+  french=v.options.french;
   frame=pixels;
   palette(false);
   box(0,0,width,height,background);
-  text(18,32,metric,tr("Wi-Fi & web dashboard","Wi-Fi et tableau de bord"),ink);
-  if (progress>=0) {
-    center(240,87,metric,progress<50?tr("Receiving update","Réception en cours"):tr("Installing update","Installation en cours"),ink);
-    box(42,116,396,10,line);
-    box(42,116,396*progress/100,10,aqua);
-    center(240,170,body,tr("Keep power connected","Laisser branché"),gold);
-    if (progress>=50) return;
-  } else if (network && *network) {
-    char timer[20];
+  if (progress>=0 || !network || error) {
+    text(18,32,metric,tr("Wi-Fi & web dashboard","Wi-Fi et tableau de bord"),ink);
+    if (progress>=0) {
+      center(240,87,metric,progress<50?tr("Receiving update","Réception en cours"):tr("Installing update","Installation en cours"),ink);
+      box(42,116,396,10,line);
+      box(42,116,396*progress/100,10,aqua);
+      center(240,170,body,tr("Keep power connected","Laisser branché"),gold);
+      if (progress>=50) return;
+    } else center(240,126,metric,error?error:key,error?gold:dim);
+    button(0,navTop,width,47,tr("Cancel","Annuler"),aqua);
+    return;
+  }
+  if (v.setupLan || v.setupLink) linkPanel(v,seconds,true);
+  else {
+    char timer[16],payload[64];
     snprintf(timer,sizeof timer,"%d:%02d",seconds/60,seconds%60);
-    text(410,32,body,timer,aqua);
-    text(18,62,body,tr("1   Join this network on your phone","1   Rejoindre ce réseau sur le téléphone"),dim);
-    box(18,75,444,72,panel);
-    text(32,102,body,tr("Network","Réseau"),dim); text(156,102,metric,network,ink);
-    text(32,132,body,tr("Password","Mot de passe"),dim); text(156,132,metric,key,gold);
-    text(18,173,body,error?error:tr("2   Stay connected and open this address","2   Rester connecté et ouvrir cette adresse"),error?gold:dim);
-    text(44,206,metric,"http://192.168.4.1",aqua);
-  } else center(240,126,metric,key,dim);
-  button(0,navTop,width,47,tr("Cancel","Annuler"),aqua);
+    snprintf(payload,sizeof payload,"WIFI:T:WPA;S:%s;P:%s;;",network,key);
+    text(15,34,metric,tr("Wi-Fi setup","Réglages Wi-Fi"),ink);
+    text(206,34,body,timer,aqua);
+    text(15,69,body,tr("1   Scan to join","1   Scanner pour accéder"),ink);
+    fit(15,91,246,caption,tr("Stay connected without internet","Rester connecté sans Internet"),dim);
+    text(15,118,caption,tr("Network","Réseau"),dim);
+    text(15,142,metric,network,aqua);
+    text(15,169,caption,tr("Password","Mot de passe"),dim);
+    text(15,193,metric,key,gold);
+    drawQr(frame,279,19,payload);
+  }
+  button(0,navTop,209,47,tr("Cancel","Annuler"),ink);
+  const char* next=v.setupLan?tr("Change Wi-Fi","Changer de Wi-Fi"):
+                   v.setupLink?tr("< Join Wi-Fi","< Connexion Wi-Fi"):tr("Open dashboard >","Tableau de bord >");
+  button(210,navTop,270,47,next,aqua);
 }
 } // namespace tracker

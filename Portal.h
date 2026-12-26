@@ -22,17 +22,22 @@ struct Extras {
 Extras lookupDetails(const Aircraft& a,bool request);
 
 namespace portal {
-// A read-only ten-minute view on the station network. tickLive runs from the
-// same loop as drawing, so neither server nor the worker owns the UI snapshot.
+// Ten-minute live viewer. The main loop can display an airport proposal.
+// Only the physical touchscreen can confirm and save a change.
 bool startLive(const View& view);
 void stopLive();
-void tickLive(const View& view);
+void tickLive(View& view);
 bool liveOpen();
 const char* liveHost(); // Numeric IPv4, no protocol or slash
-const char* liveCode();
+const char* liveKey();
 int liveSeconds();
 
-bool begin(const Settings& current, const Options& options,int airport=-1);
+bool begin(const Settings& current,const Options& options,int airport,bool useLan);
+bool onLan();
+bool named();
+const char* setupKey();
+bool takeSettings(Settings& home,Options& options);
+bool accessPointHost();
 const char* name();
 const char* password();
 bool tick();  // True once the settings are saved and the phone has had time to receive the reply.
