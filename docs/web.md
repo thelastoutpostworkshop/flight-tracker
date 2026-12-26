@@ -71,7 +71,7 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 - Choose **Keep saved Wi-Fi** to edit settings without re-entering credentials. Before a network has been saved, **Stay in demo mode** lets you adjust display and tracking settings alone.
 - If the airport is missing, enter your own decimal coordinates. The selected location is sent to [adsb.fi](https://adsb.fi/) during live tracking.
 - Under **Radar & flights → Units**, choose **Aviation** (knots and nautical miles), **Metric** (km/h and kilometers) or **Imperial** (mph and miles). This also sets units for the live viewer. [All conversions](../README.md#choose-your-units)
-- Under **Sound → Speaker volume**, set the tracker's optional speaker from **0%** (muted) to **100%**. Choose **Intro sound** for Sunrise and **Audible alerts** for flight alerts. To hear alerts, also enable **Spotting alerts → Aircraft alerts**.
+- Under **Sound → Speaker volume**, set the tracker's optional speaker from **0%** (muted) to **100%**. Choose **Intro sound** for Cabin welcome and **Audible alerts** for flight alerts. To hear alerts, also enable **Spotting alerts → Aircraft alerts**.
 - Change the radar, flight cycling, display, sleep schedule and alert options. Automatic Montréal time handles seasonal time changes. Turn this off to use the fixed UTC offset. The watch field accepts an aircraft type code of up to six letters or digits. Clear it to remove the watch.
 - Use **Save settings** on your usual Wi-Fi. The separate setup network offers **Save and restart** for network changes.
 

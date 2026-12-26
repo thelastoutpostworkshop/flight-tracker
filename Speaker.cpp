@@ -12,14 +12,20 @@ uint8_t introVolume=0;
 bool playing=false, pending=false;
 int nextFrame=0;
 
-void fillIntroBlock() {
-  for (int i=0;i<frames;++i)
-    samples[2*i]=samples[2*i+1]=IntroSound::sample(nextFrame+i,introVolume);
+void fillIntroBlock(bool fade=false) {
+  for (int i=0;i<frames;++i) {
+    int value=IntroSound::sample(nextFrame+i,introVolume);
+    if (fade) value=value*(frames-1-i)/(frames-1);
+    samples[2*i]=samples[2*i+1]=int16_t(value);
+  }
 }
 
-bool beginSpeaker(int blocks) {
+bool beginSpeaker(bool preloadIntro) {
+  // Reuse the same clock for alerts and replays. Auto-clear sends zeros
+  // between sounds so the amplifier never loses its clock at the last note.
+  if (tx) return true;
   i2s_chan_config_t channel=I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO,I2S_ROLE_MASTER);
-  channel.dma_desc_num=blocks;
+  channel.dma_desc_num=introBlocks;
   channel.dma_frame_num=frames;
   channel.auto_clear_after_cb=true;
   i2s_std_config_t cfg={
@@ -33,10 +39,10 @@ bool beginSpeaker(int blocks) {
     tx=nullptr;
     return false;
   }
-  if (blocks==introBlocks) {
+  if (preloadIntro) {
     // Fill 192 ms before starting the clock so the first note and the
     // animation share a timeline even when a display transfer is slow.
-    for (int i=0;i<blocks;++i) {
+    for (int i=0;i<introBlocks;++i) {
       fillIntroBlock();
       size_t loaded=0;
       constexpr size_t bytes=frames*2*sizeof(int16_t);
@@ -58,16 +64,16 @@ void closeSpeaker() {
   i2s_channel_disable(tx);
   i2s_del_channel(tx);
   tx=nullptr;
-  playing=false;
+  playing=pending=false;
 }
 }
 
 bool startIntroSound(uint8_t volume) {
-  if (tx) closeSpeaker();
+  stopIntroSound();
   if (!volume) return true;
   introVolume=volume;
   nextFrame=0;
-  if (!beginSpeaker(introBlocks)) return false;
+  if (!beginSpeaker(true)) return false;
   pending=false;
   playing=true;
   return true;
@@ -75,8 +81,17 @@ bool startIntroSound(uint8_t volume) {
 
 void stopIntroSound() {
   if (!playing) return;
-  closeSpeaker();
-  Serial.printf("[intro] Sunrise queued %d/%d samples\n",
+  if (nextFrame<IntroSound::length) {
+    // A tap can skip mid-note. Continue the queued audio into a 16 ms
+    // fade, waiting at most two blocks for a free DMA buffer.
+    fillIntroBlock(true);
+    size_t sent=0;
+    constexpr size_t bytes=frames*2*sizeof(int16_t);
+    if (i2s_channel_write(tx,samples,bytes,&sent,32)!=ESP_OK || sent!=bytes)
+      closeSpeaker();
+  }
+  playing=pending=false;
+  Serial.printf("[intro] Cabin welcome queued %d/%d samples\n",
                 nextFrame<IntroSound::length?nextFrame:IntroSound::length,IntroSound::length);
 }
 
@@ -94,7 +109,7 @@ void tickIntroSound(uint32_t elapsedMs) {
     constexpr size_t bytes=frames*2*sizeof(int16_t);
     esp_err_t result=i2s_channel_write(tx,samples,bytes,&sent,0);
     if (result==ESP_ERR_TIMEOUT && !sent) return; // Retry this block next tick.
-    if (result!=ESP_OK || sent!=bytes) { stopIntroSound(); return; }
+    if (result!=ESP_OK || sent!=bytes) { closeSpeaker(); return; }
     nextFrame+=frames;
     pending=false;
   }
@@ -103,7 +118,7 @@ void tickIntroSound(uint32_t elapsedMs) {
 bool chirp(uint8_t volume) {
   if (!volume) return true;
   stopIntroSound();
-  if (!tx && !beginSpeaker(4)) return false;
+  if (!beginSpeaker(false)) return false;
   // Low-level 64 ms chirp with soft ends, clocked out asynchronously.
   for (int i=0;i<1024;++i) {
     float phase=i*(.27f+.000065f*i);
@@ -111,6 +126,8 @@ bool chirp(uint8_t volume) {
     samples[i*2]=samples[i*2+1]=speakerSample(s,volume,false);
   }
   size_t sent=0;
-  return i2s_channel_write(tx,samples,sizeof samples,&sent,80)==ESP_OK && sent==sizeof samples;
+  if (i2s_channel_write(tx,samples,sizeof samples,&sent,80)==ESP_OK && sent==sizeof samples) return true;
+  closeSpeaker();
+  return false;
 }
 }

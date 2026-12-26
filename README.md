@@ -175,13 +175,13 @@ Tap **More → About** to check the version, replay the intro or scan the QR cod
 | --- | --- | --- |
 | ![Passenger jet climbing over the airport at dawn](docs/intro.png) | ![The Last Outpost Workshop portrait and Maker Tools QR](docs/about.png) | ![Volume bar and separate switches for the intro and flight alerts](docs/sound.png) |
 
-**Sunrise** plays through the optional speaker during the three-second startup animation. Tap anywhere to skip it. Wi-Fi connects in the background.
+**Cabin welcome** is a soft two-note chime that plays through the optional speaker during the three-second startup animation. Tap anywhere to skip it. Wi-Fi connects in the background.
 
 Open **More → About → Volume** or **More → Spotting → Speaker**. The tracker remembers your choices.
 
 - Tap the bar or use **−** and **+** to adjust the volume in 10% steps. The default is **50%**. Set it to **0%** to mute both sounds.
 - Switch **Intro sound** and **Alert sounds** on or off independently. By default, the intro plays and flight alerts are silent.
-- Tap **Replay Sunrise** to try the new level. You can also [adjust sound from your phone](docs/web.md#save-your-settings).
+- Tap **Replay intro** to try the new level. You can also [adjust sound from your phone](docs/web.md#save-your-settings).
 
 ## If the screen looks empty
 

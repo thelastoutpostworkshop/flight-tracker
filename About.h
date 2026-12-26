@@ -70,14 +70,14 @@ void soundPage(const View& v) {
     box(on?435:384,y+15,24,24,on?aqua:dim);
     center(on?407:436,y+32,body,on?tr("On","Oui"):tr("Off","Non"),on?aqua:dim);
   };
-  toggle(113,tr("Intro sound","Son de l'intro"),tr("Sunrise at startup and on replay","Sunrise au démarrage et en reprise"),o.introSound,dim);
+  toggle(113,tr("Intro sound","Son de l'intro"),tr("Cabin welcome at startup and on replay","Carillon de cabine au démarrage"),o.introSound,dim);
   toggle(169,tr("Alert sounds","Alertes sonores"),
          o.alerts?tr("Play a tone for flight alerts","Son à chaque alerte de vol"):
                   tr("Visual alerts are off","Les alertes visuelles sont désactivées"),
          o.sound,o.alerts?dim:gold);
 
   button(0,225,159,47,v.soundFrom==Page::About?tr("< About","< À propos"):tr("< More","< Plus"),ink);
-  const char* replay=tr("Replay Sunrise","Revoir Sunrise");
+  const char* replay=tr("Replay intro","Revoir l'intro");
   box(160,225,320,47,bar);
   for (int y=-7;y<=7;++y) box(307-sizeOf(body,replay)/2,249+y,12-abs(y)*3/2,1,aqua);
   center(332,254,body,replay,aqua);

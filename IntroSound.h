@@ -2,8 +2,8 @@
 #include <cstdint>
 
 namespace tracker {
-// Keep the quiet half and the alert levels unchanged. Above 50%, Sunrise
-// rises by ~4.6 dB per step, peaking at -1.17 dBFS at full volume.
+// The intro rises by ~4.6 dB per step above 50%. Cabin welcome peaks
+// around -5 dBFS at full volume. Alert gain stays independent.
 inline int16_t speakerSample(int16_t sample,uint8_t volume,bool intro) {
   constexpr int alertGain[]={0,160,270,445,690,1024,1380,1800,2300,2920,3640};
   constexpr int introGain[]={0,160,270,445,690,1024,1741,2961,5035,8562,14560};

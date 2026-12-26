@@ -2,11 +2,11 @@
 
 namespace tracker {
 namespace {
-#include "SunriseData.h"
-static_assert(sizeof sunrise / sizeof *sunrise == IntroSound::length);
+#include "IntroSoundData.h"
+static_assert(sizeof introPcm / sizeof *introPcm == IntroSound::length);
 }
 
 int16_t IntroSound::source(int frame) {
-  return unsigned(frame)<length ? sunrise[frame] : 0;
+  return unsigned(frame)<length ? introPcm[frame] : 0;
 }
 }

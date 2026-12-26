@@ -57,7 +57,7 @@ void introAudio(uint32_t now) {
   if (ui.page==Page::Intro && ui.options.introSound && ui.options.volume) {
     if (!introPlaying) {
       introPlaying=true;
-      Serial.printf("[intro] Sunrise %d%% I2S %s\n",ui.options.volume*10,
+      Serial.printf("[intro] Cabin welcome %d%% I2S %s\n",ui.options.volume*10,
                     startIntroSound(ui.options.volume)?"ready":"unavailable");
     }
     tickIntroSound(now-ui.introStart);

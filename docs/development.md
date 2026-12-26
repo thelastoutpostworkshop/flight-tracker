@@ -61,9 +61,11 @@ The simulator renders the real RGB565 interface to 480 × 272 PNGs in `out/`. It
 
 To test the QR screens independently, install the optional `opencv-python` package and run `python tools/check_qr.py` after `python tools/test.py`. The decoder reads the 480 × 272 previews and checks the access point credentials, local name, numeric fallback and session fragments against synthetic values, and confirms both About codes open the Maker Tools URL. The embedded renderer uses QR version 3-L with a four-module border and a maximum of 53 bytes.
 
-For a preview with audio, install FFmpeg and run `python tools/test.py --intro`. It renders the startup sequence at 30 fps with the original Sunrise recording at source level and writes `out/intro.mp4`. The tracker applies the saved volume before sending samples to the optional P7 speaker. The preview does not measure the physical display's frame rate or speaker volume.
+For a preview with audio, install FFmpeg and run `python tools/test.py --intro`. It renders the startup sequence at 30 fps with Cabin welcome at source level and writes `out/intro.mp4`. The tracker applies the saved volume before sending samples to the optional P7 speaker. The preview does not measure the physical display's frame rate or speaker volume.
 
-[SunriseData.h](../SunriseData.h) contains all 48,000 signed samples and the PCM checksum. A normal build needs no audio tools or external files. To embed a different three-second mono 16 kHz PCM16 recording, run `python tools/intro_sound.py PATH_TO_WAV` and review the level and fade tests. The I2S driver preloads 192 ms and streams the remaining samples while the animation runs.
+[IntroSoundData.h](../IntroSoundData.h) contains all 48,000 signed samples and the PCM checksum. A normal build needs no audio tools or external files. To embed a different three-second mono 16 kHz PCM16 recording, run `python tools/intro_sound.py PATH_TO_WAV` and review the level and fade tests.
+
+The first intro preloads 192 ms of audio before starting the I2S clock. Cabin welcome ends with more than 600 ms of silence. After playback, the driver clears each DMA buffer automatically and continues clocking silence to avoid a pop from stopping the amplifier's clock. Replays and alerts reuse that channel. Skipping a note queues a 16 ms fade after the buffered audio.
 
 The static Live page is stored with gzip compression. After changing the `R"VIEW` section of [WebDashboard.h](../WebDashboard.h), run `python tools/live_page.py` and commit the regenerated [LivePageData.h](../LivePageData.h). Both the desktop and browser tests compare the decompressed bytes to the source.
 
