@@ -324,6 +324,11 @@ int main(int argc, char** argv) {
   render(argv[1], "settings", v);
   v.page=Page::Stats;
   render(argv[1],"stats",v);
+  v.demo=false;
+  v.storage=v.shortLog=true;
+  render(argv[1],"short-log",v);
+  v.demo=true;
+  v.storage=v.shortLog=false;
   v.statsTab=3;
   render(argv[1],"types",v);
   v.page=Page::Ambient;

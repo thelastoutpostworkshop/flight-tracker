@@ -66,7 +66,7 @@ struct View {
   int localOffset(uint32_t when) const;
   int offset() const { return localOffset(utc); }
   int statsTab=0, collectionStart=0;
-  bool storage=false;
+  bool storage=false, shortLog=false;
   const char* liveIP="";
   const char* livePin="";
   int liveLeft=0;

@@ -44,6 +44,26 @@ struct Collection {
 };
 // Retention setting indexes. Session-only keeps up to 30 days in volatile RAM.
 constexpr int historyDays[] = {30,1,7,30};
+// A compact checkpoint can restore 256 exact IDs or a summary of a busier
+// day. Look up those earlier IDs in the summary only until local midnight.
+struct SeenSummary {
+  uint32_t bits[256]{};
+  static uint32_t hash(uint32_t id) {
+    id*=2654435761u;
+    id^=id>>16;
+    return id*2246822519u;
+  }
+  bool has(uint32_t id) const {
+    uint32_t h=hash(id);
+    return (bits[h&255] & (1u<<((h>>8)&31))) &&
+           (bits[(h>>16)&255] & (1u<<(h>>27)));
+  }
+  void add(uint32_t id) {
+    uint32_t h=hash(id);
+    bits[h&255]|=1u<<((h>>8)&31);
+    bits[(h>>16)&255]|=1u<<(h>>27);
+  }
+};
 struct Book {
   static constexpr int capacity=128, maxDaily=4096;
   Favorites favorites{};
@@ -57,6 +77,7 @@ struct Book {
   uint8_t retention=255;
   Sighting records[capacity]{};
   uint32_t identifiers[maxDaily]{};
+  SeenSummary recovered{};
   int used=0, unique=0, peak=0, passes=0, unusual=0, day=-1;
   float closest=INFINITY;
   uint32_t lastAlert=0;

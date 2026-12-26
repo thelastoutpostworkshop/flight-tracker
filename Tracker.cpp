@@ -55,7 +55,8 @@ void loadBook() {
     strcpy(ui.book->watch,ui.options.watch);
     if (configured) {
       ui.storage=journal::begin(*ui.book,ui.options.retention);
-      Serial.printf("[journal] %s restored=%d\n",ui.storage?"ready":"RAM only",ui.book->used);
+      ui.shortLog=!strcmp(journal::mode(),"NVS");
+      Serial.printf("[journal] %s restored=%d\n",journal::mode(),ui.book->used);
     }
     auto& favorites=ui.book->favorites;
     Preferences p;
@@ -296,7 +297,7 @@ void diagnostics() {
                 (unsigned long)frames,(unsigned long)taps,
                 ui.page==Page::Setup?"setup":ui.demo?"demo":ui.status?ui.status:"live",
                 ui.count(),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getMinFreeHeap(),
-                (unsigned long)ESP.getFreePsram(),ui.storage?"OK":"RAM",(unsigned long)millis()/1000);
+                (unsigned long)ESP.getFreePsram(),journal::mode(),(unsigned long)millis()/1000);
   if (configured && health.hours) {
     Serial.printf("[health] hours=%lu noFeedHours=%lu good=%lu failed=%lu peakHeapDelta=%ld\n",
                   (unsigned long)health.hours,(unsigned long)health.quietHours,

@@ -694,7 +694,10 @@ void statsPage(const View& v) {
   snprintf(buf,sizeof buf,tr("Milestone %d   /   Next %d","Palier %d   /   Objectif %d"),t.milestone,t.next);
   text(14,213,caption,buf,gold);
   const char* mode[]={"Session",tr("1 day","1 jour"),tr("7 days","7 jours"),tr("30 days","30 jours")};
-  center(380,213,caption,v.demo?"DEMO":!v.storage?tr("RAM only","Mémoire vive"):mode[v.options.retention],dim);
+  char saved[55];
+  snprintf(saved,sizeof saved,"%s%s",mode[v.options.retention],v.shortLog && v.options.retention ?
+           tr(" / Short log"," / Journal court"):"");
+  center(380,213,caption,v.demo?"DEMO":!v.storage?tr("RAM only","Mémoire vive"):saved,dim);
 }
 
 void retentionPage(const View& v) {

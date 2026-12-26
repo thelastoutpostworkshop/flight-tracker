@@ -4,6 +4,8 @@
 #include <cstring>
 #include <new>
 #ifdef ARDUINO_ARCH_ESP32
+#include <Arduino.h>
+#include <nvs.h>
 #include <esp_partition.h>
 #include <esp_heap_caps.h>
 #endif
@@ -38,7 +40,7 @@ struct Snapshot {
 static_assert(sizeof(Snapshot)<=bankBytes-sector,"Spotting checkpoint exceeds partition");
 static_assert(sizeof(Entry)==72 && sizeof(Collection)==35536,"Change the storage format version");
 struct State {
-  bool ok=false,dirty=false,blank=false;
+  bool ok=false,dirty=false,blank=false,compact=false;
   uint8_t retention=0;
   uint32_t generation=0,lastWrite=0;
   int active=-1,writing=-1;
@@ -49,14 +51,13 @@ Snapshot* scratch=nullptr;
 #ifdef ARDUINO_ARCH_ESP32
 const esp_partition_t* part=nullptr;
 bool available() {
-  part=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_SPIFFS,"spiffs");
-  if (!part || part->address!=0x3d0000 || part->size!=flashBytes ||
-      part->erase_size!=sector || part->encrypted) return false;
   if (!scratch) {
     void* memory=heap_caps_malloc(sizeof(Snapshot),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     if (memory) scratch=new(memory) Snapshot;
   }
-  return scratch!=nullptr;
+  part=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_SPIFFS,"spiffs");
+  return scratch && part && part->address==0x3d0000 && part->size==flashBytes &&
+         part->erase_size==sector && !part->encrypted;
 }
 bool readAt(size_t offset,void* target,size_t bytes) {
   return esp_partition_read(part,offset,target,bytes)==ESP_OK;
@@ -169,6 +170,160 @@ void restore(Book& b) {
     a.distance=hypotf(a.east,a.north);
   }
 }
+
+// Unrelated filesystem data is never mounted or reformatted. A single
+// versioned NVS blob is replaced atomically through the NVS API instead.
+struct CompactDay {
+  uint16_t day,unique,peak,passes,unusual,closest;
+};
+struct Compact {
+  uint32_t checksum,marker,generation;
+  uint16_t day,used;
+  CompactDay dates[30];
+  Tally leaders[12];
+  Entry log[10];
+  SeenSummary summary;
+};
+static_assert(sizeof(Compact)<=3072);
+constexpr uint32_t compactMarker=0x31434a46;
+constexpr size_t minEntries=(sizeof(Compact)+31)/32+4+32;
+Compact small;
+uint32_t compactSum() {
+  uint32_t h=2166136261u;
+  auto* p=reinterpret_cast<const uint8_t*>(&small);
+  for (size_t i=sizeof small.checksum;i<sizeof small;++i) h=(h^p[i])*16777619u;
+  return h;
+}
+#ifdef ARDUINO_ARCH_ESP32
+bool accessCompact(bool write,bool& found) {
+  constexpr char key[]="journal-v1";
+  nvs_stats_t counts{};
+  nvs_handle_t handle;
+  esp_err_t rc=nvs_get_stats(nullptr,&counts);
+  if (rc==ESP_OK) rc=nvs_open("flight-tracker",write?NVS_READWRITE:NVS_READONLY,&handle);
+  if (rc==ESP_OK) {
+    if (write) {
+      if (counts.available_entries<minEntries) rc=ESP_ERR_NVS_NOT_ENOUGH_SPACE;
+      else rc=nvs_set_blob(handle,key,&small,sizeof small);
+      if (rc==ESP_OK) rc=nvs_commit(handle);
+    } else {
+      size_t size=sizeof small;
+      rc=nvs_get_blob(handle,key,&small,&size);
+      found=rc==ESP_OK;
+      if (rc==ESP_ERR_NVS_NOT_FOUND) rc=ESP_OK;
+      else if (found && size!=sizeof small) rc=ESP_ERR_NVS_INVALID_LENGTH;
+      if (!found && rc==ESP_OK && counts.available_entries<minEntries)
+        rc=ESP_ERR_NVS_NOT_ENOUGH_SPACE;
+    }
+    nvs_close(handle);
+  }
+  if (!write || rc!=ESP_OK || state.active<0)
+    Serial.printf("[journal] NVS %s %s entries=%u need=%u rows=%u\n",
+      write?"write":"fallback",esp_err_to_name(rc),unsigned(counts.available_entries),
+      unsigned(minEntries),unsigned((write || found)?small.used:0));
+  return rc==ESP_OK;
+}
+#else
+uint8_t* prefs=nullptr;
+int entries=0;
+bool accessCompact(bool write,bool& found) {
+  if (!prefs) return false;
+  found=false;
+  for (size_t i=0;i<sizeof small;++i) if (prefs[i]!=0xff) { found=true; break; }
+  if ((write || !found) && entries<int(minEntries)) return false;
+  if (write) memcpy(prefs,&small,sizeof small);
+  else if (found) memcpy(&small,prefs,sizeof small);
+  return true;
+}
+#endif
+
+void compactData(const Book& b) {
+  const auto& s=*scratch;
+  small.marker=compactMarker;
+  small.generation=s.generation;
+  small.day=s.day;
+  small.used=std::min<int>(s.used,10);
+  memcpy(small.log,s.log,sizeof small.log);
+  for (int i=0;i<30;++i) {
+    const auto& d=s.collection.dates[i];
+    auto& x=small.dates[i];
+    x.day=uint16_t(d.day);
+    x.unique=d.unique;
+    x.peak=d.peak;
+    x.passes=std::min(d.passes,65535);
+    x.unusual=d.unusual;
+    x.closest=std::isfinite(d.closest) ? lroundf(d.closest*100) : 65535;
+  }
+  int totals[12]{};
+  for (auto& code:small.leaders) code=Tally{};
+  for (const auto& item:s.collection.codes) {
+    if (!item.code[0]) continue;
+    int sum=0;
+    for (auto n:item.totals) sum+=n;
+    int base=item.airline?6:0;
+    for (int i=base;i<base+6;++i) {
+      if (sum<=totals[i]) continue;
+      for (int j=base+5;j>i;--j) {
+        small.leaders[j]=small.leaders[j-1];
+        totals[j]=totals[j-1];
+      }
+      small.leaders[i]=item;
+      totals[i]=sum;
+      break;
+    }
+  }
+  // Under the exact-storage limit this is a dense list of daily IDs.
+  small.summary=b.recovered;
+  int used=0;
+  for (uint32_t id:s.ids) if (id) {
+    if (b.unique>256) small.summary.add(id);
+    else if (used<256) small.summary.bits[used++]=id;
+  }
+  small.checksum=compactSum();
+}
+
+bool restoreCompact(Book& b,uint8_t retention) {
+  bool found=false;
+  if (!scratch || !accessCompact(false,found)) return false;
+  state.compact=true;
+  if (found) {
+    if (small.marker!=compactMarker || small.checksum!=compactSum() ||
+        small.used>10 || small.day>50000) return false;
+    auto& s=*scratch;
+    s.day=small.day;
+    s.used=small.used;
+    s.generation=small.generation;
+    std::fill_n(s.ids,Book::maxDaily,0u);
+    for (int i=0;i<30;++i) {
+      const auto& x=small.dates[i];
+      auto& d=s.collection.dates[i];
+      if (x.day==65535) d=Daily{};
+      else d={x.day,x.unique,x.peak,x.passes,x.unusual,x.closest==65535?INFINITY:x.closest*.01f};
+    }
+    for (auto& code:s.collection.codes) code=Tally{};
+    std::copy_n(small.leaders,12,s.collection.codes);
+    memcpy(s.log,small.log,sizeof small.log);
+    if (s.collection.dates[s.day%30].unique<=256) {
+      for (uint32_t id:small.summary.bits) if (id) {
+        unsigned slot=(id*2654435761u)>>20;
+        while (s.ids[slot]) slot=(slot+1)%Book::maxDaily;
+        s.ids[slot]=id;
+      }
+    }
+    s.header={magic,sizeof s,checksum()};
+    if (!valid()) return false;
+    state.active=0;
+    state.generation=s.generation;
+    if (retention) {
+      restore(b);
+      if (b.unique>256) b.recovered=small.summary;
+      b.prune(historyDays[retention%4]);
+    }
+  }
+  state.ok=true;
+  return true;
+}
+
 void stage(const Book& b) {
   auto& s=*scratch;
   s.generation=state.generation+1;
@@ -198,6 +353,15 @@ void stage(const Book& b) {
     e.north=lroundf(a.north*100);
   }
   s.header={magic,sizeof s,checksum()};
+  if (state.compact) {
+    compactData(b);
+    bool found=false;
+    if (!accessCompact(true,found)) { state.ok=false; return; }
+    state.active=0;
+    state.generation=s.generation;
+    state.dirty=false;
+    return;
+  }
   state.writing=state.active==0 ? 1 : 0;
   state.cursor=0;
   state.dirty=false;
@@ -206,14 +370,25 @@ void stage(const Book& b) {
 
 #ifndef ARDUINO_ARCH_ESP32
 void testStorage(uint8_t* data,size_t size) { image=size==flashBytes ? data : nullptr; }
+void testNvs(uint8_t* data,size_t size,int available) {
+  prefs=size>=sizeof small ? data : nullptr;
+  entries=available;
+}
 #endif
 
 bool ready() { return state.ok; }
+const char* mode() { return !state.ok ? "RAM" : state.compact ? "NVS" : "flash"; }
 
 bool begin(Book& b,uint8_t retention) {
   state=State{};
   state.retention=retention;
-  if (!available() || !recognized()) return false;
+  if (!available() || !recognized()) {
+    if (restoreCompact(b,retention)) return true;
+#ifdef ARDUINO_ARCH_ESP32
+    Serial.printf("[journal] RAM only: %s\n",scratch?"NVS unavailable or record invalid":"No journal PSRAM");
+#endif
+    return false;
+  }
   if (!state.blank) {
     for (int i=0;i<2;++i) {
       if (!readAt(start(i),scratch,sizeof *scratch)) return false;

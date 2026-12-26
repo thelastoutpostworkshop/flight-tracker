@@ -21,6 +21,8 @@ From v0.1 the first upgrade requires USB because the partition layout changed. B
 | GT911 | Capacitive touch, SDA 8, SCL 4, interrupt 3, reset 38 |
 | Optional speaker | P7, I2S bit clock 42, word select 2, data 41 |
 
+The startup line `[journal]` reports which storage mode the board could use and how many rows were restored. If the data partition isn't blank or recognized as a tracker log, the firmware leaves it alone. It uses a smaller preferences record when there is room. [Storage limits and counting](journal.md)
+
 The network worker fetches traffic over HTTPS. A valid clock is required for certificate verification. Aircraft positions older than 60 seconds at fetch time, on-ground reports and missing coordinates are excluded. The tracker keeps the nearest 64 aircraft within 50 nautical miles and applies the display filters locally. It requests a possible [route](info.md) only for an eligible open live card. **Montréal (auto)** uses the [Eastern daylight saving rules](https://nrc.canada.ca/en/certifications-evaluations-standards/canadas-official-time/time-zones-daylight-saving-time).
 
 ## Run the checks
@@ -50,3 +52,8 @@ A physical acceptance check should include finger alignment in the corners, simu
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+## v1.0.0 verification record
+
+The JC4827W543C test build `02d4d84c7` was installed over USB using Maker Workshop. The board reported a 480 × 272 panel, GT911 detection and 8 MiB of PSRAM. It rejoined the saved Wi-Fi network, fetched traffic from adsb.fi and restored five sightings from compact storage after a reset.
+
+The on-board touch test reported 710 passing checks, 202 synthetic taps and 199 rendered frames. The host suite covered 35 deterministic screen comparisons and 100,000 randomized contacts. The browser checks used three viewport widths. The recovery simulation covered 72 hours of simulated time. A physical 72-hour soak, finger alignment, speaker output, a phone on the local network and installation over Wi-Fi remain separate hardware checks.

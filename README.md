@@ -53,7 +53,9 @@ A new tracker shows simulated flights marked **DEMO**. Use these flights to try 
 
 Tap **+ Favorite aircraft** or **+ Favorite airline** on a flight card. To watch a model, tap **Route & pass details → Watch**. You can watch one type at a time. Under **More → Spotting**, turn on alerts, choose altitude filters or switch to metric units. Sound requires an optional speaker and starts off.
 
-In **More → Extras → Keep sightings**, choose **Session**, **1 day** (the default), **7 days** or **30 days**. Choose 30 days to build a monthly history. Shortening the period removes older entries from the log. The tracker keeps up to 128 recent aircraft and saves about once an hour when storage is available. The 7-day and 30-day views add up daily counts, so a plane seen on three dates counts three times. [How the log is saved](docs/journal.md)
+In **More → Extras → Keep sightings**, choose **Session**, **1 day** (the default), **7 days** or **30 days**. Choose 30 days to build a monthly history. Shortening the period removes older entries from the log. The 7-day and 30-day views add up daily counts, so a plane seen on three dates counts three times.
+
+The tracker keeps up to 128 recent aircraft while running and saves about once an hour. Check the bottom of **Stats** to see what survives a restart. **Short log** keeps the latest 10 sightings, daily totals and leading types and airlines when the larger storage area is unavailable. **RAM only** or **Session** means the current sightings are temporary. [How the log is saved](docs/journal.md)
 
 ### Leave it on your desk
 

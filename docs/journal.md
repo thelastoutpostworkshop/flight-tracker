@@ -19,12 +19,20 @@ Statistics follow the tracker across location changes. The brief movement trail 
 
 With saving enabled, the tracker keeps up to **1**, **7** or **30** local dates. In **Session** mode the tracker skips reading sightings into the log at startup and pauses checkpoint writes. The session can keep up to 30 days in memory. Selecting Session preserves earlier checkpoints on flash. Turning saving back on allows the current log to be saved again. Retention settings control displayed history and new saves. They are not a secure erase feature.
 
-The first nonempty live scan creates a checkpoint on an unused journal. Later scans trigger an update about once an hour, with an additional save before a controlled restart. Sudden power loss can lose changes since the last completed checkpoint. Demo data and automated touch tests use isolated memory. Favorites and preferences use separate storage.
+The first nonempty live scan creates a checkpoint on an unused journal. Later scans trigger an update about once an hour, with an additional save before a controlled restart. Sudden power loss can lose changes since the last completed checkpoint. Demo data and automated touch tests use isolated memory. Favorites and preferences have separate storage keys.
 
 The 4 MB `min_spiffs` profile reserves 128 KiB at `0x3D0000`. This firmware uses that partition directly, without mounting a filesystem. Two alternating banks each hold one checkpoint. The writer processes a sector at a time, writes the header last, then rereads and validates the data. On boot the tracker chooses the newest complete checkpoint with a valid checksum. A failed update leaves the previous bank intact.
 
-The tracker claims this partition only when every byte is erased or it already carries the tracker journal marker. If it holds unrelated data or the layout differs, the tracker keeps the log in memory and leaves the partition alone. Do not upload a filesystem image over a journal you want to keep. The on-device journal holds unencrypted aircraft positions, times and identifiers. Treat the flash and any backups as private.
+The tracker claims this partition only when every byte is erased or it already carries the tracker journal marker. Do not upload a filesystem image over a journal you want to keep. The on-device journal holds unencrypted aircraft positions, times and identifiers. Treat the flash and any backups as private.
+
+### Compact NVS storage
+
+If the 128 KiB partition contains unrelated data or the layout differs, the tracker leaves it untouched and tries a smaller checkpoint in the tracker's existing NVS namespace. The startup log reports the active storage mode and how many records were restored. The compact `journal-v1` record uses 2,936 bytes. Each write checks for at least 128 available NVS entries to leave room for settings and favorites. A full NVS partition or an invalid compact record leaves the tracker in RAM mode without erasing anything.
+
+The live log still holds up to 128 aircraft. After a restart, compact storage restores the 10 most recent sightings, daily totals for the selected retention window and daily counts for up to six leading aircraft types and six leading airlines across that window. The other types and airlines leave the collection at restart. Daily overhead totals in the compact checkpoint are capped at 65,535.
+
+Compact storage saves exact duplicate detection for up to 256 addresses on the current date. For busier days, the checkpoint uses an 8,192-bit Bloom filter. After reboot, a new address can match the filter by coincidence and be omitted from the day's counts. Previously recorded addresses still count only once. The filter resets with the local calendar day.
 
 ## Tests
 
-`tests/journal.cpp` exercises the same read and write logic against a simulated 128 KiB partition. Tests cover the daily address limit, retention, collection rankings, type watches, counter rollover, interrupted saves at each sector boundary, a damaged checkpoint and refusal to overwrite unknown data. Run the desktop suite with `python tools/test.py`.
+`tests/journal.cpp` exercises the checkpoint logic against a simulated 128 KiB partition and an in-memory NVS record. Tests cover the daily address limit, retention, collection rankings, type watches, counter rollover, interrupted saves at each sector boundary, damaged checkpoints, low NVS space, duplicate detection after restart and refusal to overwrite unknown data. Run the desktop suite with `python tools/test.py`.

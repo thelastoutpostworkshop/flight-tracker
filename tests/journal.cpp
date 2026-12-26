@@ -119,6 +119,66 @@ void bounds() {
   journal::testStorage(nullptr,0);
 }
 
+void compactStorage() {
+  Storage memory;
+  memory.fill(0xff);
+  memory.back()=1;
+  const auto original=memory;
+  journal::testStorage(memory.data(),memory.size());
+  std::array<uint8_t,3072> nvs;
+  nvs.fill(0xff);
+  journal::testNvs(nvs.data(),nvs.size(),32);
+  Book b;
+  assert(!journal::begin(b,3) && !strcmp(journal::mode(),"RAM"));
+  journal::testNvs(nvs.data(),nvs.size(),300);
+  assert(journal::begin(b,3) && !strcmp(journal::mode(),"NVS"));
+  observe(b,0,1,"A321","ACA001");
+  journal::tick(b,3,1); // USB may reset before the next loop.
+  Book first;
+  assert(journal::begin(first,3) && first.used==1 && first.unique==1);
+  observe(first,0,1,"A321","ACA001");
+  assert(first.unique==1);
+  for (int i=1;i<=256;++i) observe(first,1,i,"B738","WJA002");
+  journal::tick(first,3,3600001);
+  Book exact;
+  assert(journal::begin(exact,3) && exact.used==10 && exact.unique==256);
+  for (int i=1;i<=256;++i) observe(exact,1,i,"B738","WJA002");
+  assert(exact.unique==256 && exact.stats(7).unique==257);
+  auto t=exact.stats(30);
+  assert(t.types==2 && t.topTypes[0].count==256 && !strcmp(t.topAirlines[0].code,"WJA"));
+  for (int i=257;i<=1000;++i) observe(exact,1,i,"B738","WJA002");
+  journal::tick(exact,3,500);
+  auto before=nvs;
+  journal::flush(exact);
+  assert(before!=nvs);
+  Book busy;
+  assert(journal::begin(busy,3) && busy.unique==1000);
+  for (int i=1;i<=1000;++i) observe(busy,1,i,"B738","WJA002");
+  assert(busy.unique==1000 && busy.stats(7).unique==1001);
+  observe(busy,2,1,"B738","WJA002");
+  assert(busy.unique==1);
+  journal::testNvs(nvs.data(),nvs.size(),16);
+  Book low;
+  assert(journal::begin(low,3) && low.unique==1000);
+  before=nvs;
+  journal::tick(low,3,3600001);
+  assert(!journal::ready() && before==nvs);
+  journal::testNvs(nvs.data(),nvs.size(),300);
+  Book session;
+  assert(journal::begin(session,0) && !session.used);
+  observe(session,1,1,"A321","ACA001",1,0,0);
+  journal::tick(session,0,3600000);
+  journal::flush(session);
+  assert(nvs==before);
+  nvs[128]^=1;
+  before=nvs;
+  assert(!journal::begin(session,3));
+  journal::tick(session,3,3600001);
+  assert(memory==original && nvs==before);
+  journal::testNvs(nullptr,0,0);
+  journal::testStorage(nullptr,0);
+}
+
 void powerFailure() {
   Storage memory;
   memory.fill(0xff);
@@ -190,7 +250,8 @@ void testJournal() {
   selectRetention();
   bounds();
   powerFailure();
-  puts("PASS: rolling 1/7/30-day stats, type watch, checkpoints, interrupted writes and foreign storage");
+  compactStorage();
+  puts("PASS: rolling 1/7/30-day stats, type watch, checkpoints, interrupted writes, NVS fallback and foreign storage");
 }
 #ifdef JOURNAL_STANDALONE
 int main() { testJournal(); }

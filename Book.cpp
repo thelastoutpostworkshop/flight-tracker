@@ -175,6 +175,7 @@ bool Book::observe(View& view) {
     unique=peak=passes=unusual=0;
     closest=INFINITY;
     std::fill_n(identifiers,maxDaily,0u);
+    std::fill_n(recovered.bits,256,0u);
   }
   if (pruneNow) {
     retention=view.options.retention;
@@ -192,7 +193,8 @@ bool Book::observe(View& view) {
     uint32_t id=1+strtoul(a.hex+other,nullptr,16)+(other?0x1000000:0);
     unsigned index=(id*2654435761u)>>(32-12);
     bool first=false;
-    for (int probe=0;probe<maxDaily;++probe) {
+    bool known=unique>=maxDaily || recovered.has(id);
+    for (int probe=0;!known && probe<maxDaily;++probe) {
       auto& slot=identifiers[(index+probe)%maxDaily];
       if (slot==id) break;
       if (!slot) { slot=id; ++unique; first=true; break; }
