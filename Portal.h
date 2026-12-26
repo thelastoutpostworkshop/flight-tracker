@@ -10,6 +10,8 @@ struct Settings {
 
 // Returns false and restores defaults on first use or invalid storage.
 bool loadSettings(Settings& s);
+bool saveStation(const Settings& home,const char* code);
+void restoreStation(const Settings& home,View& view);
 
 namespace portal {
 // A read-only ten-minute view on the station network. tickLive runs from the

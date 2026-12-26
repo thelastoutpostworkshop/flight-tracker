@@ -356,6 +356,7 @@ void begin() {
   ui.demo = !configured;
   ui.label = ui.homeLabel = settings.label;
   if (configured) {
+    restoreStation(settings,ui);
     jobs = xQueueCreate(1,sizeof(Job));
     results = xQueueCreate(1,sizeof(Result));
     if (!jobs || !results ||
@@ -418,6 +419,7 @@ void tick() {
         center={a.lat,a.lon};
         name=a.code();
       }
+      bool saved=name[0] && saveStation(settings,action==Action::TrackHome?"":name);
       if (name[0] && ui.setStation(center,name)) {
         // An in-flight request owns a separate buffer and a copy of the
         // previous origin. Wait for it to finish, then drop that response.
@@ -425,6 +427,7 @@ void tick() {
         for (auto& entry:recent) entry=Lookup{};
         connection.relocate(now);
       }
+      if (!saved) ui.announce(ui.options.french?"Aéroport non enregistré":"Airport not saved");
     } else if (action==Action::StartLive) {
       if (portal::liveOpen() || portal::startLive(ui)) {
         ui.liveIP=portal::liveHost();

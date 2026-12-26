@@ -2,6 +2,7 @@
 #include "Traffic.h"
 
 #include <ArduinoJson.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -58,12 +59,32 @@ bool airport(JsonObjectConst obj, char* code, Center& p) {
   return false;
 }
 
-// Great-circle distances for a coarse rejection of unrelated historical routes.
+constexpr double rad=3.141592653589793/180, earthNM=3440.065;
+
 double distance(Center a, Center b) {
-  constexpr double rad = 3.141592653589793 / 180;
   double v = sin((a.lat-b.lat)*rad/2), u = sin((a.lon-b.lon)*rad/2);
   double h = v*v + cos(a.lat*rad)*cos(b.lat*rad)*u*u;
-  return 6880.13 * asin(sqrt(fmin(1.,h)));
+  return 2*earthNM * asin(sqrt(fmin(1.,h)));
+}
+
+// Check the position again when reusing a cached route. Callsigns are reused
+// and the route service returns an airport pair, not an active flight plan.
+struct Distances { double direct,departed,left; };
+bool geometry(const Route& r,const Aircraft& a,Distances& d) {
+  if (!(fabs(r.fromLat)<=90 && fabs(r.fromLon)<=180 &&
+        fabs(r.toLat)<=90 && fabs(r.toLon)<=180 &&
+        fabs(a.lat)<=90 && fabs(a.lon)<=180)) return false;
+  Center origin{r.fromLat,r.fromLon}, dest{r.toLat,r.toLon}, fix{a.lat,a.lon};
+  d={distance(origin,dest),distance(origin,fix),distance(fix,dest)};
+  // The shortest arc must be well-defined. Reject grossly implausible detours.
+  return d.direct>=.1 && d.direct<180*rad*earthNM-.1 &&
+         d.departed+d.left<=d.direct*1.08+100;
+}
+
+struct Unit { double x,y,z; };
+Unit unit(double lat,double lon) {
+  const double c=cos(lat*rad);
+  return {c*cos(lon*rad),c*sin(lon*rad),sin(lat*rad)};
 }
 
 #ifdef ARDUINO_ARCH_ESP32
@@ -88,6 +109,59 @@ bool lookup(esp_http_client_handle_t http, const Aircraft& a, Route& route) {
 }
 #endif
 } // namespace
+
+RouteProgress routeProgress(const Route& r,const Aircraft& a,uint32_t age) {
+  Distances d;
+  if (!geometry(r,a,d)) return {};
+  RouteProgress p;
+  p.fraction=float(d.departed/(d.departed+d.left));
+  p.remainingNM=float(d.left);
+  const double secondsOld=double(age)+a.seen;
+  if (!(a.seen>=0 && secondsOld<30 && a.speed>=60 && a.speed<=800 &&
+        a.track>=0 && a.track<=360 && d.left>=.1)) return p;
+  const double start=a.lat*rad, end=r.toLat*rad, delta=(r.toLon-a.lon)*rad;
+  const double course=atan2(sin(delta)*cos(end),
+                            cos(start)*sin(end)-sin(start)*cos(end)*cos(delta));
+  if (cos(a.track*rad-course)<=.5) return p;
+  const double seconds=d.left*3600/a.speed-secondsOld;
+  if (seconds>0 && seconds<=86400) p.seconds=float(seconds);
+  return p;
+}
+
+bool routeMap(const Route& r,const Aircraft& a,RouteMap& out,float aspect) {
+  Distances d;
+  if (!(aspect>0 && std::isfinite(aspect)) || !geometry(r,a,d)) return false;
+  const Unit start=unit(r.fromLat,r.fromLon), end=unit(r.toLat,r.toLon);
+  const double angle=d.direct/earthNM;
+  double prev=r.fromLon;
+  float left=0,right=0,top=0,bottom=0;
+  auto include=[&](RoutePoint& point,double lat,double lon) {
+    point={float(lon-r.fromLon),float(r.fromLat-lat)};
+    left=std::min(left,point.x); right=std::max(right,point.x);
+    top=std::min(top,point.y); bottom=std::max(bottom,point.y);
+  };
+  // Spherical interpolation followed by a local equidistant cylindrical
+  // projection. Unroll longitude at each point, including the aircraft.
+  for (int i=0;i<=16;++i) {
+    const double f=sin(angle*(16-i)/16), g=sin(angle*i/16);
+    const double x=f*start.x+g*end.x, y=f*start.y+g*end.y, z=f*start.z+g*end.z;
+    const double h=hypot(x,y);
+    if (h>1.e-12) prev+=remainder(atan2(y,x)/rad-prev,360.);
+    include(out.path[i],atan2(z,h)/rad,prev);
+  }
+  const double mid=r.fromLon+out.path[8].x;
+  include(out.plane,a.lat,mid+remainder(a.lon-mid,360.));
+  const float longitudeScale=float(cos((r.fromLat-(top+bottom)*.5)*rad));
+  const float height=std::max(bottom-top,(right-left)*longitudeScale/aspect);
+  if (!(height>0 && std::isfinite(height))) return false;
+  auto normalize=[&](RoutePoint& point) {
+    point.x=std::clamp(.5f+(point.x-(left+right)*.5f)*longitudeScale/(height*aspect),0.f,1.f);
+    point.y=std::clamp(.5f+(point.y-(top+bottom)*.5f)/height,0.f,1.f);
+  };
+  for (auto& point:out.path) normalize(point);
+  normalize(out.plane);
+  return true;
+}
 
 bool drawFlag(uint16_t* pixels, int x, int y, const char* country) {
   if (!pixels || !country || x<0 || y<0 || x>456 || y>256) return false;
@@ -120,7 +194,7 @@ bool parseRoute(const char* json, size_t length, const Aircraft& a, Route& resul
       !(fabs(a.lat)<=90 && fabs(a.lon)<=180)) return false;
   JsonDocument doc, filter;
   auto f = filter["response"]["flightroute"].to<JsonObject>();
-  f["callsign_icao"] = f["callsign"] = true;
+  f["callsign_icao"] = f["callsign"] = f["callsign_iata"] = true;
   for (auto endpoint : {"origin","destination","midpoint"})
     for (auto key : {"latitude","longitude","iata_code","icao_code","name","municipality","country_iso_name"})
       f[endpoint][key] = true;
@@ -131,13 +205,18 @@ bool parseRoute(const char* json, size_t length, const Aircraft& a, Route& resul
   if (strcmp(a.callsign,callsign) || !flight["midpoint"].isNull()) return false;
 
   Route route;
-  Center from, to, pos{a.lat,a.lon};
+  Center from, to;
   if (!airport(flight["origin"],route.from,from) || !airport(flight["destination"],route.to,to) ||
       !strcmp(route.from,route.to)) return false;
-  // Airline numbers get reused. Suppress pairs where the reported position
-  // could only fit a very large detour. Matches remain estimates.
-  const double direct = distance(from,to);
-  if (distance(from,pos)+distance(pos,to) > direct*1.08+100) return false;
+  route.fromLat=from.lat; route.fromLon=from.lon;
+  route.toLat=to.lat; route.toLon=to.lon;
+  Distances d;
+  if (!geometry(route,a,d)) return false;
+  const auto number=flight["callsign_iata"].as<JsonString>();
+  if (number.size()>=3 && number.size()<sizeof route.flightNumber &&
+      strspn(number.c_str(),"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")==number.size() &&
+      strpbrk(number.c_str()+2,"0123456789"))
+    strcpy(route.flightNumber,number.c_str());
   airportLabel(flight["origin"],route.fromName,route.fromCountry);
   airportLabel(flight["destination"],route.toName,route.toCountry);
   result = route;
@@ -153,7 +232,7 @@ bool fetchRoute(const Aircraft& a, Route& result) {
   esp_http_client_config_t config{};
   config.url = url;
   config.crt_bundle_attach = esp_crt_bundle_attach;
-  config.user_agent = "FlightTracker/1.1 (ESP32-S3)";
+  config.user_agent = "FlightTracker/1.2 (ESP32-S3)";
   config.timeout_ms = 3500;
   config.disable_auto_redirect = true;
   auto client = esp_http_client_init(&config);

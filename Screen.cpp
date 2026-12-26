@@ -886,7 +886,7 @@ void confirmAirport(const View& v) {
   fit(20,150,446,body,line1,dim);
   box(0,168,480,55,panel);
   center(240,190,body,v.demo?tr("Connect to Wi-Fi for live flights","Connexion Wi-Fi pour les vols en direct"):
-         tr("Track here until restart","Suivre ici jusqu'au redémarrage"),ink);
+         tr("Remember this airport","Mémoriser cet aéroport"),ink);
   center(240,210,caption,v.demo?tr("This airport will be selected in setup","Cet aéroport sera présélectionné"):
          tr("Your saved home stays the same","Votre point de base est conservé"),dim);
   button(0,225,148,47,tr("Cancel","Annuler"),ink);

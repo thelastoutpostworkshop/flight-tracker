@@ -1,5 +1,6 @@
 #include "Portal.h"
 #include "Airports.h"
+#include "LastAirport.h"
 #include "WebDashboard.h"
 #include "WebGuard.h"
 #include "WebUpdate.h"
@@ -29,6 +30,21 @@ bool save(const Settings& s) {
   Preferences prefs;
   return prefs.begin(storage, false) && prefs.putBytes(key, &s, sizeof s) == sizeof s;
 }
+}
+
+bool saveStation(const Settings& home,const char* code) {
+  Preferences prefs;
+  return prefs.begin(storage,false) && station::save(prefs,"last-airport",home,code);
+}
+
+void restoreStation(const Settings& home,View& view) {
+  Preferences prefs;
+  if (!prefs.begin(storage,true)) return;
+  auto a=station::recall(prefs,"last-airport",home);
+  if (*a.code()) {
+    view.origin={a.lat,a.lon};
+    view.label=a.code();
+  }
 }
 
 bool loadSettings(Settings& s) {
@@ -182,6 +198,9 @@ void submit() {
     saveOptions(currentOptions);
     return reply(500,"Could not save network settings.");
   }
+  // A new home selected on the phone replaces the previous airport override.
+  if (!demo && (s.center.lat!=prior.center.lat || s.center.lon!=prior.center.lon || strcmp(s.label,prior.label)))
+    saveStation(s,"");
   reply(200,"Saved. The tracker will restart. You can reconnect to your usual Wi-Fi.");
   savedAt = millis();
   saved = true;

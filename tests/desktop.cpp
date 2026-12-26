@@ -14,6 +14,7 @@ using namespace tracker;
 void testFeed();
 void testAirports();
 void testSerial();
+void testStation();
 void testMap();
 void testInfo();
 void testWeb();
@@ -358,6 +359,7 @@ int main(int argc, char** argv) {
   testFeed();
   testAirports();
   testSerial();
+  testStation();
   geometry();
   filtersAndSelection();
   zoomTransitions();
