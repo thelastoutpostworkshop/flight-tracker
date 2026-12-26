@@ -29,10 +29,24 @@ struct Traffic {
 };
 
 struct Book;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Live };
-enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome };
+
+struct AirportPicker {
+  char query[25]{};
+  int rows[4]={-1,-1,-1,-1};
+  int total=0, offset=0, choice=-1;
+  bool canada=false, digits=false;
+  const char* keys(int row) const;
+  void refresh(int first=0);
+};
 
 struct View {
+  AirportPicker picker{};
+  const char* homeLabel="YUL";
+  Action airportTap(int x,int y);
+  bool loadingFeed() const;
+  bool setStation(Center center,const char* name); // true when a fresh feed is needed
   const Traffic* traffic = nullptr;
   const char* label = "YUL";
   const char* status = nullptr;

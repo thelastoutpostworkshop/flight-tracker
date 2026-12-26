@@ -1,4 +1,5 @@
 #include "Portal.h"
+#include "Airports.h"
 #include "WebDashboard.h"
 #include "WebGuard.h"
 #include "WebUpdate.h"
@@ -283,7 +284,7 @@ void tickLive(const View& v) {
   sample=nullptr;
 }
 
-bool begin(const Settings& current, const Options& options) {
+bool begin(const Settings& current, const Options& options,int airport) {
   stopLive();
   WiFi.persistent(false);
   if (!WiFi.mode(WIFI_AP)) return false;
@@ -299,11 +300,23 @@ bool begin(const Settings& current, const Options& options) {
   }
   currentOptions = validOptions(options) ? options : Options{};
   prior = valid(current) ? current : Settings{};
+  if (airport>=0 && airport<airports::count()) {
+    const auto selected=airports::get(airport);
+    prior.center={selected.lat,selected.lon};
+    snprintf(prior.label,sizeof prior.label,"%s",selected.code());
+  }
   saved = false;
   static bool routes = false;
   if (!routes) {
     ota::routes(server,token);
     server.on("/", HTTP_GET, show);
+    server.on("/airports.tsv",HTTP_GET,[]{
+      if (!localHost()) return reply(403,"Open setup on the tracker.");
+      server.sendHeader("Content-Encoding","gzip");
+      server.sendHeader("Cache-Control","no-store");
+      server.send_P(200,"text/tab-separated-values; charset=utf-8",
+                    reinterpret_cast<const char*>(airports::gzipData()),airports::gzipSize());
+    });
     server.on("/save", HTTP_POST, submit);
     server.onNotFound([] { reply(404, "Open http://192.168.4.1/ for setup."); });
     routes = true;

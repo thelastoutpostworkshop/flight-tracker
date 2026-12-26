@@ -4,6 +4,8 @@ Live sightings come from [adsb.fi](https://adsb.fi/). Keep the log for personal,
 
 The log keeps the most recent observation for up to 128 aircraft, ordered by scan and then by distance. A report used for display animation never creates a sighting. Filters and zoom change the display only. Counters include all observations retained by the feed, up to 64 aircraft inside 50 NM of the selected center per scan.
 
+Changing airports keeps one shared journal. The tracker clears old trails and starts checking for overhead passes at the new location. Returning to the location already in use keeps the current trails and pass counts.
+
 ## Reading the numbers
 
 - **Today** counts each aircraft address once per local calendar day, up to 4,096 addresses. The tracker changes days on the next scan. The clock uses the same UTC offset as the display.

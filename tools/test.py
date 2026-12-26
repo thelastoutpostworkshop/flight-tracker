@@ -13,7 +13,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path.home() / "Documents/Arduino/libraries/ArduinoJson/src"
-YUL = "https://opendata.adsb.fi/api/v3/lat/45.47060/lon/-73.74080/dist/50"
+FEED = "https://opendata.adsb.fi/api/v3/lat/{}/lon/{}/dist/50"
 
 
 def build(include):
@@ -30,10 +30,10 @@ def build(include):
     if not compiler:
         raise SystemExit("Install g++ or clang++ with C++17 support.")
     subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
-                    "-I", str(include), "Traffic.cpp", "Feed.cpp", "Screen.cpp",
+                    "-I", str(include), "Airports.cpp", "tests/airports.cpp", "tests/serial.cpp", "Traffic.cpp", "Feed.cpp", "Screen.cpp",
                     "tests/connection.cpp", "tests/recovery.cpp", "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp",
                     "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",
-                    "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "-o", target],
+                    "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "-lz", "-o", target],
                    cwd=ROOT, check=True)
     return [*prefix, target]
 
@@ -41,7 +41,8 @@ def build(include):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arduinojson", type=Path, default=DEFAULT)
-    parser.add_argument("--live", action="store_true", help="Also query adsb.fi once for YUL")
+    parser.add_argument("--live", nargs="?", const="YUL", type=str.upper, metavar="CODE",
+                        help="Also query adsb.fi once for an IATA or ICAO code (default YUL)")
     parser.add_argument("--update-screens", action="store_true", help="Accept the current deterministic screen baselines")
     args = parser.parse_args()
     out = ROOT / "out"
@@ -49,13 +50,16 @@ def main():
     command = build(args.arduinojson.resolve())
     with tempfile.TemporaryDirectory(dir=out) as temp:
         folder = Path(temp)
-        command.append(folder.relative_to(ROOT).as_posix())
         if args.live:
-            request = urllib.request.Request(YUL, headers={"User-Agent": "FlightTracker/1.0 (desktop)"})
+            result = subprocess.check_output([*command, "--locate", args.live], cwd=ROOT, text=True)
+            lat, lon = result.split()
+            request = urllib.request.Request(FEED.format(lat, lon), headers={"User-Agent": "FlightTracker/1.1 (desktop)"})
             source = folder / "response.json"
             with urllib.request.urlopen(request, timeout=20) as response:
                 source.write_bytes(response.read(512 * 1024 + 1))
-            command.append(source.relative_to(ROOT).as_posix())
+        command.append(folder.relative_to(ROOT).as_posix())
+        if args.live:
+            command.extend([source.relative_to(ROOT).as_posix(), args.live])
         subprocess.run(command, cwd=ROOT, check=True)
         hashes = {}
         for raw in sorted(folder.glob("*.rgb")):

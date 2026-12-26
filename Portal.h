@@ -22,7 +22,7 @@ const char* liveHost(); // Numeric IPv4, no protocol or slash
 const char* liveCode();
 int liveSeconds();
 
-bool begin(const Settings& current, const Options& options);
+bool begin(const Settings& current, const Options& options,int airport=-1);
 const char* name();
 const char* password();
 bool tick();  // True once the settings are saved and the phone has had time to receive the reply.

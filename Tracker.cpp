@@ -6,6 +6,7 @@
 #include "Journal.h"
 #include "Connection.h"
 #include "Health.h"
+#include "Airports.h"
 #include "Recovery.h"
 #include "Speaker.h"
 #include "Routes.h"
@@ -28,7 +29,7 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 namespace tracker {
 namespace {
-constexpr char version[] = "1.0.0";
+constexpr char version[] = "1.1.0";
 constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -91,6 +92,7 @@ void light() {
 struct Job {
   Traffic* destination=nullptr; // nullptr for a callsign lookup
   Aircraft plane{};
+  Center center{};
 };
 struct Lookup {
   char callsign[10]{};
@@ -107,13 +109,14 @@ Traffic buffers[2];
 Traffic* spare = &buffers[1];
 struct Result { const char* error=nullptr; Lookup lookup{}; };
 QueueHandle_t jobs, results;
-bool busy;
+bool busy, discardResult;
+int setupAirport=-1;
 void networkTask(void*) {
   for (;;) {
     Job job;
     if (xQueueReceive(jobs,&job,portMAX_DELAY)==pdTRUE) {
       Result result;
-      if (job.destination) result.error=fetchFeed(settings.center,*job.destination);
+      if (job.destination) result.error=fetchFeed(job.center,*job.destination);
       else {
         strcpy(result.lookup.callsign,job.plane.callsign);
         fetchRoute(job.plane,result.lookup.route);
@@ -206,6 +209,12 @@ void receive(uint32_t now) {
   Result r;
   if (!busy || xQueueReceive(results,&r,0)!=pdTRUE) return;
   busy = false;
+  if (discardResult) {
+    discardResult=false;
+    // Never publish the old location. Feed errors still impose backoff,
+    // including rate limits received while the user changed airports.
+    if (!r.error) return;
+  }
   if (r.lookup.callsign[0]) {
     r.lookup.arrived=now;
     recent[nextRoute]=r.lookup;
@@ -263,6 +272,7 @@ void live(uint32_t now) {
   if (!jobs) { ui.status="Worker unavailable"; return; }
   Job job;
   job.destination=spare;
+  job.center=ui.origin;
   if (step.fetch && xQueueSend(jobs,&job,0)==pdTRUE) busy=true;
   routeForSelection(now);
 }
@@ -344,7 +354,7 @@ void begin() {
   loadBook();
   ui.origin=settings.center;
   ui.demo = !configured;
-  ui.label = settings.label;
+  ui.label = ui.homeLabel = settings.label;
   if (configured) {
     jobs = xQueueCreate(1,sizeof(Job));
     results = xQueueCreate(1,sizeof(Result));
@@ -400,7 +410,22 @@ void tick() {
       saveFavorites();
       ui.logStart=0;
     }
-    if (action==Action::StartLive) {
+    if (action==Action::TrackAirport || action==Action::TrackHome) {
+      Center center=settings.center;
+      const char* name=settings.label;
+      if (action==Action::TrackAirport) {
+        auto a=airports::get(ui.picker.choice);
+        center={a.lat,a.lon};
+        name=a.code();
+      }
+      if (name[0] && ui.setStation(center,name)) {
+        // An in-flight request owns a separate buffer and a copy of the
+        // previous origin. Wait for it to finish, then drop that response.
+        discardResult=busy;
+        for (auto& entry:recent) entry=Lookup{};
+        connection.relocate(now);
+      }
+    } else if (action==Action::StartLive) {
       if (portal::liveOpen() || portal::startLive(ui)) {
         ui.liveIP=portal::liveHost();
         ui.livePin=portal::liveCode();
@@ -412,6 +437,7 @@ void tick() {
       portal::stopLive();
       ui.liveLeft=0;
       flushOptions();
+      setupAirport=ui.page==Page::AirportConfirm ? ui.picker.choice:-1;
       ui.page=Page::Setup;
       setupStart=now;
       display(now);
@@ -423,7 +449,7 @@ void tick() {
   if (optionsDirty && now-changedAt>=1200) flushOptions();
   if (ui.page==Page::Setup) {
     if (!busy && !setupOpen && !setupFailed) {
-      setupOpen=portal::begin(settings,ui.options);
+      setupOpen=portal::begin(settings,ui.options,setupAirport);
       setupFailed=!setupOpen;
       needsDraw=true;
       setupStart=now=millis();
@@ -459,7 +485,7 @@ void tick() {
   if (!ui.sleeping && (needsDraw || now-lastDraw>=period)) display(now);
   light();
 #if FLIGHT_TOUCH_TESTS
-  if (ui.page!=Page::Setup) workshop::tick(build,panelReady);
+  if (ui.page!=Page::Setup) workshop::tick(build,panelReady,checksPassed,ui);
   if (millis()-now>=1000) needsDraw=true;
 #endif
   if (now-lastLog>=5000) { diagnostics(); lastLog=now; }

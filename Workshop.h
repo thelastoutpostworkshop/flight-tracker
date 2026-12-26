@@ -7,6 +7,8 @@
 
 #if FLIGHT_TOUCH_TESTS
 #include "TouchTest.h"
+#include "TestCommand.h"
+#include "Airports.h"
 #include "Screen.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -14,38 +16,76 @@
 #include <new>
 
 namespace tracker::workshop {
-inline void request(const char* line,bool sensor) {
-  JsonDocument doc;
-  if (deserializeJson(doc,line) || doc["amw"]!=1 || doc["command"]!="test") return;
-  const char* id=doc["id"];
-  if (!id || strlen(id)!=36 || strspn(id,"0123456789abcdef-")!=36) return;
-  if (doc["name"]!="touch" || !doc["params"].is<JsonObject>() || doc["params"].size()) {
-    Serial.printf(R"({"amw":1,"id":"%s","status":"failed","message":"Expected touch without parameters"})" "\n",id);
-    return;
+inline void request(const char* line,bool sensor,bool selfCheck,const View& current) {
+  const auto r=parseRequest(line);
+  if (r.kind==Command::Ignore) return;
+  JsonDocument response;
+  response["amw"]=1;
+  response["id"]=r.id;
+  bool passed=false;
+  if (r.kind==Command::Invalid) {
+    response["message"]="Expected touch {}, airport {code, map?} or health {live?}";
+  } else if (r.kind==Command::Health) {
+    // Inspect the running tracker without disclosing the station or credentials.
+    const bool live=!current.demo && current.clockReady && current.traffic &&
+                    !current.status && current.age<30;
+    auto m=response["metrics"].to<JsonObject>();
+    m["gt911"]=sensor;
+    m["self"]=selfCheck;
+    m["live"]=live;
+    m["clock"]=current.clockReady;
+    m["visible"]=current.count();
+    m["heap"]=ESP.getFreeHeap();
+    m["psram"]=ESP.getFreePsram();
+    m["uptime_s"]=millis()/1000;
+    passed=sensor && selfCheck && (!r.live || live);
+    if (!passed) response["message"]=!sensor || !selfCheck ? "Startup checks failed":"Waiting for a live feed";
+  } else {
+    void* storage=ps_malloc(sizeof(TouchTest));
+    auto* buffer=static_cast<uint16_t*>(ps_malloc(width*height*2));
+    if (storage && buffer) {
+      auto* t=new(storage) TouchTest;
+      uint32_t start=millis();
+      auto m=response["metrics"].to<JsonObject>();
+      if (r.kind==Command::Airport) {
+        t->airport(buffer,r.code,r.map);
+        auto a=airports::get(t->airportIndex);
+        m["airports"]=airports::count();
+        m["code"]=a.code();
+        m["icao"]=a.icao;
+        m["lat"]=a.lat;
+        m["lon"]=a.lon;
+        m["map"]=t->mapped;
+        m["home"]=t->returnedHome;
+        if (t->airportIndex<0) response["message"]="Airport not found";
+      } else t->run(buffer);
+      m["checks"]=t->checks;
+      m["failures"]=t->failures;
+      m["first"]=t->first;
+      m["taps"]=t->taps;
+      m["renders"]=t->renders;
+      m["elapsed_ms"]=millis()-start;
+      m["gt911"]=sensor;
+      passed=sensor && !t->failures;
+      t->~TouchTest();
+    } else response["message"]="Need PSRAM";
+    free(storage);
+    free(buffer);
   }
-  void* storage=ps_malloc(sizeof(TouchTest));
-  auto* buffer=static_cast<uint16_t*>(ps_malloc(width*height*2));
-  if (storage && buffer) {
-    auto* t=new(storage) TouchTest;
-    uint32_t start=millis();
-    t->run(buffer);
-    Serial.printf(R"({"amw":1,"id":"%s","status":"%s","metrics":{"checks":%d,"failures":%d,"first":%d,"taps":%d,"renders":%d,"elapsed_ms":%lu,"gt911":%s}})" "\n",
-      id,!sensor || t->failures?"failed":"passed",t->checks,t->failures,t->first,t->taps,t->renders,
-      (unsigned long)(millis()-start),sensor?"true":"false");
-    t->~TouchTest();
-  } else Serial.printf(R"({"amw":1,"id":"%s","status":"failed","message":"Need PSRAM"})" "\n",id);
-  free(storage);
-  free(buffer);
+  response["status"]=passed?"passed":"failed";
+  String payload;
+  serializeJson(response,payload);
+  Serial.println(payload);
 }
 
-inline void tick(const char* build,bool sensor) {
+inline void tick(const char* build,bool sensor,bool selfCheck,const View& current) {
   static uint32_t boot=esp_random(),last;
   static char line[512];
   static size_t used;
   static bool discard;
   if (!Serial) return;
   if (millis()-last>=1500 && Serial.availableForWrite()>=128) {
-    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch"]})" "\n",
+    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","airport","health"]})" "\n",
                   build,(unsigned long)boot);
     last=millis();
   }
@@ -53,7 +93,7 @@ inline void tick(const char* build,bool sensor) {
     int b=Serial.read();
     if (b=='\n') {
       line[used]=0;
-      if (used && !discard) request(line,sensor);
+      if (used && !discard) request(line,sensor,selfCheck,current);
       discard=false;
       used=0;
     } else if (b!='\r') {

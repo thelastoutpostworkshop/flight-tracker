@@ -2,6 +2,7 @@
 #include "AircraftInfo.h"
 #include "Book.h"
 #include "Map.h"
+#include "Airports.h"
 #include "Insights.h"
 #include <algorithm>
 #include <cstdio>
@@ -236,7 +237,9 @@ void scope(const View& v) {
   } else ring(x,y,r,line);
   center(v.cx(),15,body,"N",ink);
   if (!full) {
-    text(8,17,body,v.label,ink);
+    box(2,1,83,25,bar);
+    fit(7,18,60,body,v.label,aqua);
+    for (int i=0;i<5;++i) box(68+i,10+i,9-2*i,1,aqua);
     if (!mapped) {
       center(11,y+4,caption,tr("W","O"),dim);
       center(218,y+4,caption,tr("E","E"),dim);
@@ -408,7 +411,7 @@ void details(const View& v) {
   int n=v.count();
   if (!n) {
     center(356,96,metric,v.status?tr("Waiting for data","En attente"):tr("No aircraft","Aucun avion"),ink);
-    center(356,126,body,v.status?tr("More > Wi-Fi","Plus > Wi-Fi"):v.options.category?tr("Nearby > category","Proches > filtre"):v.options.altitude?tr("Check altitude filter","Vérifier le filtre"):
+    center(356,126,body,v.loadingFeed()?v.label:v.status?tr("More > Wi-Fi","Plus > Wi-Fi"):v.options.category?tr("Nearby > category","Proches > filtre"):v.options.altitude?tr("Check altitude filter","Vérifier le filtre"):
            v.range()==50?tr("Next update soon","Actualisation en cours"):tr("Try a wider range","Augmenter la portée"),dim);
     return;
   }
@@ -786,6 +789,106 @@ void livePage(const View& v) {
   button(215,225,265,47,tr("Stop sharing","Arrêter le partage"),aqua);
 }
 
+const char* cityName(const airports::Airport& a) {
+  if (!strcmp(a.city,"Montreal")) return "Montréal";
+  if (!strcmp(a.code(),"YQB")) return "Québec";
+  return *a.city ? a.city : a.name;
+}
+
+void airportList(const View& v) {
+  const auto& p=v.picker;
+  button(0,0,89,43,"< Radar",ink);
+  box(91,0,272,43,panel);
+  ring(111,19,7,aqua);
+  stroke(116,24,123,31,aqua);
+  fit(132,27,222,body,*p.query?p.query:tr("Search city or code","Ville ou code"),*p.query?ink:dim);
+  button(365,0,115,43,p.canada?"Canada":tr("World","Monde"),p.canada?gold:aqua);
+  for (int i=0;i<4;++i) {
+    if (p.rows[i]<0) continue;
+    auto a=airports::get(p.rows[i]);
+    int y=45+45*i;
+    bool current=a.lat==v.origin.lat && a.lon==v.origin.lon;
+    box(0,y,480,44,current?active:panel);
+    if (current) box(0,y,4,44,aqua);
+    center(43,y+29,metric,a.code(),current?gold:aqua);
+    if (!drawFlag(frame,85,y+14,a.country)) text(87,y+27,caption,a.country,dim);
+    fit(126,y+18,254,body,cityName(a),ink);
+    fit(126,y+36,314,caption,a.name,dim);
+    if (*a.icao) text(392,y+18,caption,a.icao,blue);
+    arrow(462,y+21,1,aqua);
+  }
+  if (!p.total) {
+    center(240,124,metric,tr("No matching airports","Aucun aéroport trouvé"),ink);
+    center(240,157,body,tr("Change the search or region","Changer la recherche ou la région"),dim);
+  }
+  char s[32];
+  button(0,226,98,46,tr("< Prev","< Préc."),p.offset?aqua:line);
+  if (p.total) snprintf(s,sizeof s,"%d-%d / %d",p.offset+1,std::min(p.offset+4,p.total),p.total);
+  else strcpy(s,"0");
+  box(100,226,134,46,bar);
+  center(167,244,caption,s,ink);
+  center(167,262,caption,tr("Reset","Effacer"),aqua);
+  snprintf(s,sizeof s,tr("Home  %s","Base  %s"),v.homeLabel);
+  box(236,226,142,46,bar);
+  center(307,254,sizeOf(body,s)>136?caption:body,s,blue);
+  button(380,226,100,46,tr("Next >","Suiv. >"),p.offset+4<p.total?aqua:line);
+}
+
+void airportKeys(const View& v) {
+  const auto& p=v.picker;
+  button(0,0,88,44,tr("< Back","< Retour"),aqua);
+  box(90,0,295,44,panel);
+  fit(101,28,274,body,*p.query?p.query:tr("City, airport, IATA or ICAO","Ville, aéroport, IATA ou OACI"),*p.query?ink:dim);
+  box(90,42,295,2,aqua);
+  button(387,0,93,44,tr("Clear","Effacer"),aqua);
+  char s[44];
+  box(0,46,480,44,active);
+  if (p.rows[0]>=0) {
+    auto a=airports::get(p.rows[0]);
+    center(41,74,metric,a.code(),gold);
+    fit(85,64,340,body,cityName(a),ink);
+    fit(85,82,350,caption,a.name,dim);
+    arrow(457,68,1,aqua);
+  } else center(240,74,body,tr("No matching airports","Aucun aéroport trouvé"),ink);
+  for (int r=0;r<3;++r) {
+    const char* row=p.keys(r);
+    int n=strlen(row);
+    for (int i=0;i<n;++i) {
+      int x=(i*480+n-1)/n, end=((i+1)*480+n-1)/n;
+      char key[]={row[i],0};
+      box(x,92+45*r,end-x-2,43,panel);
+      center((x+end)/2-1,120+45*r,metric,key,ink);
+    }
+  }
+  button(0,227,86,45,p.digits?"ABC":"123",blue);
+  button(88,227,122,45,tr("Space","Espace"),ink);
+  button(212,227,91,45,"< x",gold);
+  snprintf(s,sizeof s,tr("Results  %d","Résultats  %d"),p.total);
+  box(305,227,175,45,aqua);
+  center(392,255,body,s,background);
+}
+
+void confirmAirport(const View& v) {
+  auto a=airports::get(v.picker.choice);
+  button(0,0,105,44,tr("< Back","< Retour"),aqua);
+  center(240,29,body,tr("Tracking location","Point de suivi"),dim);
+  if (!drawFlag(frame,431,14,a.country)) text(431,28,body,a.country,blue);
+  text(19,90,hero,a.code(),gold);
+  fit(148,88,306,metric,cityName(a),ink);
+  fit(20,121,440,body,a.name,blue);
+  char line1[85];
+  snprintf(line1,sizeof line1,"%s   /   %s      %.5f, %.5f",a.country,*a.icao?a.icao:"--",a.lat,a.lon);
+  fit(20,150,446,body,line1,dim);
+  box(0,168,480,55,panel);
+  center(240,190,body,v.demo?tr("Connect to Wi-Fi for live flights","Connexion Wi-Fi pour les vols en direct"):
+         tr("Track here until restart","Suivre ici jusqu'au redémarrage"),ink);
+  center(240,210,caption,v.demo?tr("This airport will be selected in setup","Cet aéroport sera présélectionné"):
+         tr("Your saved home stays the same","Votre point de base est conservé"),dim);
+  button(0,225,148,47,tr("Cancel","Annuler"),ink);
+  box(150,225,330,47,aqua);
+  center(315,254,body,v.demo?tr("Wi-Fi setup","Réglages Wi-Fi"):tr("Track airport","Suivre cet aéroport"),background);
+}
+
 void settingsPage(const View& v) {
   const char* tabs[]={tr("Display","Écran"),"Radar",tr("Spotting","Alertes"),tr("Clock","Heure")};
   const char* labels[]={tr("Theme","Thème"),tr("Brightness","Luminosité"),tr("Night dimming","Atténuation de nuit"),tr("Sleep","Extinction"),tr("Flight labels","Étiquettes"),tr("Trails","Traces"),
@@ -816,10 +919,11 @@ void settingsPage(const View& v) {
     center(344,y+27,body,values[k],aqua);
     if (k!=15) { arrow(241,y+22,-1,dim); arrow(450,y+22,1,dim); }
   }
-  button(0,225,107,47,"< Radar",ink);
-  button(108,225,107,47,tr("Extras","Options"),aqua);
-  button(216,225,93,47,tr("Live","Direct"),v.liveLeft?gold:aqua);
-  button(310,225,170,47,tr("Wi-Fi setup","Réglages Wi-Fi"),aqua);
+  button(0,225,87,47,"< Radar",ink);
+  button(89,225,104,47,tr("Airports","Aéroports"),aqua);
+  button(195,225,91,47,tr("Extras","Options"),aqua);
+  button(288,225,78,47,tr("Live","Direct"),v.liveLeft?gold:aqua);
+  button(368,225,112,47,"Wi-Fi",aqua);
 }
 } // namespace
 
@@ -847,6 +951,9 @@ void draw(uint16_t* pixels,const View& v) {
     case Page::Extras: extrasPage(v); break;
     case Page::Slides:
     case Page::Ambient: ambientPage(v); break;
+    case Page::Airports: airportList(v); break;
+    case Page::AirportKeys: airportKeys(v); break;
+    case Page::AirportConfirm: confirmAirport(v); break;
     case Page::Live: livePage(v); break;
     case Page::Retention: retentionPage(v); break;
     case Page::Setup: return;

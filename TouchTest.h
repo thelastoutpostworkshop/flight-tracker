@@ -14,5 +14,9 @@ struct TouchTest {
   void expect(bool ok);
   Action tap(int x,int y);
   void run(uint16_t* frame);
+  // A separate test instance performs a single serial airport request.
+  int airportIndex=-1;
+  bool mapped=false, returnedHome=false;
+  void airport(uint16_t* frame,const char* code,int expectedMap=-1);
 };
 } // namespace tracker

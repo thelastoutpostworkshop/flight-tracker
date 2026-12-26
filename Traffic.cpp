@@ -1,6 +1,7 @@
 #include "Traffic.h"
 #include "Book.h"
 #include "Insights.h"
+#include "Airports.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -276,10 +277,106 @@ void View::announce(const char* s) {
   noticeStart=now;
 }
 
+void AirportPicker::refresh(int first) {
+  offset=first;
+  for (int& id:rows) id=-1;
+  total=airports::search(query,canada,offset,rows,4);
+}
+
+const char* AirportPicker::keys(int row) const {
+  static const char* const alpha[]={"QWERTYUIOP","ASDFGHJKL","ZXCVBNM"};
+  static const char* const numbers[]={"1234567890","ASDFGHJKL","ZXCVBNM"};
+  return (digits?numbers:alpha)[row];
+}
+
+bool View::loadingFeed() const {
+  return status && (!strcmp(status,"Waiting for feed") || !strcmp(status,"Loading flights"));
+}
+
+bool View::setStation(Center center,const char* name) {
+  page=Page::Radar;
+  label=name;
+  if (origin.lat==center.lat && origin.lon==center.lon) return false;
+  clear();
+  origin=center;
+  status="Loading flights";
+  age=0;
+  route=Route{};
+  routeLabel[0]=notice[0]=0;
+  // Logged sightings keep their measured values. Their station-relative
+  // trails cannot be drawn against a different center.
+  if (book) for (int i=0;i<book->used;++i) {
+    book->records[i].count=0;
+    book->records[i].nearby=false;
+  }
+  return true;
+}
+
+Action View::airportTap(int x,int y) {
+  auto& p=picker;
+  if (page==Page::AirportConfirm) {
+    if (y<48 || (y>=navTop && x<150)) page=Page::Airports;
+    else if (y>=navTop && p.choice>=0) return demo?Action::Configure:Action::TrackAirport;
+    return Action::Repaint;
+  }
+  if (page==Page::AirportKeys) {
+    int n=strlen(p.query);
+    if (y<46) {
+      if (x<90) page=Page::Airports;
+      else if (x>=387) { p.query[0]=0; p.refresh(); }
+    } else if (y<92) {
+      if (p.rows[0]>=0) { p.choice=p.rows[0]; page=Page::AirportConfirm; }
+    } else if (y>=227) {
+      if (x<88) p.digits=!p.digits;
+      else if (x<212) {
+        if (n && n<24 && p.query[n-1]!=' ') { p.query[n]=' '; p.query[n+1]=0; p.refresh(); }
+      } else if (x<305) {
+        if (n) { p.query[n-1]=0; p.refresh(); }
+      } else page=Page::Airports;
+    } else {
+      const char* row=p.keys((y-92)/45);
+      int key=x*int(strlen(row))/480;
+      if (n<24) { p.query[n]=row[key]; p.query[n+1]=0; p.refresh(); }
+    }
+    return Action::Repaint;
+  }
+  if (y<45) {
+    if (x<90) page=Page::Radar;
+    else if (x>=365) { p.canada=!p.canada; p.refresh(); }
+    else { p.digits=false; page=Page::AirportKeys; }
+  } else if (y<navTop) {
+    int id=p.rows[(y-45)/45];
+    if (id>=0) { p.choice=id; page=Page::AirportConfirm; }
+  } else if (x<100) {
+    if (p.offset>=4) p.refresh(p.offset-4);
+  } else if (x>=380) {
+    if (p.offset+4<p.total) p.refresh(p.offset+4);
+  } else if (x>=236) {
+    if (demo) { page=Page::Radar; return Action::Repaint; }
+    return Action::TrackHome;
+  } else {
+    p.query[0]=0; p.canada=false; p.refresh();
+  }
+  return Action::Repaint;
+}
+
 Action View::tap(int x,int y) {
   if (x<0 || x>=480 || y<0 || y>=272) return Action::None;
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
+  if (page==Page::Airports || page==Page::AirportKeys || page==Page::AirportConfirm)
+    return airportTap(x,y);
+  if ((page==Page::Radar && x<86 && y<36) ||
+      (page==Page::Settings && y>=navTop && x>=89 && x<195)) {
+    if (!airports::begin()) {
+      announce(options.french?"Annuaire indisponible":"Directory unavailable");
+      return Action::Repaint;
+    }
+    picker=AirportPicker{};
+    picker.refresh();
+    page=Page::Airports;
+    return Action::Repaint;
+  }
   if (page==Page::Setup) return y>=navTop ? Action::Cancel : Action::None;
   if (page==Page::Live) {
     if (y<225) return Action::None;
@@ -333,9 +430,9 @@ Action View::tap(int x,int y) {
   if (page==Page::Settings) {
     if (y<43) { tab=x/120; return Action::Repaint; }
     if (y>=navTop) {
-      if (x>=310) return Action::Configure;
-      if (x>=216) return Action::StartLive;
-      if (x>=108) { page=Page::Extras; return Action::Repaint; }
+      if (x>=368) return Action::Configure;
+      if (x>=288) return Action::StartLive;
+      if (x>=195) { page=Page::Extras; return Action::Repaint; }
       page=Page::Radar;
       return Action::Repaint;
     }
@@ -460,7 +557,7 @@ Action View::tap(int x,int y) {
   } else if (total) {
     if (y>=181 && (x<315 || x>=397)) selected=(selected+(x<315 ? total-1:1))%total;
     else open(at(selected));
-  } else if (demo || status) return Action::Configure;
+  } else if (demo || (status && !loadingFeed())) return Action::Configure;
   else return Action::None;
   return Action::Repaint;
 }

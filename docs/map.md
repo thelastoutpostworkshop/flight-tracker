@@ -1,8 +1,8 @@
 # Offline maps
 
-The four preset maps each cover 240 by 148 nautical miles centered on Montréal–Trudeau, Toronto Pearson, London Heathrow or New York JFK. The tracker can display any viewport that fits inside the corresponding area, including nearby custom locations. If coverage runs out, the compass view remains available. Reducing the range may bring a nearby location back inside the map.
+Five offline maps each cover 240 by 148 nautical miles around Montréal–Trudeau, [Québec City Jean Lesage (YQB/CYQB)](https://ourairports.com/airports/CYQB/), Toronto Pearson, London Heathrow or New York JFK. The tracker can display any viewport that fits inside the corresponding area, including nearby custom locations. If coverage runs out, the compass view remains available. Reducing the range may bring a nearby location back inside the map.
 
-North is up. Shaded areas show urban boundaries. Light strips represent runway orientations, with ICAO identifiers where space permits. Diamonds mark Mount Royal, the CN Tower, Windsor Castle or Liberty Island at closer ranges. Labels are omitted when space is limited. The home marker represents the configured location. Flight reports can be newer than the underlying geography.
+North is up. Shaded areas show urban boundaries. Light strips represent runway orientations, with ICAO identifiers where space permits. Diamonds mark Mount Royal, [Parc de la Chute-Montmorency](https://geonames.nrcan.gc.ca/search-place-names/unique?id=EPSFP&wbdisable=true), the CN Tower, Windsor Castle or Liberty Island at closer ranges. Labels are omitted when space is limited. The home marker represents the configured location. Flight reports can be newer than the underlying geography.
 
 The atlas is compiled into flash and requires no map service on the board. The generator projects features into local coordinates around each airport, traces simplified water and city outlines, and keeps selected runway ends at higher precision. Nearby custom positions shift the origin within the same projection. Generalization, projection offsets, historical water imagery and limited pixel resolution make these maps unsuitable for navigation.
 

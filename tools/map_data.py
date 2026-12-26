@@ -27,7 +27,9 @@ AREAS = {
     "LHR": ((51.47, -0.4543), ["EGLL", "EGKK", "EGLC", "EGGW", "EGSS", "EGHI", "EGMC"],
             ("Windsor", 51.48390, -0.60499)),
     "JFK": ((40.6413, -73.7781), ["KJFK", "KLGA", "KEWR", "KTEB", "KHPN", "KISP", "KSWF", "KPHL"],
-            ("Liberty Is", 40.68980, -74.04510))
+            ("Liberty Is", 40.68980, -74.04510)),
+    "YQB": ((46.7911, -71.3933), ["CYQB", "CSG5", "CSE5", "CYSG", "CYRQ", "CYML", "CYRI", "CYLQ"],
+            ("Montmorency", 46.8888889, -71.1458333))
 }
 
 

@@ -42,6 +42,14 @@ class Connection {
     }
   }
 
+  // Discard the previous center immediately. A user selecting airports must
+  // neither bypass an existing error backoff nor issue a burst of requests.
+  void relocate(uint32_t now) {
+    snapshot=false;
+    awaiting=true;
+    if (!problem) { lastAttempt=now; retry=1500; }
+  }
+
   bool hasFeed() const { return snapshot; }
   uint32_t retryMs() const { return retry; }
 

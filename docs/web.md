@@ -1,6 +1,6 @@
 # Phone radar, setup and wireless updates
 
-Choose **More → Live** to watch aircraft on your usual Wi-Fi. Choose **More → Wi-Fi setup** for configuration, backups and firmware updates.
+Choose **More → Live** to watch aircraft on your usual Wi-Fi. Choose **More → Wi-Fi** for configuration, backups and firmware updates.
 
 ## Live radar
 
@@ -17,16 +17,30 @@ The read-only viewer stays off until you start it. A new session gets a fresh co
 
 ## Wi-Fi setup
 
-Open **More → Wi-Fi setup** on the touchscreen. Join the displayed `Flight-XXXX` network on your phone, stay connected when asked, then open **http://192.168.4.1/**. The dashboard is served by the tracker and works offline. A single device can connect at a time.
+Open **More → Wi-Fi** on the touchscreen. Join the displayed `Flight-XXXX` network on your phone, stay connected when asked, then open **http://192.168.4.1/**. The dashboard is served by the tracker and works offline. A single device can connect at a time.
 
 The setup session pauses flight tracking. The tracker issues a fresh WPA2 password for each session and checks the local host and a session token before accepting changes. The site uses HTTP on that temporary network. Keep the displayed password private. The saved Wi-Fi password is never sent back to the browser. Closing setup switches off the access point.
 
 ## Settings
 
-![The phone setup page with a saved network](dashboard.png)
+### Choose a home airport
+
+| Quick picks | Canadian airports |
+| --- | --- |
+| ![Tracking location and five airport shortcuts](dashboard.png) | ![Canada filter with YUL, YHU, YMX and YQB](phone-airports.png) |
+
+Open **Tracking location**. Tap **YQB** for Québec City Jean Lesage International, or **Montréal** for local airports. **Canada** narrows the results to Canadian airports. Use **Worldwide** to search the full directory. Enter a city, airport name or code such as `CYQB`. Tap a result to fill in the coordinates and display name. The tracker sends the directory to the phone on first search. Searching works without internet access.
+
+On the touchscreen, **Track airport** changes the location until restart. The settings page on the phone shows the saved home. If you're in **DEMO**, choosing an airport on the screen and tapping **Wi-Fi setup** fills in the new airport on the phone.
+
+| Search by ICAO code | Check the location before switching |
+| --- | --- |
+| ![Search for CYQB on the touchscreen](airport-keys.png) | ![Confirm Jean Lesage on the touchscreen](airport-confirm.png) |
+
+### Save your settings
 
 - Choose **Keep saved Wi-Fi** to edit settings without re-entering credentials. Before a network has been saved, **Stay in demo mode** lets you adjust display and tracking settings alone.
-- Use an airport shortcut or enter your own decimal coordinates. The selected location is sent to [adsb.fi](https://adsb.fi/) during live tracking.
+- If the airport is missing, enter your own decimal coordinates. The selected location is sent to [adsb.fi](https://adsb.fi/) during live tracking.
 - Change the radar, flight cycling, display, sleep schedule and alert options. Automatic Montréal time handles seasonal time changes. Turn this off to use the fixed UTC offset. The watch field accepts an aircraft type code of up to six letters or digits. Clear it to remove the watch.
 - **Save and restart** stores the settings in the device's local preferences. Existing network settings from v0.1 use the same storage format. Display settings use a separate record. The tracker imports v0.6 display settings. It enables automatic Montréal time if the previous UTC offset was −5.
 
@@ -49,13 +63,13 @@ Subsequent updates can use the dashboard.
 
 The first half of the progress bar shows transfer into PSRAM. The tracker checks slot capacity, the ESP32-S3 application header, the tracker compatibility marker, segment bounds and the appended SHA-256 digest before writing the inactive slot. These checks detect mistakes and corruption. They do **not** authenticate the publisher. Use a build you trust.
 
-The second half shows installation. Arduino Update verifies the application before switching the boot slot. If a transfer stops, reopen setup and try again. A pending v1.0 image runs startup checks including the touch controller and framebuffer before confirmation. If the checks fail and a previous valid slot exists, the tracker can return to that image. Keep a known working build for USB recovery if the device does not start.
+The second half shows installation. Arduino Update verifies the application before switching the boot slot. If a transfer stops, reopen setup and try again. A pending image runs startup checks including the touch controller and framebuffer before confirmation. If the checks fail and a previous valid slot exists, the tracker can return to that image. Keep a known working build for USB recovery if the device does not start.
 
 ## Developer checks
 
 Run `node tests/web.mjs` to exercise the embedded JavaScript with a simulated browser form and mock upload responses. The `testWeb()` desktop checks cover option migration, code expiry and lockout, serialization of up to 64 contacts, stale scans, slot size, app headers and marker validation. They do not write to a device.
 
-For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. This loads the firmware's HTML with test values, intercepts network requests and verifies English and French setup controls, backup and restore, simulated updates, live selection, code rejection, filtering, stale reports and connection loss at widths of 360, 412 and 1024 pixels. Phone screenshots are saved to `out/phone.png` and `out/phone-live.png`. These checks use simulated network responses.
+For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. This loads the firmware's HTML with test values, intercepts network requests and verifies the embedded airport directory, a simulated YQB save, English and French setup controls, backup and restore, simulated updates, live selection, code rejection, filtering, stale reports and connection loss at widths of 360, 412 and 1024 pixels. Phone screenshots are saved to `out/phone.png`, `out/phone-airports.png` and `out/phone-live.png`. These checks use simulated network responses.
 
 After compiling the tracker, run `python tools/check_ota.py` from the repository root. Pass an optional application file path to check a different build. This compiles the device's C++ preflight checks with a desktop C++17 compiler and verifies the image footer with Python's SHA-256 implementation. The tests use temporary copies for the wrong-chip, truncated and corrupted-footer cases. The original file stays unchanged.
 

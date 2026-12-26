@@ -139,6 +139,15 @@ void simulate72Hours() {
 } // namespace
 
 void testConnection() {
+  tracker::Connection moved;
+  moved.tick(0,true,true,false);
+  moved.report(1000,nullptr);
+  moved.relocate(2100);
+  assert(!moved.hasFeed() && !moved.tick(2200,true,true,false).fetch);
+  assert(!moved.tick(3700,true,true,true).fetch && moved.tick(3700,true,true,false).fetch);
+  moved.report(3800,"Feed rate limited");
+  moved.relocate(4000);
+  assert(!moved.tick(5700,true,true,false).fetch);
   testRadio();
   testFeed();
   simulate72Hours();

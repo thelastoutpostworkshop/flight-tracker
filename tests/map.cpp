@@ -10,7 +10,8 @@ void testMap() {
   View v;
   draw(pixels, v); // Bind mapText to the same buffer as drawMap.
   constexpr Center sites[] = {{45.4706,-73.7408},{43.6777,-79.6248},
-                              {51.47,-0.4543},{40.6413,-73.7781}};
+                              {51.47,-0.4543},{40.6413,-73.7781},
+                              {46.7911,-71.3933}};
   constexpr uint16_t guard=0xdead;
   for (auto site: sites) {
     for (int nm: {10,25,50}) for (bool day: {false,true}) {

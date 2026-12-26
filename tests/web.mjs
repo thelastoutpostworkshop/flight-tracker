@@ -12,7 +12,8 @@ for (const paired of [false,true]) {
   const fields={}, ids={}, calls=[];
   function element(){
     const children = [];
-    return {children,append(...args){children.push(...args)},add(o){children.push(o)},
+    return {value:'',children,append(...args){children.push(...args)},add(o){children.push(o)},
+            replaceChildren(){children.length=0},setCustomValidity(message){this.error=message},
             addEventListener(){},setAttribute(k,v){this[k]=v}};
   }
   for (const [,name] of html.matchAll(/\bname="([^"]+)"/g)) fields[name]=element();
@@ -30,6 +31,14 @@ for (const paired of [false,true]) {
     FormData:class {},URLSearchParams, setTimeout:fn=>fn(),
     fetch:async (url,request)=>{
       calls.push([url,request]);
+      if(url==='/airports.tsv')return {ok:true,text:async()=>[
+        'YUL\tCYUL\tCA\tMontréal\tTrudeau\t45.4706\t-73.7408',
+        'YHU\tCYHU\tCA\tMontreal\tSaint-Hubert\t45.5\t-73.4',
+        'NRT\tRJAA\tJP\tTokyo\tNarita\t35.7\t140.3',
+        'NAN\tBAD\tUS\tFake\tInvalid\t91\t0',
+        'XYZ\tBAD\tUS\tFake\tInvalid\t0\t-181',
+        'MALFORMED'
+      ].join('\n')};
       return {ok:true,text:async()=>url==='/progress'?'100':'OK'};
     }
   };
@@ -50,7 +59,32 @@ for (const paired of [false,true]) {
   await ids.restore.onchange(bad);
   assert.equal(ids.result.value,'Invalid tracker settings.');
   assert.equal(fields.token.value,'example-token');
-  assert.equal(airports.length,4);
+  assert.equal(calls.length,0);
+  ids.airport.value='montREAL';
+  await ids.airport.oninput();
+  assert.equal(calls.shift()[0],'/airports.tsv');
+  assert.equal(ids.matches.children.length,2);
+  assert.equal(ids.matches.children[0].children[0].textContent,'YUL');
+  assert(ids.airport.error);
+  ids.airport.value='rjaa';
+  await ids.airport.oninput();
+  assert.equal(ids.matches.children.length,1);
+  ids.matches.children[0].onclick();
+  assert.equal(fields.label.value,'NRT');
+  assert.equal(fields.lon.value,'140.3');
+  assert.equal(ids.airport.error,'');
+  fields.lat.oninput();
+  assert.equal(fields.label.value,'');
+  ids.airport.value='';
+  await ids.airport.oninput();
+  assert.equal(ids.matches.children.length,3);
+  ids.canada.onclick();
+  assert.equal(ids.matches.children.length,2);
+  ids.closeAir.onclick();
+  assert.equal(ids.matches.children.length,0);
+  assert.equal(calls.length,0);
+  assert.equal(airports.length,5);
+  assert.equal(airports.find(a=>a.textContent==='YQB').dataset.pos,'46.79110,-71.39330');
   for (const airport of airports) {
     airport.onclick();
     assert.equal(fields.label.value,airport.textContent);

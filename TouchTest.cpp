@@ -1,5 +1,7 @@
 #include "TouchTest.h"
 #include "Screen.h"
+#include "Airports.h"
+#include "Map.h"
 #include <cstring>
 #include <initializer_list>
 #ifdef ARDUINO_ARCH_ESP32
@@ -30,6 +32,60 @@ Action TouchTest::tap(int x,int y) {
   }
   return a;
 }
+void TouchTest::airport(uint16_t* frame,const char* code,int expectedMap) {
+  scratch=frame;
+  const Center original=v.origin;
+  expect(tap(30,14)==Action::Repaint && v.page==Page::Airports);
+  if (failures) return;
+  expect(tap(195,22)==Action::Repaint && v.page==Page::AirportKeys);
+  for (const char* ch=code;*ch;++ch) {
+    bool digit=*ch>='0' && *ch<='9';
+    if (digit!=v.picker.digits) tap(42,249);
+    bool typed=false;
+    for (int row=0;row<3;++row) {
+      const char* keys=v.picker.keys(row);
+      const char* key=strchr(keys,*ch);
+      if (!key) continue;
+      tap((240+480*int(key-keys))/int(strlen(keys)),114+45*row);
+      typed=true;
+      break;
+    }
+    expect(typed);
+  }
+  expect(!strcmp(v.picker.query,code));
+  auto a=airports::get(v.picker.rows[0]);
+  expect(*code && (!strcmp(a.iata,code) || !strcmp(a.icao,code)));
+  if (failures) return;
+  airportIndex=v.picker.rows[0];
+  tap(150,64);
+  expect(v.page==Page::AirportConfirm && v.picker.choice==airportIndex);
+  expect(tap(323,249)==Action::TrackAirport);
+  v.setStation({a.lat,a.lon},a.code());
+  expect(v.page==Page::Radar && v.origin.lat==a.lat && v.origin.lon==a.lon &&
+         !strcmp(v.label,a.code()));
+  // Place a synthetic contact one nautical mile north of the chosen field.
+  Aircraft contact;
+  strcpy(contact.hex,"DE0001");
+  contact.lat=a.lat+.016667;
+  contact.lon=a.lon;
+  sample.add(contact,v.origin);
+  v.status=nullptr;
+  v.update(sample);
+  expect(v.count()==1 && v.overhead()==0 && fabs(v.at(0).distance-1)<.01);
+  expect(tap(33,206)==Action::Save && v.options.map);
+  tap(205,201);
+  expect(v.page==Page::Full);
+  mapped=drawMap(frame,v.origin,240,136,117.f/25,0,0,width,height,false);
+  if (expectedMap>=0) expect(mapped==bool(expectedMap));
+  tap(32,19);
+  tap(25,12);
+  expect(tap(277,250)==Action::TrackHome);
+  v.setStation(original,v.homeLabel);
+  returnedHome=v.page==Page::Radar && v.origin.lat==original.lat &&
+               v.origin.lon==original.lon && !strcmp(v.label,v.homeLabel);
+  expect(returnedHome);
+}
+
 void TouchTest::run(uint16_t* frame) {
   scratch=frame;
   v.demo=true;
@@ -139,7 +195,7 @@ void TouchTest::run(uint16_t* frame) {
   tap(440,21);
   tap(400,71);
   expect(v.options.utcOffset==-4);
-  tap(171,247);
+  tap(225,247);
   expect(v.page==Page::Extras);
   expect(tap(89,22)==Action::Save && v.options.french);
   expect(tap(340,23)==Action::Save && v.options.eastern);
@@ -153,10 +209,10 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.page==Page::Ambient);
   tap(47,121);
   expect(v.page==Page::Radar);
-  tap(422,241); tap(155,239); tap(323,180);
+  tap(422,241); tap(233,239); tap(323,180);
   expect(v.page==Page::Slides);
   tap(124,43); tap(433,248);
-  expect(tap(348,249)==Action::Configure);
+  expect(tap(426,249)==Action::Configure);
   v.page=Page::Setup;
   expect(tap(77,65)==Action::None);
   expect(tap(55,239)==Action::Cancel);
@@ -183,7 +239,7 @@ void TouchTest::run(uint16_t* frame) {
       expect(tap(x,y)==Action::Repaint && v.page==destinations[at]);
       expect(validOptions(v.options) && !v.sleeping);
       if (v.page==Page::Settings) {
-        expect(tap(250,246)==Action::StartLive);
+        expect(tap(322,246)==Action::StartLive);
         v.page=Page::Live;
         expect(tap(330,246)==Action::StopLive);
       }
@@ -232,6 +288,68 @@ void TouchTest::run(uint16_t* frame) {
   expect(tap(240,136)==Action::Repaint && v.page==Page::Detail);
   expect(tap(53,17)==Action::Repaint && v.page==Page::Full);
   v.home();
+  // Simulate GT911 press/hold/lift reports for the local directory. Saving,
+  // switching the network worker and restarting stay in the real loop only.
+  v.page=Page::Radar;
+  v.demo=false;
+  v.options.french=false;
+  expect(tap(30,13)==Action::Repaint && v.page==Page::Airports);
+  expect(v.picker.total>8000 && v.picker.rows[0]==0);
+  auto matches=[&](int slot,const char* code) {
+    return !strcmp(airports::get(v.picker.rows[slot]).code(),code);
+  };
+  expect(matches(0,"YUL") && matches(1,"YHU") && matches(2,"YMX") && matches(3,"YQB"));
+  tap(120,200);
+  expect(v.page==Page::AirportConfirm && v.picker.choice==3);
+  expect(tap(47,244)==Action::Repaint && v.page==Page::Airports && !strcmp(v.label,"YUL"));
+  tap(120,200);
+  expect(tap(342,245)==Action::TrackAirport);
+  Center original=v.origin;
+  auto yqb=airports::get(v.picker.choice);
+  expect(v.setStation({yqb.lat,yqb.lon},yqb.code()) && !strcmp(v.label,"YQB"));
+  expect(v.loadingFeed() && !v.traffic && !v.count() && tap(345,124)==Action::None);
+  expect(tap(35,201)==Action::Save && v.options.map);
+  expect(tap(207,204)==Action::Repaint && v.page==Page::Full);
+  tap(38,22);
+  tap(26,11);
+  expect(tap(267,247)==Action::TrackHome);
+  expect(v.setStation(original,v.homeLabel) && !strcmp(v.label,"YUL"));
+  v.status=nullptr;
+  v.update(sample);
+  expect(!v.setStation(original,v.homeLabel) && v.traffic==&sample);
+  tap(26,11);
+  tap(421,24);
+  expect(v.picker.canada && v.picker.total>400 && v.picker.total<airports::count());
+  tap(442,251);
+  expect(v.picker.offset==4 && matches(0,"YOW"));
+  tap(41,245);
+  expect(v.picker.offset==0);
+  tap(177,25);
+  expect(v.page==Page::AirportKeys);
+  tap(173,201); tap(263,117); tap(25,119); tap(302,211); // C Y Q B
+  expect(!strcmp(v.picker.query,"CYQB") && matches(0,"YQB"));
+  tap(239,252);
+  expect(!strcmp(v.picker.query,"CYQ"));
+  tap(301,208);
+  tap(395,244);
+  expect(v.page==Page::Airports && matches(0,"YQB"));
+  tap(131,246);
+  expect(!*v.picker.query && !v.picker.canada);
+  tap(222,24);
+  tap(130,163); tap(100,207); tap(301,205); // D X B
+  expect(!strcmp(v.picker.query,"DXB") && matches(0,"DXB"));
+  tap(172,65);
+  expect(v.page==Page::AirportConfirm);
+  tap(49,19);
+  expect(tap(260,245)==Action::TrackHome);
+  v.demo=true;
+  tap(121,65);
+  expect(tap(410,255)==Action::Configure);
+  tap(37,25); tap(44,15);
+  expect(v.page==Page::Radar);
+  tap(426,247); tap(141,243);
+  expect(v.page==Page::Airports && v.picker.offset==0 && !*v.picker.query);
+  tap(44,15);
   for (int page=0;page<=int(Page::Live);++page) {
     v.page=Page(page);
     v.sleeping=true;

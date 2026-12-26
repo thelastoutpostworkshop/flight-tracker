@@ -1,5 +1,6 @@
 #include "../Feed.h"
 #include "../Screen.h"
+#include "../Airports.h"
 #include "../TouchTest.h"
 #include <algorithm>
 #include <cassert>
@@ -11,6 +12,8 @@
 
 using namespace tracker;
 void testFeed();
+void testAirports();
+void testSerial();
 void testMap();
 void testInfo();
 void testWeb();
@@ -65,6 +68,17 @@ bool touchSuite() {
   }
   std::printf("PASS: %d taps, %d touch checks, %d rendered frames\n",
               test.taps, test.checks, test.renders);
+  for (const char* code:{"YUL","CYQB","YQB","CYMX","YYZ","EGLL","KJFK","SYD","DXB","ZZZZ"}) {
+    TouchTest probe;
+    bool expected=strcmp(code,"SYD") && strcmp(code,"DXB");
+    probe.airport(scratch,code,expected);
+    if (!strcmp(code,"ZZZZ")) assert(probe.failures && probe.airportIndex<0);
+    else assert(!probe.failures && probe.returnedHome && probe.airportIndex>=0 && probe.mapped==expected);
+  }
+  TouchTest wrongMap;
+  wrongMap.airport(scratch,"CYQB",false);
+  assert(wrongMap.failures==1 && wrongMap.mapped);
+  std::puts("PASS: serial airport probes, home, atlas, compass and invalid code");
   return true;
 }
 
@@ -267,9 +281,26 @@ void render(const std::string& dir, const char* name, const View& v) {
 }
 } // namespace
 
+static airports::Airport locate(const char* code) {
+  int index;
+  if (airports::begin() && airports::search(code,false,0,&index,1)) {
+    auto a=airports::get(index);
+    if (*code && (!strcmp(code,a.iata) || !strcmp(code,a.icao))) return a;
+  }
+  return {};
+}
+
 int main(int argc, char** argv) {
-  assert(argc == 2 || argc == 3);
+  if (argc==3 && !strcmp(argv[1],"--locate")) {
+    auto airport=locate(argv[2]);
+    if (!*airport.code()) { std::fprintf(stderr,"Unknown airport code: %s\n",argv[2]); return 1; }
+    std::printf("%.5f %.5f\n",airport.lat,airport.lon);
+    return 0;
+  }
+  assert(argc == 2 || argc == 4);
   testFeed();
+  testAirports();
+  testSerial();
   geometry();
   filtersAndSelection();
   motion();
@@ -301,6 +332,50 @@ int main(int argc, char** argv) {
     book.observe(v);
   }
   render(argv[1], "radar", v);
+  {
+    View picker=v;
+    picker.demo=false;
+    picker.tap(22,11);
+    assert(picker.page==Page::Airports);
+    render(argv[1],"airports",picker);
+    picker.tap(193,22);
+    strcpy(picker.picker.query,"CYQB");
+    picker.picker.refresh();
+    render(argv[1],"airport-keys",picker);
+    picker.tap(110,61);
+    render(argv[1],"airport-confirm",picker);
+    auto yqb=airports::get(picker.picker.choice);
+    assert(!strcmp(yqb.code(),"YQB") && fabs(yqb.lat-46.7911)<.00001 && fabs(yqb.lon+71.3933)<.00001);
+    Book scratch=book;
+    picker.book=&scratch;
+    auto active=picker.traffic;
+    scratch.records[0].count=1;
+    scratch.records[0].nearby=true;
+    assert(!picker.setStation(picker.origin,"HOME") && picker.page==Page::Radar);
+    assert(picker.traffic==active && !strcmp(picker.label,"HOME") &&
+           scratch.records[0].count==1 && scratch.records[0].nearby);
+    assert(picker.setStation({yqb.lat,yqb.lon},yqb.code()));
+    assert(picker.loadingFeed() && picker.tap(334,85)==Action::None);
+    picker.status="Waiting for feed";
+    assert(picker.loadingFeed() && picker.tap(334,85)==Action::None);
+    picker.status="Wi-Fi offline";
+    assert(!picker.loadingFeed() && picker.tap(334,85)==Action::Configure);
+    assert(!picker.traffic && !picker.total && !strcmp(picker.label,"YQB") &&
+           !strcmp(picker.homeLabel,"YUL") && !scratch.records[0].count && !scratch.records[0].nearby);
+    picker.page=Page::Full;
+    picker.options.map=true;
+    picker.demo=true;
+    picker.status=nullptr;
+    picker.book=nullptr;
+    picker.update(*v.traffic); // Synthetic east/north offsets for a map preview only.
+    render(argv[1],"map-yqb",picker);
+    picker.options.french=true;
+    picker.page=Page::Airports;
+    picker.picker=AirportPicker{};
+    picker.picker.canada=true;
+    picker.picker.refresh();
+    render(argv[1],"airports-fr",picker);
+  }
   v.page = Page::Flights;
   render(argv[1], "flights", v);
   v.page = Page::Full;
@@ -389,17 +464,23 @@ int main(int argc, char** argv) {
   v.options.theme=1;
   render(argv[1],"day-fr",v);
   std::puts("PASS: feed, aircraft, routes, web guards, maps, filters, motion, trails, clock, log and rendering");
-  if (argc == 3) {
+  if (argc == 4) {
     std::ifstream file(argv[2], std::ios::binary);
     assert(file);
     std::string body(std::istreambuf_iterator<char>(file), {});
     Traffic live;
-    const char* error = parseFeed(body.data(), body.size(), {45.4706, -73.7408}, live);
+    auto airport=locate(argv[3]);
+    assert(*airport.code());
+    Center origin{airport.lat,airport.lon};
+    const char* error = parseFeed(body.data(), body.size(), origin, live);
     if (error) { std::fprintf(stderr, "Feed error: %s\n", error); return 1; }
     View current;
+    current.setStation(origin,airport.code());
+    current.options.map=true;
     current.update(live);
+    current.status=nullptr;
     render(argv[1], "live", current);
-    std::printf("PASS: YUL live feed, %zu bytes, %d within 25 NM, %d within 50 NM\n",
-                body.size(), current.count(), live.count);
+    std::printf("PASS: %s live feed, %zu bytes, %d within 25 NM, %d within 50 NM\n",
+                airport.code(), body.size(), current.count(), live.count);
   }
 }
