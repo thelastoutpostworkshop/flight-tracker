@@ -39,11 +39,13 @@ The existing options record uses byte 6 for units. Values 0 and 1 retain Aviatio
 
 ## Airport directory
 
-The touchscreen and the phone share a compressed snapshot of the [OurAirports public-domain directory](https://ourairports.com/data/). It covers open airports and seaplane bases with an IATA code, plus ICAO-coded fields in Canada, medium and large ICAO airports elsewhere, and other ICAO fields with scheduled service. Heliports and closed fields are excluded. The [55 offline map regions](map.md) are independent of the directory.
+The touchscreen and the phone share a compressed snapshot of the [OurAirports public-domain directory](https://ourairports.com/data/). The refresh tool includes open airports and seaplane bases with IATA codes, medium and large ICAO airports and other ICAO fields with scheduled service. It retains previously listed ICAO fields that remain open. All countries use the same rules. Heliports and closed fields are excluded.
 
-The firmware includes [AirportData.h](../AirportData.h). No download is needed to build or search it. On first use the touchscreen expands the directory and builds a search index using about 1.5 MiB of PSRAM. The phone downloads the same gzip data from the local setup address. No search terms are sent to a third party.
+The firmware includes [AirportData.h](../AirportData.h) and [AirportIndex.h](../AirportIndex.h). No download is needed to build or search them. On first use the touchscreen expands the directory and builds search keys using about 1.5 MiB of PSRAM. The index provides localized country ordering, city and code lookups and a coverage bit for every airport. Host tests compare those bits to the centered 10 NM map viewport for every directory entry. The phone downloads the same gzip data from the local setup address. No search terms are sent to a third party.
 
-To refresh, run `python tools/airports.py --refresh`. To rebuild a specific snapshot, use `python tools/airports.py --source PATH_TO_AIRPORTS_CSV`. The generated header records the source SHA-256. The generator preserves the original YUL, YYZ, LHR and JFK tracking points. Recheck screen baselines and firmware size after changing the directory.
+The separate `airport-lists` preference holds up to 32 favorite codes and 10 distinct recent codes. Using canonical airport codes keeps these lists independent of row order. Stars on the tracker save immediately. The setup page submits changed favorites with the rest of its form. Only tracking a matching airport updates Recent. Custom coordinates and browsing do not count as visits.
+
+To refresh, run `python tools/airports.py --refresh`. To rebuild a specific snapshot, use `python tools/airports.py --source PATH_TO_AIRPORTS_CSV`. The generator records the source SHA-256, preserves the original tracking coordinates for the first four map centers and invokes `node tools/airport_index.mjs`. After rebuilding the [atlas](map.md) alone, run the Node command again to update the coverage index. Recheck screen baselines and firmware size after changing either dataset.
 
 ## Run the checks
 
@@ -80,7 +82,7 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | `touch` | `{}` | Touchscreen navigation, selecting YQB, aircraft label taps, both About shortcuts, volume, mute, independent sound switches, replay and skip |
 | `cards` | `{}` | Swipes, opening and closing a full-screen photo, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
 | `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks mDNS startup, a fresh session key, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
-| `station` | `{}` | Writes YQB, Imperial units, 70% volume and disabled intro and confirmation sounds to temporary preference keys, reopens and verifies the records, then removes the keys |
+| `station` | `{}` | Writes a station, airport favorites, recent airports, Imperial units and sound settings to temporary preference keys, reopens and verifies the records, then removes the keys |
 | `media` | `{}` | Decodes a 16 × 16 synthetic JPEG and checks the RGB565 pixels entirely offline |
 | `media` | `{"live":true}` | Requests a fixed public example route and thumbnail, checks route geometry, decoding and credit, and reports the byte count. Requires the live feed. Limited to one request per minute |
 | `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
@@ -106,7 +108,7 @@ Example input for the suite's `tests` field
 
 Maker Workshop sends each command as one newline-terminated AMW v1 JSON request with a unique ID. A response with the same ID reports `passed` or `failed`. For a failed gesture, `first` gives the first failed check. An unknown airport or a map expectation that disagrees with the device fails the airport test. `health` reads the current tracker independently of the simulated airport. Opening a serial port may restart the board, so allow time for Wi-Fi and the first flight report before requiring a live feed.
 
-The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks airport shortcuts, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `400A0B` to Airport-Data. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
+The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks the four airport tabs, country jumps, stars, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport`, `test-air-lists` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `400A0B` to Airport-Data. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
 
 A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for all three sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
 
@@ -121,6 +123,14 @@ The network worker scales the decoded JPEG into a 128 × 72 tile and a 480 × 27
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
 
 ## v1.3.0 verification record
+
+### International airport directory
+
+Arduino Maker Workshop installed build `daf90c4ba` on COM8 with full erase disabled. The running build ID matched the compiled ELF. The application occupies 2,908,320 bytes, leaving 1,023,840 bytes in the factory partition. The tracker restored 10 sightings and returned to live traffic.
+
+All 15 serial tests passed. The touch test simulated 329 taps and passed 1,089 checks. The settings test saved and read back favorites and recent airports, then removed the temporary data. Seven airport tests covered IATA and ICAO codes, airports with and without maps, and an airport with only an ICAO code. Wi-Fi stayed connected through the dashboard test. Live feed and dashboard checks passed before and after the suite.
+
+On the desktop, browsing all 236 countries and territories in English and French reached each of the 9,264 airports exactly once per language. The Maps tab matched all 943 airports covered at 10 NM. The simulator passed 69 screen comparisons and nine QR checks. AddressSanitizer and UndefinedBehaviorSanitizer reported no runtime errors. Browser tests used simulated tracker responses at widths of 360, 412 and 1,024 pixels.
 
 ### Cabin welcome and confirmation sounds
 

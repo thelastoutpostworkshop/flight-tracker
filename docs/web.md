@@ -54,17 +54,24 @@ Only one phone can join the temporary WPA2 network. It has a new password each t
 
 ### Choose a home airport
 
-| Quick picks | Canadian airports |
+| Tracking location | Airports in the Netherlands |
 | --- | --- |
-| ![Tracking location and five airport shortcuts](dashboard.png) | ![Canada filter with YUL, YHU, YMX and YQB](phone-airports.png) |
+| ![Home location and four airport tabs](dashboard.png) | ![Worldwide filtered to the Netherlands](phone-airports.png) |
 
-Open **Tracking location**. Tap **YQB** for Québec City Jean Lesage International, or **Montréal** for local airports. **Canada** narrows the results to Canadian airports. Use **Worldwide** to search the full directory. Enter a city, airport name or code such as `CYQB`. Tap a result to fill in the coordinates and display name. The tracker sends the directory to the phone on first search. Searching works without internet access.
+Open **Tracking location**. Your phone gets the directory from the tracker, so you can search without internet access.
+
+- **Worldwide** lets you browse by country or territory. Leave **All countries** selected to search the entire directory by country, city, airport name or code. Try `Amsterdam`, `Schiphol`, `AMS` or `EHAM`.
+- **Favorites** shows up to 32 airports in the order you added them. Tap the star beside any result to add or remove it, then **Save settings**. Starring an airport leaves Home unchanged.
+- **Recent** shows the last 10 distinct airports you tracked, newest first.
+- **Maps** lists 943 airports with [offline map coverage](../README.md#offline-maps) at 10 NM.
+
+Search within any tab or selected country. Tap an airport's name to fill in the coordinates and display name, then save to set Home.
 
 On the touchscreen, **Track airport** remembers the airport after restart. **Home** switches back to the location saved on your phone and keeps it active after restart. Setup always shows Home. Saving a new Home starts tracking there. Changing only units or display settings keeps the last airport. If you're in **DEMO**, choosing an airport on the screen and tapping **Wi-Fi setup** fills in the new airport on the phone.
 
 | Search by ICAO code | Check the location before switching |
 | --- | --- |
-| ![Search for CYQB on the touchscreen](airport-keys.png) | ![Confirm Jean Lesage on the touchscreen](airport-confirm.png) |
+| ![Search for London Heathrow by ICAO code on the touchscreen](airport-keys.png) | ![Confirm London Heathrow on the touchscreen](airport-confirm.png) |
 
 ### Save your settings
 
@@ -78,7 +85,7 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 
 ### Back up or restore settings
 
-Open **Backup & restore** and tap **Download backup**. This exports the current form, including any unsaved edits, as `flight-tracker.json`. Keep the file private because it contains the tracking coordinates. It includes the Home location and units. Wi-Fi names, passwords, access codes, the last touchscreen airport selection, favorites and sightings are excluded.
+Open **Backup & restore** and tap **Download backup**. This exports the current form, including unsaved settings, as `flight-tracker.json`. Keep the file private because it contains your Home coordinates. Wi-Fi names, passwords, access codes, the last touchscreen airport selection, all favorites, recent airports and sightings are excluded.
 
 Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. If an older backup lacks the volume, intro or confirmation controls, the form keeps their current values. Review the location, alerts, volume, retention and display before saving. To discard imported changes, cancel on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
 

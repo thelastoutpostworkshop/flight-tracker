@@ -41,57 +41,34 @@ A new tracker shows simulated flights marked **DEMO**. Use these flights to try 
 
 ## Switch airports
 
-Tap the location in the top-left corner of **Radar** or open **More → Airports**. For Québec City, tap **YQB → Track airport**. The first page also has Montréal–Trudeau (YUL), Saint-Hubert (YHU) and Mirabel (YMX).
+Tap the location at the top left of **Radar** or open **More → Airports**. To track London Heathrow, open **Worldwide**, tap the search field and type `LHR` or `EGLL`. Tap the suggested airport, then **Track airport**.
 
-| Airport shortcuts | Québec City Jean Lesage International |
+| Favorites | Recent |
 | --- | --- |
-| ![First four airports in the touchscreen directory](docs/airports.png) | ![Sample flights over the Québec City map](docs/map-yqb.png) |
+| ![Starred airports](docs/airport-favorites.png) | ![Recently tracked airports](docs/airport-recent.png) |
+| Tap the star on a row or on the airport's confirmation screen to add or remove it. Save up to 32 airports in the order you add them. | Return to the last 10 airports you tracked, newest first. Revisiting an airport moves it to the top. |
+| **Maps** | **Worldwide** |
+| ![Airports with offline maps](docs/airport-maps.png) | ![Countries and territories in alphabetical order](docs/airports.png) |
+| Browse the 943 airports with [offline map coverage](#offline-maps) at 10 NM. | Browse 9,264 airports in 236 countries and territories. Tap **A–Z** to jump to a letter, then tap a country to [browse its airports by city](docs/airport-country.png). |
 
-- **Search city or code** opens the keyboard. Try `QUEBEC`, `JEAN LESAGE`, `YQB` or `CYQB`. Tap the suggested airport or **Results** to see all matches. You can leave out accents.
-- **World** switches to **Canada** and back. **Reset** clears both the search and filter. The [offline directory](docs/development.md#airport-directory) includes 9,264 airports in 236 countries and territories, including 484 in Canada. Live flights still need Wi-Fi.
-- **Track airport** remembers your choice across restarts. If you select YQB today, the tracker starts at YQB next time. **Home** returns to your saved location and remembers that choice too.
-- To change **Home**, use [Tracking location on your phone](docs/web.md#choose-a-home-airport). Changing Home starts the tracker there. Switching airports keeps your clock settings, favorites and spotting totals. Trails start fresh when you move.
+Search by country, city, airport name or code. You can leave out accents. **Results** shows all matches within the current tab or country. Switching tabs clears the touchscreen search. **Reset** returns to the full [offline directory](docs/development.md#airport-directory).
+
+The tracker remembers your airport, favorites and recent list across restarts. **Home** returns to your saved location. [Change Home or manage favorites on your phone](docs/web.md#choose-a-home-airport). Switching airports starts fresh trails and keeps your clock settings and spotting totals.
 
 ## Offline maps
 
 Look for **Map** beside an airport in the search results. Tap the airport to see the widest preset that fits on the full screen. **Offline map** means all three ranges work. **Map at 25 NM** means you can use 25 or 10 NM. **Radar only** means you can still track flights on the compass.
 
-The tracker has **55 built-in maps**. Each covers a region around the airport listed below, including nearby airports. For example, Montréal–Trudeau's map also covers Saint-Hubert and Mirabel. At 10 NM, **943 airports** in the directory have full-screen map coverage. The maps stay on the tracker. Live flights need Wi-Fi.
+The **55 built-in maps** cover the airports below and nearby airfields. The maps stay on the tracker. Live flights need Wi-Fi.
 
 | Vancouver (YVR) | San Francisco (SFO) | Amsterdam (AMS) |
 | --- | --- | --- |
 | ![Vancouver with sample flights](docs/map-YVR.png) | ![San Francisco Bay with sample flights](docs/map-SFO.png) | ![Amsterdam Schiphol with sample flights](docs/map-AMS.png) |
 
-### Canada · 18 maps
-
-| Province | Airport and search code |
-| --- | --- |
-| Québec | Montréal–Trudeau **YUL**, Québec City **YQB**, Saguenay–Bagotville **YBG**, Sept-Îles **YZV**, Rouyn-Noranda **YUY**, Gaspé **YGP** |
-| Ontario | Ottawa **YOW**, Toronto Pearson **YYZ** |
-| British Columbia | Vancouver **YVR**, Kelowna **YLW** |
-| Alberta | Calgary **YYC**, Edmonton **YEG** |
-| Saskatchewan | Saskatoon **YXE**, Regina **YQR** |
-| Manitoba | Winnipeg **YWG** |
-| New Brunswick | Moncton **YQM** |
-| Nova Scotia | Halifax **YHZ** |
-| Newfoundland and Labrador | St. John's **YYT** |
-
-### United States · 21 maps
-
-| Area | Airport and search code |
-| --- | --- |
-| Northeast | Boston **BOS**, New York Kennedy **JFK**, Philadelphia **PHL** |
-| Washington and Southeast | Washington Dulles **IAD**, Atlanta **ATL**, Charlotte **CLT**, Nashville **BNA**, Orlando **MCO**, Miami **MIA** |
-| Midwest | Chicago O'Hare **ORD**, Detroit **DTW**, Minneapolis–St. Paul **MSP** |
-| Texas | Dallas–Fort Worth **DFW**, Houston Bush **IAH** |
-| Mountain West and Southwest | Denver **DEN**, Salt Lake City **SLC**, Las Vegas **LAS**, Phoenix **PHX** |
-| Pacific Coast | Seattle–Tacoma **SEA**, San Francisco **SFO**, Los Angeles **LAX** |
-
-### Europe · 16 maps
-
-| Country | Airport and search code |
+| Country | Map centers and airport codes |
 | --- | --- |
 | Austria | Vienna **VIE** |
+| Canada | Calgary **YYC**, Edmonton **YEG**, Gaspé **YGP**<br>Halifax **YHZ**, Kelowna **YLW**, Moncton **YQM**<br>Montréal–Trudeau **YUL**, Ottawa **YOW**, Québec City **YQB**<br>Regina **YQR**, Rouyn-Noranda **YUY**, Saguenay–Bagotville **YBG**<br>Saskatoon **YXE**, Sept-Îles **YZV**, St. John's **YYT**<br>Toronto Pearson **YYZ**, Vancouver **YVR**, Winnipeg **YWG** |
 | Denmark | Copenhagen **CPH** |
 | France | Paris Charles de Gaulle **CDG** |
 | Germany | Berlin Brandenburg **BER**, Frankfurt **FRA**, Munich **MUC** |
@@ -103,6 +80,7 @@ The tracker has **55 built-in maps**. Each covers a region around the airport li
 | Switzerland | Zürich **ZRH** |
 | Türkiye | Istanbul **IST** |
 | United Kingdom | London Heathrow **LHR** |
+| United States | Atlanta **ATL**, Boston **BOS**, Charlotte **CLT**<br>Chicago O'Hare **ORD**, Dallas–Fort Worth **DFW**, Denver **DEN**<br>Detroit **DTW**, Houston Bush **IAH**, Las Vegas **LAS**<br>Los Angeles **LAX**, Miami **MIA**, Minneapolis–St. Paul **MSP**<br>Nashville **BNA**, New York Kennedy **JFK**, Orlando **MCO**<br>Philadelphia **PHL**, Phoenix **PHX**, Salt Lake City **SLC**<br>San Francisco **SFO**, Seattle–Tacoma **SEA**, Washington Dulles **IAD** |
 
 ## Explore the touchscreen
 
