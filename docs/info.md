@@ -18,7 +18,9 @@ The build year comes from the flight report when available. The displayed age is
 
 ## Aircraft photos
 
-When you open a live aircraft on the touchscreen or phone, the tracker can send the six-digit aircraft address and, if available, registration to the [Airport-Data thumbnail service](https://airport-data.com/api/doc/). The lookup uses HTTPS and leaves out the tracking coordinates. A silhouette appears on the touchscreen while waiting, or when no usable photo comes back. A photo can show an older paint scheme. The phone links the photographer credit to the original listing.
+On **Overview**, tap the aircraft photo to see it full screen on the tracker or your phone. Tap the photo again to return to the flight. The viewer enlarges the available thumbnail without cropping it or downloading a larger image. Fine details may look soft.
+
+When you open a live aircraft on the touchscreen or phone, the tracker can send the six-digit aircraft address and, if available, registration to the [Airport-Data thumbnail service](https://airport-data.com/api/doc/). The lookup uses HTTPS and leaves out the tracking coordinates. A silhouette appears on the touchscreen while waiting, or when no usable photo comes back. Silhouettes stay on the card. A photo can show an older paint scheme. The phone links the photographer credit to the original listing.
 
 The tracker keeps up to three photo results and twelve route results in RAM for up to 15 minutes, including unsuccessful lookups. The spotting log and settings backups exclude photos and routes. No live photos ship with the firmware. Photographs belong to their respective owners.
 

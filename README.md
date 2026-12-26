@@ -19,7 +19,7 @@ On **Radar**, tap **Details** or tap the selected plane again. Swipe left or rig
 | Overview | Flight |
 | --- | --- |
 | ![Overview with airline, model and registration](docs/detail.png) | ![Sample flight from Montréal to Québec City](docs/flight.png) |
-| Identify the airline, model, registration and approximate age. A photo appears when one is available. | See the possible airport pair, progress, distance remaining and estimated arrival. The gold marker shows the reported position. |
+| Identify the airline, model, registration and approximate age. When a photo appears, tap it to see it full screen. Tap again to return to the same flight. | See the possible airport pair, progress, distance remaining and estimated arrival. The gold marker shows the reported position. |
 | **Telemetry** | **Technical** |
 | ![Reported speeds, headings and altitudes](docs/telemetry.png) | ![Aircraft identification, signal and weather readings](docs/technical.png) |
 | Compare ground speed with airspeed, check the climb or descent rate and see the selected altitude and heading. | Check the owner, aircraft address, transponder code, wind, temperature and signal strength. |
@@ -112,7 +112,7 @@ The tracker has **55 built-in maps**. Each covers a region around the airport li
 | **Nearby** | Flights ordered by distance. Tap a row to locate the aircraft or its right arrow for details. Tap **All** to cycle between aircraft categories. |
 | **Spotter** | Recent sightings, matching favorites and a curated selection of distinctive aircraft. |
 | **Stats** | Today's totals, 7-day and 30-day summaries, most common airlines and your collection of aircraft types. |
-| **More** | Airports, display, filters, units, clock, language, phone views and Wi-Fi setup. |
+| **More** | Airports, display, filters, units, clock, language, phone views and Wi-Fi setup. Tap **About** for [volume, intro replay and Maker Tools](#about-and-sound). |
 
 ### Read the radar
 
@@ -144,7 +144,7 @@ Changing units keeps your tracking location and the same area in view. For examp
 | --- | --- |
 | ![Spotting statistics](docs/stats.png) | ![Aircraft types collected](docs/types.png) |
 
-Tap **+ Aircraft** or **+ Airline** at the bottom of any flight page to add a favorite. Tap **Watch** to get alerts for the displayed aircraft type. You can watch one type at a time. Under **More → Spotting**, turn on alerts or choose an altitude filter. Sound requires an optional speaker and starts off.
+Tap **+ Aircraft** or **+ Airline** at the bottom of any flight page to add a favorite. Tap **Watch** to get alerts for the displayed aircraft type. You can watch one type at a time. Under **More → Spotting**, choose an altitude filter or turn on **Visual alerts**. To hear a tone with each alert, open **Speaker** and turn on **Alert sounds**.
 
 In **More → Extras → Keep sightings**, choose **Session**, **1 day** (the default), **7 days** or **30 days**. Choose 30 days to build a monthly history. Shortening the period removes older entries from the log. The 7-day and 30-day views add up daily counts, so a plane seen on three dates counts three times.
 
@@ -167,15 +167,21 @@ Connect your phone to the same trusted Wi-Fi as the tracker. Choose a screen and
 
 Both links use local HTTP. Keep your screen and QR codes private. [Phone dashboard, network setup and backups](docs/web.md)
 
-## Replay the intro or visit Maker Tools
+## About and sound
 
-Tap anywhere to skip the three-second flyby at startup. The tracker starts connecting to Wi-Fi while the intro plays.
+Tap **More → About** to check the version, replay the intro or scan the QR code for [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/). You'll find **About** between **Live** and **Wi-Fi**. The shortcut in **Extras** still works.
 
-Open **More → Extras → About** to replay the animation, check the version, or scan the QR code for [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/). **Intro sound** controls the radar pings and flyby on the optional speaker. It starts on and remembers your choice separately from flight alerts.
+| Startup | About | Speaker volume |
+| --- | --- | --- |
+| ![Passenger jet climbing over the airport at dawn](docs/intro.png) | ![The Last Outpost Workshop portrait and Maker Tools QR](docs/about.png) | ![Volume bar and separate switches for the intro and flight alerts](docs/sound.png) |
 
-| Startup | About |
-| --- | --- |
-| ![Passenger jet climbing over the airport at dawn](docs/intro.png) | ![The Last Outpost Workshop portrait and Maker Tools QR](docs/about.png) |
+**Sunrise** plays through the optional speaker during the three-second startup animation. Tap anywhere to skip it. Wi-Fi connects in the background.
+
+Open **More → About → Volume** or **More → Spotting → Speaker**. The tracker remembers your choices.
+
+- Tap the bar or use **−** and **+** to adjust the volume in 10% steps. The default is **50%**. Set it to **0%** to mute both sounds.
+- Switch **Intro sound** and **Alert sounds** on or off independently. By default, the intro plays and flight alerts are silent.
+- Tap **Replay Sunrise** to try the new level. You can also [adjust sound from your phone](docs/web.md#save-your-settings).
 
 ## If the screen looks empty
 
