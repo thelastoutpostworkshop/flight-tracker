@@ -67,12 +67,16 @@ footer{position:sticky;bottom:0;background:var(--bg);padding:.5rem 0}output{disp
 [hidden]{display:none!important}a{color:var(--mint)}
 button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #ffbe60}
 #backupHelp{font-size:.85rem}#watch{text-transform:uppercase}summary{min-height:1.8rem}
-button[data-pos]{padding:.65rem .2rem;color:var(--mint)}
-#zones{gap:.25rem}#zones button{padding:.6rem .1rem;font-size:.86rem}
+#zones{gap:.25rem}#zones button{padding:.65rem .1rem;font-size:.82rem;min-height:44px}
+#zones #world{flex:1.25}#zones #maps{flex:.8}
+@media(max-width:380px){#zones{display:grid;grid-template-columns:1fr 1fr}}
 #zones [aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#123b43}
-#airport{margin:.4rem 0}#airport::placeholder{color:var(--muted)}#shortcuts .row{gap:.35rem}
-#found{color:var(--muted);font-size:.86rem;overflow-wrap:anywhere}
-#matches button{display:grid;grid-template-columns:4rem 1fr;align-items:center;text-align:left;padding:.6rem;gap:.35rem;margin:.25rem 0}
+#airport,#country{margin:.4rem 0 0}#airport::placeholder{color:var(--muted)}
+#found,#airChange{font-size:.86rem;overflow-wrap:anywhere}#found{color:var(--muted)}
+#matches>div{display:flex;gap:.2rem;margin:.25rem 0}
+#matches .choose{display:grid;grid-template-columns:3.5rem 1fr;align-items:center;text-align:left;padding:.6rem;gap:.35rem}
+#matches .star{width:44px;flex:none;color:var(--muted);padding:0;font-size:1.35rem}
+#matches .star[aria-pressed=true]{color:#ffd083}
 #matches b{color:var(--mint)}#matches small{display:block;font-weight:400;font-size:.82rem}
 #matches span{min-width:0;overflow-wrap:anywhere}#pages button{padding:.55rem .3rem;font-size:.85rem}
 #pages button:disabled{opacity:.45}#pages{gap:.25rem;margin:.4rem 0}
@@ -93,11 +97,15 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}
 <details open id="location">
 <summary>Tracking location</summary>
 <div class="row" id="zones">
+<button type="button" id="favorites" aria-pressed="false">Favorites</button>
+<button type="button" id="recent" aria-pressed="false">Recent</button>
+<button type="button" id="maps" aria-pressed="false">Maps</button>
 <button type="button" id="world" aria-pressed="true">Worldwide</button>
-<button type="button" id="canada" aria-pressed="false">Canada</button>
-<button type="button" id="montreal" aria-pressed="false">Montréal</button>
 </div>
+<select id="country" hidden></select>
 <input type="search" id="airport" maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-controls="matches">
+<input type="hidden" name="airFavorites" disabled>
+<output id="airChange" role="status" hidden></output>
 <output id="found" role="status" hidden></output>
 <div id="matches"></div>
 <div id="pages" class="row" hidden>
@@ -105,14 +113,6 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}
 <button type="button" id="nextAir">Next</button>
 <button type="button" id="closeAir">Close</button>
 </div>
-<div id="shortcuts">
-<div class="row">
-<button type="button" data-pos="45.4706,-73.7408">YUL</button>
-<button type="button" data-pos="46.79110,-71.39330">YQB</button>
-<button type="button" data-pos="43.6777,-79.6248">YYZ</button>
-<button type="button" data-pos="51.4700,-0.4543">LHR</button>
-<button type="button" data-pos="40.6413,-73.7781">JFK</button>
-</div></div>
 <p>Or enter decimal degrees. Use a minus sign for south or west.</p>
 <div class="row">
 <label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" value="@lat" required></label>
@@ -211,71 +211,112 @@ const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','e
 const keys=['version','label','lat','lon','watch',...fields,...flags];
 const say=(en,fr)=>cfg.french?fr:en;
 // The board serves the directory once. Filtering stays entirely on the phone.
-const query=$('airport'), matches=$('matches'), found=$('found'), zones=[$('world'),$('canada'),$('montreal')];
+const query=$('airport'), matches=$('matches'), found=$('found'), country=$('country');
+const zones=['favorites','recent','maps','world'].map($);
 query.placeholder=say('City, airport, IATA or ICAO','Ville, aéroport, IATA ou OACI');
 query.setAttribute('aria-label',query.placeholder);
-const preferred=['YUL','YHU','YMX','YQB','YOW','YYZ','YTZ','YVR','YYC','YEG','YWG','YHZ','YYT','YXE','YQR','YYJ'];
-const hubs=['YUL','YQB','YYZ','LHR','JFK','CDG','HND','SYD','DXB','GRU','JNB','SIN'];
+country.setAttribute('aria-label',say('Country or territory','Pays ou territoire'));
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const codes=s=>(s||'').split(' ').filter(Boolean);
+const favorites=codes(cfg.airFavorites), initial=favorites.join(' ');
+const recent=codes(cfg.airRecent).slice(0,10), mapped=new Set(codes(cfg.airMaps));
+const locale=say('en','fr'), compare=new Intl.Collator(locale,{sensitivity:'base'}).compare;
 const pageSize=6;
-let zone=0, catalog, pending=false, opened=false, hits=[], offset=0, autoCode='';
+let zone='world', catalog, pending=false, opened=false, hits=[], offset=0, autoCode='';
 function decode(text){
-  const rows=[];
+  const rows=new Map(), countries=new Map();
+  const names=Intl.DisplayNames && new Intl.DisplayNames([locale],{type:'region'});
   for(const line of text.split(/\r?\n/)){
-    const [iata,icao,country,city,name,lat,lon]=line.split('\t'),code=iata||icao;
-    if(!/^[A-Z0-9]{2,8}$/.test(code||'') || !/^[A-Z]{2}$/.test(country||'') ||
+    const [iata,icao,iso,city,name,lat,lon]=line.split('\t'),code=iata||icao;
+    if(!/^[A-Z0-9]{3,4}$/.test(code||'') || !/^[A-Z]{2}$/.test(iso||'') ||
        !/^-?\d+(\.\d+)?$/.test(lat) || !/^-?\d+(\.\d+)?$/.test(lon) ||
-       Math.abs(+lat)>90 || Math.abs(+lon)>180)continue;
-    rows.push({code,iata,icao,country,city,name,lat,lon,place:fold(city),title:fold(name)});
+       Math.abs(+lat)>90 || Math.abs(+lon)>180 || rows.has(code))continue;
+    if(!countries.has(iso))countries.set(iso,{iso,label:names?.of(iso)||iso,count:0});
+    const entry=countries.get(iso);
+    ++entry.count;
+    rows.set(code,{code,iata,icao,iso,city,name,lat,lon,place:fold(city||name),title:fold(name),region:fold(entry.label)});
   }
-  if(!rows.length)throw Error();
+  if(!rows.size)throw Error();
+  country.add(new Option(say('All countries','Tous les pays')+' · '+countries.size,''));
+  for(const c of [...countries.values()].sort((a,b)=>compare(a.label,b.label)))
+    country.add(new Option(c.label+' · '+c.count,c.iso));
   return rows;
 }
 function rank(a,q){
-  if(zone && a.country!=='CA')return -1;
-  if(zone===2 && !(preferred.slice(0,3).includes(a.code) || a.place.includes('MONTREAL') || a.title.includes('MONTREAL')))return -1;
-  if(!q)return 0;
-  if(a.iata===q || a.icao===q)return 0;
+  if(!q || a.iata===q || a.icao===q)return 0;
   if(a.place===q)return 1;
   if(a.iata.startsWith(q) || a.icao.startsWith(q))return 2;
   if(a.place.startsWith(q))return 3;
   if(a.title.startsWith(q))return 4;
-  return a.place.includes(q)||a.title.includes(q)?5:-1;
+  if(a.place.includes(q)||a.title.includes(q))return 5;
+  return a.iso===q||a.region.includes(q)?6:-1;
 }
 function closeSearch(){
   opened=false;
   query.value='';
   query.setCustomValidity('');
+  country.value='';
   matches.replaceChildren();
-  $('pages').hidden=found.hidden=true;
-  $('shortcuts').hidden=false;
+  country.hidden=$('pages').hidden=found.hidden=true;
 }
-function choose(code,lat,lon,city=''){
+function choose(a){
   closeSearch();
-  f.lat.value=lat; f.lon.value=lon;
-  autoCode=f.label.value=code;
-  if(city){
-    found.hidden=false;
-    found.value=say('Selected ','Sélection ')+code+' · '+city;
+  f.lat.value=a.lat; f.lon.value=a.lon;
+  autoCode=f.label.value=a.code;
+  found.hidden=false;
+  found.value=say('Selected ','Sélection ')+a.code+' · '+(a.city||a.name||a.iso);
+}
+function mark(star,code){
+  const active=favorites.includes(code);
+  star.textContent=active?'★':'☆';
+  star.setAttribute('aria-label',say('Favorite airport ','Aéroport favori ')+code);
+  star.setAttribute('aria-pressed',String(active));
+}
+function toggleStar(star,code){
+  const index=favorites.indexOf(code), note=$('airChange');
+  note.hidden=false;
+  if(index>=0)favorites.splice(index,1);
+  else if(favorites.length<32)favorites.push(code);
+  else {
+    note.value=say('Remove a favorite first. The limit is 32.','Retirez un favori pour en ajouter un autre. Limite de 32.');
+    return;
   }
+  f.airFavorites.value=favorites.join(' ');
+  f.airFavorites.disabled=f.airFavorites.value===initial;
+  note.hidden=f.airFavorites.disabled;
+  note.value=say('Save settings to update favorites. Home stays the same.','Enregistrez les réglages pour modifier les favoris. La base reste inchangée.');
+  // Starring an airport never selects it as Home. Allow saving just the stars.
+  query.setCustomValidity('');
+  if(zone==='favorites'){
+    hits=hits.filter(a=>a.code!==code);
+    if(offset>=hits.length)offset=Math.max(0,offset-pageSize);
+    renderHits();
+  }else mark(star,code);
 }
 function renderHits(){
   matches.replaceChildren();
   const visible=hits.slice(offset,offset+pageSize), end=offset+visible.length;
-  found.value=hits.length?(offset+1)+'–'+end+say(' of ',' sur ')+hits.length:
-    say('No matches. Try a code or another region.','Aucun résultat. Essayez un code ou une autre région.');
+  let hint=say('No matches. Try a different search or tab.','Aucun résultat. Modifiez la recherche ou changez d’onglet.');
+  if(zone==='favorites'&&!favorites.length)hint=say('Tap ☆ beside an airport to add a favorite.','Touchez ☆ pour ajouter un aéroport aux favoris.');
+  if(zone==='recent'&&!recent.length)hint=say('Your last 10 tracked airports will appear here.','Vos 10 derniers aéroports suivis apparaîtront ici.');
+  if(zone==='world'&&!country.value&&!fold(query.value))hint=say('Choose a country or search worldwide.','Choisissez un pays ou recherchez dans le monde entier.');
+  found.value=hits.length?(offset+1)+'–'+end+say(' of ',' sur ')+hits.length:hint;
   for(const a of visible){
+    const wrap=document.createElement('div'), star=document.createElement('button');
     const row=document.createElement('button'), id=document.createElement('b'), sub=document.createElement('small'), place=document.createElement('span');
-    row.type='button';
+    row.type=star.type='button';
+    row.className='choose'; star.className='star';
     id.textContent=a.code;
     if(a.icao && a.icao!==a.code){
       const icao=document.createElement('small'); icao.textContent=a.icao; id.append(icao);
     }
-    place.textContent=(a.city||a.name||a.code)+' · '+a.country;
+    place.textContent=(a.city||a.name||a.code)+' · '+a.iso;
     sub.textContent=a.city?a.name:'';
     place.append(sub); row.append(id,place);
-    row.onclick=()=>choose(a.code,a.lat,a.lon,a.city||a.name||a.country);
-    matches.append(row);
+    row.onclick=()=>choose(a);
+    mark(star,a.code);
+    star.onclick=()=>toggleStar(star,a.code);
+    wrap.append(row,star);matches.append(wrap);
   }
   $('prevAir').disabled=!offset;
   $('nextAir').disabled=end>=hits.length;
@@ -285,7 +326,6 @@ async function searchAirports(){
   opened=true;
   query.setCustomValidity(query.value.trim()?say('Select an airport or clear the search.','Choisissez un aéroport ou effacez la recherche.'):'');
   found.hidden=$('pages').hidden=false;
-  $('shortcuts').hidden=true;
   if(!catalog){
     if(pending)return;
     pending=true;
@@ -296,32 +336,35 @@ async function searchAirports(){
       if(!res.ok)throw Error();
       catalog=decode(await res.text());
     }catch{
-      if(opened){
-        found.value=say('Directory unavailable. Use a shortcut or enter coordinates.','Liste indisponible. Utilisez un raccourci ou entrez les coordonnées.');
-        $('shortcuts').hidden=false;
-      }
+      if(opened)found.value=say('Directory unavailable. Try again or enter coordinates.','Liste indisponible. Réessayez ou entrez les coordonnées.');
       return;
     }finally{pending=false}
   }
   if(!opened)return;
-  const q=fold(query.value), priority=zone?preferred:hubs;
+  country.hidden=zone!=='world';
+  const q=fold(query.value);
+  const subset=zone==='favorites'?favorites:zone==='recent'?recent:null;
   hits=[];
-  for(const a of catalog){
-    const score=rank(a,q);
-    if(score<0)continue;
-    const index=priority.indexOf(a.code);
-    a.score=score*100+(index<0?99:index);
-    hits.push(a);
+  if(zone!=='world'||country.value||q){
+    for(const a of subset?subset.map(code=>catalog.get(code)):catalog.values()){
+      if(!a || zone==='maps'&&!mapped.has(a.code) || zone==='world'&&country.value&&a.iso!==country.value)continue;
+      const score=rank(a,q);
+      if(score<0)continue;
+      a.score=score;
+      hits.push(a);
+    }
+    hits.sort((a,b)=>a.score-b.score || (subset?0:compare(a.place,b.place)||compare(a.code,b.code)));
   }
-  hits.sort((a,b)=>a.score-b.score || a.place.localeCompare(b.place) || a.code.localeCompare(b.code));
   offset=0;
   renderHits();
 }
-zones.forEach((button,index)=>button.onclick=()=>{
-  zone=index;
-  zones.forEach((b,i)=>b.setAttribute('aria-pressed',i===zone));
-  searchAirports();
-});
+for(const button of zones)button.onclick=()=>{
+  zone=button.id;
+  country.value='';
+  for(const b of zones)b.setAttribute('aria-pressed',String(b===button));
+  return searchAirports();
+};
+country.onchange=()=>{query.value='';return searchAirports()};
 query.onfocus=query.oninput=searchAirports;
 query.onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();query.blur()}
@@ -330,11 +373,9 @@ query.onkeydown=e=>{
 $('closeAir').onclick=closeSearch;
 $('prevAir').onclick=()=>{offset-=pageSize;renderHits()};
 $('nextAir').onclick=()=>{offset+=pageSize;renderHits()};
-const presets=Array.from(document.querySelectorAll('[data-pos]'));
-for(const b of presets) b.onclick=()=>choose(b.textContent,...b.dataset.pos.split(','));
 f.lat.oninput=f.lon.oninput=()=>{
   closeSearch();
-  if(f.label.value===autoCode || presets.some(b=>b.textContent===f.label.value)) f.label.value='';
+  if(f.label.value===autoCode) f.label.value='';
   autoCode='';
 };
 f.label.oninput=()=>{closeSearch();autoCode=''};
@@ -413,7 +454,8 @@ if(cfg.french){
     'Keep saved Wi-Fi':'Garder le réseau enregistré',
     'Stay in demo mode':'Garder le mode démo','Network name':'Nom du réseau','Password':'Mot de passe',
     'Use a secured 2.4 GHz network.':'Utilisez un réseau sécurisé à 2,4 GHz.',
-    'Tracking location':'Point de suivi','Worldwide':'Monde','Previous':'Précédent','Next':'Suivant','Close':'Fermer',
+    'Tracking location':'Point de suivi','Favorites':'Favoris','Recent':'Récents','Maps':'Cartes',
+    'Worldwide':'Monde','Previous':'Précédent','Next':'Suivant','Close':'Fermer',
     'Or enter decimal degrees. Use a minus sign for south or west.':'Ou entrez les coordonnées en degrés décimaux. Les valeurs sud et ouest sont négatives.',
     'Display name':'Nom affiché','Up to 8 letters, digits, spaces or hyphens. Live tracking sends these coordinates to':'8 caractères, chiffres, espaces ou traits d’union. Le suivi envoie ces coordonnées à',
     'Radar & flights':'Radar et vols','Start range':'Portée initiale','Auto cycle':'Défilement','Off':'Désactivé',

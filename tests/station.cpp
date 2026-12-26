@@ -62,7 +62,7 @@ void testStation() {
 
   // Even when searching by ICAO the picker saves the canonical code.
   int idx=-1;
-  assert(airports::search("CYQB",false,0,&idx,1)>0);
+  assert(airports::search("CYQB",0,&idx,1)>0);
   assert(station::save(prefs,key,home,airports::get(idx).code()));
   assert(flash.writes==1 && flash.removals==0);
   for (auto bad:{"x","yqb","Y Q","YYZ!!","YQB123"})
@@ -114,5 +114,33 @@ void testStation() {
   assert(flash.writes==2);
   assert(station::save(prefs,key,home,"") && !*boot(home).code());
   assert(station::save(prefs,key,home,"") && flash.removals==1);
+  airports::AirportLists lists;
+  auto visit=[&](const char* code) {
+    auto a=airports::get(airports::byCode(code));
+    return lists.remember(code,a.lat,a.lon);
+  };
+  assert(!lists.remember("LHR",0,0) && !lists.remember("HOME",1,2));
+  for (auto code:{"HND","JFK","LHR","SIN","AMS","FRA","DXB","NRT","SYD","MEX","ATH"})
+    assert(visit(code));
+  assert(!visit("ATH") && visit("EGLL"));
+  char history[50];
+  lists.recent.format(history);
+  assert(!strcmp(history,"LHR ATH MEX SYD NRT DXB FRA AMS SIN JFK"));
+  assert(lists.favorites.parse("HND JFK LHR"));
+  for (auto bad:{"LHR LHR","HND  JFK","HND "," JFK","bad","JFK!","EGLL","NOPE","A","HND'","HND\nJFK"})
+    assert(!lists.favorites.parse(bad) && lists.favorite("HND") && lists.favorites.size()==3);
+  assert(lists.favorites.parse("") && !lists.favorites.size());
+  for (int i=0;i<32;++i) assert(lists.toggle(airports::get(i).code()));
+  assert(!lists.toggle(airports::get(32).code()) && lists.favorites.size()==32);
+  assert(lists.toggle(airports::get(1).code()) && lists.toggle(airports::get(32).code()));
+  char stars[160];
+  lists.favorites.format(stars);
+  airports::AirportLists restoredLists;
+  assert(restoredLists.favorites.parse(stars) && !memcmp(&lists.favorites,&restoredLists.favorites,sizeof lists.favorites));
+  memset(lists.favorites.codes[0],'X',5);
+  strcpy(lists.favorites.codes[1],lists.favorites.codes[2]);
+  restoredLists.favorites.restore(lists.favorites);
+  assert(restoredLists.favorites.size()==30);
+  std::puts("PASS: airport favorites, phone list validation, recency, limits and damaged data");
   std::puts("PASS: airport restart, Home, canonical codes, home changes and damaged or read-only storage");
 }

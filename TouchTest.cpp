@@ -395,15 +395,56 @@ void TouchTest::run(uint16_t* frame) {
   v.demo=false;
   v.options.french=false;
   expect(tap(30,13)==Action::Repaint && v.page==Page::Airports);
-  expect(v.picker.total>8000 && v.picker.rows[0]==0);
+  expect(v.picker.countries() && v.picker.total==airports::countryCount() && v.picker.rows[0]==0);
   auto matches=[&](int slot,const char* code) {
     return !strcmp(airports::get(v.picker.rows[slot]).code(),code);
   };
-  expect(matches(0,"YUL") && matches(1,"YHU") && matches(2,"YMX") && matches(3,"YQB"));
-  tap(120,200);
-  expect(v.page==Page::AirportConfirm && v.picker.choice==3);
+  // The two-column grid uses country ordinals, never airport IDs.
+  tap(442,251);
+  expect(v.picker.offset==6);
+  tap(321,109);
+  auto country=airports::country(7,false);
+  expect(v.picker.country==7 && v.picker.total==country.count &&
+         !strcmp(airports::get(v.picker.rows[0]).country,country.code));
+  tap(421,24);
+  expect(v.picker.countries() && v.picker.offset==6);
+  tap(41,245);
+  expect(v.picker.offset==0);
+  expect(tap(420,23)==Action::Repaint && v.picker.jump);
+  tap(133,205); // U
+  expect(!v.picker.jump && v.picker.offset==airports::firstCountry('U',false) &&
+         airports::country(v.picker.rows[0],false).name[0]=='U');
+  tap(420,23);
+  tap(400,21);
+  expect(!v.picker.jump);
+  tap(55,64);
+  expect(v.picker.tab==AirportTab::Favorites && !v.picker.total);
+  expect(tap(450,112)==Action::None);
+  tap(298,62);
+  expect(v.picker.tab==AirportTab::Maps && v.picker.total>900);
+  for (int i=0;i<3;++i) expect(airports::mapped(v.picker.rows[i]));
+  int first=v.picker.rows[0];
+  expect(tap(448,114)==Action::AirportFavorite && v.page==Page::Airports &&
+         v.airportLists.favorite(airports::get(first).code()));
+  tap(447,245);
+  expect(v.picker.offset==3);
+  tap(52,62);
+  expect(v.picker.total==1 && v.picker.rows[0]==first && !v.picker.offset);
+  expect(tap(452,114)==Action::AirportFavorite && !v.picker.total);
+  tap(420,60);
+  tap(195,22);
+  expect(v.page==Page::AirportKeys && v.picker.rows[0]<0);
+  tap(263,117); tap(25,119); tap(302,211); // Y Q B
+  expect(matches(0,"YQB"));
+  tap(120,64);
+  expect(v.page==Page::AirportConfirm && v.picker.choice==airports::byCode("YQB"));
+  expect(tap(441,21)==Action::AirportFavorite && v.page==Page::AirportConfirm &&
+         v.airportLists.favorite("YQB"));
   expect(tap(47,244)==Action::Repaint && v.page==Page::Airports && !strcmp(v.label,"YUL"));
-  tap(120,200);
+  expect(!v.airportLists.recent.size());
+  tap(55,64);
+  expect(v.picker.total==1 && matches(0,"YQB"));
+  tap(120,111);
   expect(tap(342,245)==Action::TrackAirport);
   Center original=v.origin;
   auto yqb=airports::get(v.picker.choice);
@@ -413,18 +454,17 @@ void TouchTest::run(uint16_t* frame) {
   expect(tap(207,204)==Action::Repaint && v.page==Page::Full);
   tap(38,22);
   tap(26,11);
+  tap(173,65);
+  expect(v.picker.tab==AirportTab::Recent && v.picker.total==1 && matches(0,"YQB"));
   expect(tap(267,247)==Action::TrackHome);
   expect(v.setStation(original,v.homeLabel) && !strcmp(v.label,"YUL"));
   v.status=nullptr;
   v.update(sample);
   expect(!v.setStation(original,v.homeLabel) && v.traffic==&sample);
   tap(26,11);
-  tap(421,24);
-  expect(v.picker.canada && v.picker.total>400 && v.picker.total<airports::count());
-  tap(442,251);
-  expect(v.picker.offset==4 && matches(0,"YOW"));
-  tap(41,245);
-  expect(v.picker.offset==0);
+  tap(175,63);
+  expect(v.picker.total==2 && matches(0,"YUL") && matches(1,"YQB"));
+  tap(422,65);
   tap(177,25);
   expect(v.page==Page::AirportKeys);
   tap(173,201); tap(263,117); tap(25,119); tap(302,211); // C Y Q B
@@ -435,7 +475,7 @@ void TouchTest::run(uint16_t* frame) {
   tap(395,244);
   expect(v.page==Page::Airports && matches(0,"YQB"));
   tap(131,246);
-  expect(!*v.picker.query && !v.picker.canada);
+  expect(!*v.picker.query && v.picker.countries());
   tap(222,24);
   tap(130,163); tap(100,207); tap(301,205); // D X B
   expect(!strcmp(v.picker.query,"DXB") && matches(0,"DXB"));
@@ -444,7 +484,7 @@ void TouchTest::run(uint16_t* frame) {
   tap(49,19);
   expect(tap(260,245)==Action::TrackHome);
   v.demo=true;
-  tap(121,65);
+  tap(121,110);
   expect(tap(410,255)==Action::Configure);
   tap(37,25); tap(44,15);
   expect(v.page==Page::Radar);

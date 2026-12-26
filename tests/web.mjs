@@ -6,7 +6,8 @@ import vm from 'node:vm';
 const html = readFileSync(new URL('../WebDashboard.h',import.meta.url),'utf8');
 const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const opts = {theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,volume:7,introSound:0,confirmSound:0,sound:1,
-              nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1,french:0,watch:'A320',retention:2,category:4,autoZoom:0};
+              nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1,french:0,watch:'A320',retention:2,category:4,autoZoom:0,
+              airFavorites:'YUL',airRecent:'NRT YHU',airMaps:'YUL YHU'};
 const event = {preventDefault(){}};
 for (const paired of [false,true]) {
   const fields={}, ids={}, calls=[];
@@ -17,15 +18,13 @@ for (const paired of [false,true]) {
             addEventListener(){},setAttribute(k,v){this[k]=v}};
   }
   for (const [,name] of html.matchAll(/\bname="([^"]+)"/g)) fields[name]=element();
-  for (const [,id] of html.matchAll(/\bid="([^"]+)"/g)) ids[id]=element();
-  const airports = Array.from(html.matchAll(/data-pos="([^"]+)">([^<]+)</g),
-                             ([,pos,textContent])=>({dataset:{pos},textContent}));
+  for (const [,id] of html.matchAll(/\bid="([^"]+)"/g)) ids[id]={...element(),id};
   const save = element();
   ids.setup.elements=fields;
   ids.setup.querySelector=()=>save;
   fields.token.value='example-token';
   const context = {
-    document:{getElementById:id=>ids[id],querySelectorAll:()=>airports,createElement:element},
+    document:{getElementById:id=>ids[id],createElement:element},
     Option:class {constructor(text,value){this.text=text;this.value=value}},
     FormData:class {},URLSearchParams, setTimeout:fn=>fn(),
     fetch:async (url,request)=>{
@@ -76,12 +75,13 @@ for (const paired of [false,true]) {
   await ids.airport.oninput();
   assert.equal(calls.shift()[0],'/airports.tsv');
   assert.equal(ids.matches.children.length,2);
-  assert.equal(ids.matches.children[0].children[0].textContent,'YUL');
+  const matches=()=>ids.matches.children.map(row=>row.children[0].children[0].textContent);
+  assert.deepEqual(matches(),['YHU','YUL']);
   assert(ids.airport.error);
   ids.airport.value='rjaa';
   await ids.airport.oninput();
   assert.equal(ids.matches.children.length,1);
-  ids.matches.children[0].onclick();
+  ids.matches.children[0].children[0].onclick();
   assert.equal(fields.label.value,'NRT');
   assert.equal(fields.lon.value,'140.3');
   assert.equal(ids.airport.error,'');
@@ -89,22 +89,32 @@ for (const paired of [false,true]) {
   assert.equal(fields.label.value,'');
   ids.airport.value='';
   await ids.airport.oninput();
-  assert.equal(ids.matches.children.length,3);
-  ids.canada.onclick();
-  assert.equal(ids.matches.children.length,2);
+  assert.equal(ids.country.options.length,3);
+  assert.equal(ids.matches.children.length,0);
+  ids.country.value='JP';
+  await ids.country.onchange();
+  assert.deepEqual(matches(),['NRT']);
+  await ids.recent.onclick();
+  assert.deepEqual(matches(),['NRT','YHU']);
+  await ids.maps.onclick();
+  assert.deepEqual(matches(),['YHU','YUL']);
+  ids.matches.children[0].children[1].onclick();
+  assert.equal(fields.airFavorites.value,'YUL YHU');
+  assert(!fields.airFavorites.disabled);
+  await ids.favorites.onclick();
+  assert.deepEqual(matches(),['YUL','YHU']);
+  ids.matches.children[1].children[1].onclick();
+  assert(fields.airFavorites.disabled);
+  ids.matches.children[0].children[1].onclick();
+  assert.equal(fields.airFavorites.value,'');
+  assert(!fields.airFavorites.disabled);
+  assert.equal(ids.matches.children.length,0);
+  assert.equal(fields.label.value,'');
   ids.closeAir.onclick();
   assert.equal(ids.matches.children.length,0);
   assert.equal(calls.length,0);
-  assert.equal(airports.length,5);
-  assert.equal(airports.find(a=>a.textContent==='YQB').dataset.pos,'46.79110,-71.39330');
-  for (const airport of airports) {
-    airport.onclick();
-    assert.equal(fields.label.value,airport.textContent);
-    assert.equal([fields.lat.value,fields.lon.value].join(','),airport.dataset.pos);
-    fields.lon.oninput();assert.equal(fields.label.value,'');
-  }
   await ids.setup.onsubmit(event);
   assert.equal(calls.shift()[0],'/save');
   assert.equal(calls.length,0);
 }
-console.log('PASS dashboard controls, volume and sound switches, three unit systems, airport shortcuts, backup validation and settings submission');
+console.log('PASS dashboard controls, volume and sound switches, units, four airport tabs, stars, backup validation and settings submission');

@@ -66,6 +66,7 @@ inline void reportMedia(const MediaResult& r) {
 
 inline bool stationRoundTrip(JsonDocument& response) {
   constexpr char ns[]="flight-tracker", airportKey[]="test-airport", optionsKey[]="test-options";
+  constexpr char listsKey[]="test-air-lists";
   // Keep a separate handle for cleanup even if reopening the test fails.
   // Never replace existing keys, including remnants from an interrupted test.
   Preferences cleanup,prefs;
@@ -73,7 +74,7 @@ inline bool stationRoundTrip(JsonDocument& response) {
     response["message"]="Preferences unavailable";
     return false;
   }
-  if (cleanup.isKey(airportKey) || cleanup.isKey(optionsKey)) {
+  if (cleanup.isKey(airportKey) || cleanup.isKey(optionsKey) || cleanup.isKey(listsKey)) {
     response["message"]="Temporary test keys already exist";
     return false;
   }
@@ -83,10 +84,13 @@ inline bool stationRoundTrip(JsonDocument& response) {
   options.volume=7;
   options.introSound=false;
   options.confirmSound=false;
-  bool wrote=station::save(prefs,airportKey,home,"YQB") &&
+  airports::AirportLists lists;
+  auto site=airports::get(airports::byCode("AMS"));
+  bool wrote=lists.favorites.parse("LHR HND") && lists.remember(site.code(),site.lat,site.lon) &&
+             lists.save(prefs,listsKey) && station::save(prefs,airportKey,home,"YQB") &&
              prefs.putBytes(optionsKey,&options,sizeof options)==sizeof options;
   prefs.end();
-  bool airport=false,units=false,audio=false;
+  bool airport=false,units=false,audio=false,directory=false;
   if (wrote && prefs.begin(ns,true)) {
     auto site=station::recall(prefs,airportKey,home);
     airport=!strcmp(site.code(),"YQB") && !strcmp(site.icao,"CYQB") &&
@@ -96,21 +100,26 @@ inline bool stationRoundTrip(JsonDocument& response) {
     units=prefs.getBytes(optionsKey,raw,sizeof raw)==sizeof raw &&
           web::decodeOptions(loaded,raw,sizeof raw) && loaded.imperial();
     audio=units && loaded.volume==7 && !loaded.introSound && !loaded.confirmSound;
+    airports::AirportLists reopened;
+    directory=reopened.load(prefs,listsKey) && reopened.favorite("HND") && reopened.favorite("LHR") &&
+              reopened.recent.size()==1 && !strcmp(reopened.recent.codes[0],"AMS");
     prefs.end();
   }
   bool removedAirport=station::save(cleanup,airportKey,home,"");
   bool removedOptions=!cleanup.isKey(optionsKey) || cleanup.remove(optionsKey);
-  bool clean=removedAirport && removedOptions &&
-             !cleanup.isKey(airportKey) && !cleanup.isKey(optionsKey);
+  bool removedLists=!cleanup.isKey(listsKey) || cleanup.remove(listsKey);
+  bool clean=removedAirport && removedOptions && removedLists &&
+             !cleanup.isKey(airportKey) && !cleanup.isKey(optionsKey) && !cleanup.isKey(listsKey);
   auto m=response["metrics"].to<JsonObject>();
   m["written"]=wrote;
   m["airport"]=airport;
   m["imperial"]=units;
   m["audio"]=audio;
+  m["airport_lists"]=directory;
   m["cleanup"]=clean;
   if (!clean) response["message"]="Temporary key cleanup failed";
-  else if (!airport || !units || !audio) response["message"]="Preferences round trip failed";
-  return airport && units && audio && clean;
+  else if (!airport || !units || !audio || !directory) response["message"]="Preferences round trip failed";
+  return airport && units && audio && directory && clean;
 }
 
 // Run only from an idle station and use a disposable setup record. Neither

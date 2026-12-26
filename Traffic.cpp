@@ -355,10 +355,34 @@ void View::announce(const char* s) {
   noticeStart=now;
 }
 
-void AirportPicker::refresh(int first) {
-  offset=first;
-  for (int& id:rows) id=-1;
-  total=airports::search(query,canada,offset,rows,4);
+void View::refreshAirports(int first) {
+  auto& p=picker;
+  p.offset=std::max(0,first);
+  for (int& id:p.rows) id=-1;
+  if (p.countries()) {
+    p.total=airports::countryCount();
+    // Country ordinals must never be used as keyboard airport suggestions.
+    if (page!=Page::AirportKeys)
+      for (int i=0;i<6 && p.offset+i<p.total;++i) p.rows[i]=p.offset+i;
+  } else if (p.tab==AirportTab::Favorites || p.tab==AirportTab::Recent) {
+    p.total=0;
+    auto filter=[&](const auto& list) {
+      for (const auto& code:list.codes) {
+        if (!*code) break;
+        int id=airports::byCode(code);
+        if (id<0 || !airports::matches(id,p.query)) continue;
+        int slot=p.total++-p.offset;
+        if (slot>=0 && slot<3) p.rows[slot]=id;
+      }
+    };
+    if (p.tab==AirportTab::Favorites) filter(airportLists.favorites);
+    else filter(airportLists.recent);
+    // Removing the final item on a page should go back one page.
+    if (p.offset && p.offset>=p.total) refreshAirports(std::max(0,(p.total-1)/3*3));
+  } else {
+    const char* code=p.country<0?nullptr:airports::country(p.country,options.french).code;
+    p.total=airports::search(p.query,p.offset,p.rows,3,code,p.tab==AirportTab::Maps);
+  }
 }
 
 const char* AirportPicker::keys(int row) const {
@@ -374,6 +398,7 @@ bool View::loadingFeed() const {
 bool View::setStation(Center center,const char* name) {
   page=Page::Radar;
   label=name;
+  if (!demo) airportLists.remember(name,center.lat,center.lon);
   if (origin.lat==center.lat && origin.lon==center.lon) return false;
   clear();
   origin=center;
@@ -408,7 +433,17 @@ bool View::confirmRouteAirport(const Route& pair,const char* code) {
 
 Action View::airportTap(int x,int y) {
   auto& p=picker;
+  auto star=[&](int id) {
+    if (id<0) return Action::None;
+    if (!airportLists.toggle(airports::get(id).code())) {
+      announce(options.french?"32 favoris maximum":"32 airport favorites maximum");
+      return Action::Repaint;
+    }
+    if (p.tab==AirportTab::Favorites) refreshAirports(p.offset);
+    return Action::AirportFavorite;
+  };
   if (page==Page::AirportConfirm) {
+    if (y<46 && x>=400 && !phoneRequest()) return star(p.choice);
     if (y<48 || (y>=navTop && x<150)) page=p.returnTo;
     else if (y>=navTop && p.choice>=0) {
       // A tap aimed at the previous screen must not accept a phone request.
@@ -421,40 +456,74 @@ Action View::airportTap(int x,int y) {
   if (page==Page::AirportKeys) {
     int n=strlen(p.query);
     if (y<46) {
-      if (x<90) page=Page::Airports;
-      else if (x>=387) { p.query[0]=0; p.refresh(); }
+      if (x<90) { page=Page::Airports; refreshAirports(); }
+      else if (x>=387) { p.query[0]=0; refreshAirports(); }
     } else if (y<92) {
       if (p.rows[0]>=0) { p.choice=p.rows[0]; page=Page::AirportConfirm; }
     } else if (y>=227) {
       if (x<88) p.digits=!p.digits;
       else if (x<212) {
-        if (n && n<24 && p.query[n-1]!=' ') { p.query[n]=' '; p.query[n+1]=0; p.refresh(); }
+        if (n && n<24 && p.query[n-1]!=' ') { p.query[n]=' '; p.query[n+1]=0; refreshAirports(); }
       } else if (x<305) {
-        if (n) { p.query[n-1]=0; p.refresh(); }
-      } else page=Page::Airports;
+        if (n) { p.query[n-1]=0; refreshAirports(); }
+      } else { page=Page::Airports; refreshAirports(); }
     } else {
       const char* row=p.keys((y-92)/45);
       int key=x*int(strlen(row))/480;
-      if (n<24) { p.query[n]=row[key]; p.query[n+1]=0; p.refresh(); }
+      if (n<24) { p.query[n]=row[key]; p.query[n+1]=0; refreshAirports(); }
     }
     return Action::Repaint;
   }
-  if (y<45) {
+  if (y<44) {
     if (x<90) page=Page::Radar;
-    else if (x>=365) { p.canada=!p.canada; p.refresh(); }
-    else { p.digits=false; page=Page::AirportKeys; }
+    else if (x>=365 && p.countries()) p.jump=!p.jump;
+    else if (x>=365 && p.country>=0) {
+      int back=p.countryPage;
+      p=AirportPicker{};
+      refreshAirports(back);
+    } else if (x>=365 && *p.query) {
+      p.query[0]=0;
+      refreshAirports();
+    } else {
+      p.digits=p.jump=false;
+      page=Page::AirportKeys;
+      refreshAirports();
+    }
+  } else if (y<90) {
+    p=AirportPicker{};
+    p.tab=AirportTab(x/120);
+    refreshAirports();
   } else if (y<navTop) {
-    int id=p.rows[(y-45)/45];
-    if (id>=0) { p.choice=id; page=Page::AirportConfirm; }
+    int row=(y-90)/45;
+    if (p.jump) {
+      int letter=row*9+x*9/480;
+      int pos=airports::firstCountry(char('A'+letter),options.french);
+      if (pos<0 && letter!=26) return Action::None;
+      p.jump=false;
+      if (pos>=0) refreshAirports(pos);
+      return Action::Repaint;
+    }
+    bool countries=p.countries();
+    int id=p.rows[countries?row*2+x/240:row];
+    if (id<0) return Action::None;
+    if (countries) {
+      p.countryPage=p.offset;
+      p.country=id;
+      refreshAirports();
+    } else if (x>=424) return star(id);
+    else { p.choice=id; page=Page::AirportConfirm; }
+  } else if (p.jump) {
+    p.jump=false;
   } else if (x<100) {
-    if (p.offset>=4) p.refresh(p.offset-4);
+    if (p.offset) refreshAirports(std::max(0,p.offset-p.pageSize()));
   } else if (x>=380) {
-    if (p.offset+4<p.total) p.refresh(p.offset+4);
+    if (p.offset+p.pageSize()<p.total) refreshAirports(p.offset+p.pageSize());
   } else if (x>=236) {
     if (demo) { page=Page::Radar; return Action::Repaint; }
     return Action::TrackHome;
   } else {
-    p.query[0]=0; p.canada=false; p.refresh();
+    p=AirportPicker{};
+    refreshAirports();
   }
   return Action::Repaint;
 }
@@ -519,8 +588,8 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       return Action::Repaint;
     }
     picker=AirportPicker{};
-    picker.refresh();
     page=Page::Airports;
+    refreshAirports();
     return Action::Repaint;
   }
   if (page==Page::Setup) {

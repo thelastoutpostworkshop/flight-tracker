@@ -351,7 +351,7 @@ void render(const std::string& dir, const char* name, const View& v) {
 
 static airports::Airport locate(const char* code) {
   int index;
-  if (airports::begin() && airports::search(code,false,0,&index,1)) {
+  if (airports::begin() && airports::search(code,0,&index,1)) {
     auto a=airports::get(index);
     if (*code && (!strcmp(code,a.iata) || !strcmp(code,a.icao))) return a;
   }
@@ -427,13 +427,38 @@ int main(int argc, char** argv) {
     picker.tap(22,11);
     assert(picker.page==Page::Airports);
     render(argv[1],"airports",picker);
+    picker.tap(421,22);
+    render(argv[1],"airport-az",picker);
+    picker.tap(28,112);
+    picker.tap(55,66);
+    render(argv[1],"airport-empty",picker);
+    for (auto code:{"HND","CDG","JFK","SYD"}) {
+      int id=airports::byCode(code);
+      auto a=airports::get(id);
+      assert(picker.airportLists.toggle(code));
+      assert(picker.airportLists.remember(code,a.lat,a.lon));
+    }
+    picker.refreshAirports();
+    render(argv[1],"airport-favorites",picker);
+    picker.tap(423,244);
+    assert(picker.picker.offset==3 && picker.tap(445,112)==Action::AirportFavorite);
+    assert(!picker.picker.offset && picker.picker.total==3 && !picker.airportLists.favorite("SYD"));
+    picker.tap(178,64);
+    render(argv[1],"airport-recent",picker);
+    picker.tap(300,64);
+    render(argv[1],"airport-maps",picker);
+    picker.tap(420,64);
+    picker.tap(110,112);
+    render(argv[1],"airport-country",picker);
+    picker.tap(420,24);
     picker.tap(193,22);
-    strcpy(picker.picker.query,"CYQB");
-    picker.picker.refresh();
+    strcpy(picker.picker.query,"EGLL");
+    picker.refreshAirports();
     render(argv[1],"airport-keys",picker);
     picker.tap(110,61);
     render(argv[1],"airport-confirm",picker);
-    auto yqb=airports::get(picker.picker.choice);
+    assert(!strcmp(airports::get(picker.picker.choice).code(),"LHR"));
+    auto yqb=airports::get(airports::byCode("YQB"));
     assert(!strcmp(yqb.code(),"YQB") && fabs(yqb.lat-46.7911)<.00001 && fabs(yqb.lon+71.3933)<.00001);
     Book scratch=book;
     picker.book=&scratch;
@@ -468,8 +493,7 @@ int main(int argc, char** argv) {
     picker.options.french=true;
     picker.page=Page::Airports;
     picker.picker=AirportPicker{};
-    picker.picker.canada=true;
-    picker.picker.refresh();
+    picker.refreshAirports();
     render(argv[1],"airports-fr",picker);
   }
   v.page = Page::Flights;

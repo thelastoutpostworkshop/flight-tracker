@@ -18,6 +18,7 @@ namespace {
 constexpr char storage[] = "flight-tracker";
 constexpr char key[] = "settings-v1";
 constexpr char optionsKey[] = "options-v4";
+constexpr char listsKey[] = "airport-lists";
 constexpr char allowed[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
 
 bool valid(const Settings& s) {
@@ -38,6 +39,16 @@ bool save(const Settings& s) {
 bool saveStation(const Settings& home,const char* code) {
   Preferences prefs;
   return prefs.begin(storage,false) && station::save(prefs,"last-airport",home,code);
+}
+
+bool saveAirportLists(const airports::AirportLists& lists) {
+  Preferences prefs;
+  return prefs.begin(storage,false) && lists.save(prefs,listsKey);
+}
+
+void loadAirportLists(airports::AirportLists& lists) {
+  Preferences prefs;
+  if (prefs.begin(storage,true) && prefs.isKey(listsKey)) lists.load(prefs,listsKey);
 }
 
 void restoreStation(const Settings& home,View& view) {
@@ -91,6 +102,7 @@ const IPAddress ip(192,168,4,1);
 WebServer server(80);
 Settings prior;
 Options currentOptions;
+airports::AirportLists currentLists;
 char network[16]{}, passcode[13]{}, token[web::keySize+1]{};
 bool active,saved,lan,keepStation,hasName;
 uint32_t setupIP;
@@ -156,7 +168,7 @@ void show() {
   snprintf(config,sizeof config,
            "{lan:%u,theme:%u,brightness:%u,sleep:%u,altitude:%u,zoom:%u,cycle:%u,metric:%u,labels:%u,"
            "trails:%u,estimate:%u,alerts:%u,sound:%u,autoDim:%u,utcOffset:%d,nightStart:%u,nightEnd:%u,map:%u,"
-           "autoZoom:%u,french:%u,eastern:%u,category:%u,retention:%u,volume:%u,introSound:%u,confirmSound:%u,watch:'%s'}",
+           "autoZoom:%u,french:%u,eastern:%u,category:%u,retention:%u,volume:%u,introSound:%u,confirmSound:%u,watch:'%s',",
            lan,o.theme,o.brightness,o.sleep,o.altitude,o.zoom,o.cycle,o.metric,o.labels,o.trails,o.estimate,
            o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map,
            o.autoZoom,o.french,o.eastern,o.category,o.retention,o.volume,o.introSound,o.confirmSound,o.watch);
@@ -167,7 +179,20 @@ void show() {
   html.replace("@label",prior.label);
   html.replace("@lat",String(prior.center.lat,6));
   html.replace("@lon",String(prior.center.lon,6));
-  html.replace("@options",config);
+  // Keep private lists on the authorized settings form, outside the public
+  // directory download and the read-only live viewer.
+  char stars[160],history[50];
+  currentLists.favorites.format(stars);
+  currentLists.recent.format(history);
+  String fields(config);
+  fields+="airFavorites:'";
+  fields+=stars;
+  fields+="',airRecent:'";
+  fields+=history;
+  fields+="',airMaps:'";
+  fields+=airports::mappedCodes();
+  fields+="'}";
+  html.replace("@options",fields);
   reply(200,html,true);
 }
 
@@ -247,15 +272,28 @@ void submit() {
     if (s.center.lat==String(prior.center.lat,6).toDouble()) s.center.lat=prior.center.lat;
     if (s.center.lon==String(prior.center.lon,6).toDouble()) s.center.lon=prior.center.lon;
   }
+  auto lists=currentLists;
+  if (server.hasArg("airFavorites")) {
+    String stars=server.arg("airFavorites");
+    if (stars.length()!=strlen(stars.c_str()) || !lists.favorites.parse(stars.c_str()))
+      return reply(400,"Check the favorite airport codes.");
+  }
+  const bool moved=!demo && (s.center.lat!=prior.center.lat || s.center.lon!=prior.center.lon || strcmp(s.label,prior.label));
+  if (moved) lists.remember(s.label,s.center.lat,s.center.lon);
+  const bool changed=memcmp(&lists,&currentLists,sizeof lists)!=0;
   if (!saveOptions(o)) return reply(500,"Could not save display settings.");
+  if (changed && !saveAirportLists(lists)) {
+    saveOptions(currentOptions);
+    return reply(500,"Could not save the airport lists.");
+  }
   if (!demo && !save(s)) {
+    if (changed) saveAirportLists(currentLists);
     saveOptions(currentOptions);
     return reply(500,"Could not save network settings.");
   }
   // A new home selected on the phone replaces the previous airport override.
-  if (!demo && (s.center.lat!=prior.center.lat || s.center.lon!=prior.center.lon || strcmp(s.label,prior.label)))
-    saveStation(s,"");
-  if (lan) { prior=s; currentOptions=o; }
+  if (moved) saveStation(s,"");
+  if (lan) { prior=s; currentOptions=o; currentLists=lists; }
   reply(200,lan?"Saved. The tracker is still connected.":"Saved. The tracker will restart. You can reconnect to your usual Wi-Fi.");
   savedAt = millis();
   saved = true;
@@ -407,7 +445,8 @@ void tickLive(View& v) {
 
 // On a configured tracker, keep the station associated and the feed running.
 // The temporary WPA2 network is reserved for first use and network changes.
-bool begin(const Settings& current,const Options& options,int airport,bool useLan) {
+bool begin(const Settings& current,const Options& options,int airport,bool useLan,
+           const airports::AirportLists& lists) {
   stopLive();
   lan=useLan;
   if (lan) {
@@ -430,6 +469,7 @@ bool begin(const Settings& current,const Options& options,int airport,bool useLa
   randomKey(token);
   startName();
   currentOptions = validOptions(options) ? options : Options{};
+  currentLists=lists;
   prior = valid(current) ? current : Settings{};
   if (airport>=0 && airport<airports::count()) {
     const auto selected=airports::get(airport);
@@ -463,10 +503,11 @@ bool restarting() { return active && saved; }
 bool onLan() { return active && lan; }
 bool named() { return hasName; }
 const char* setupKey() { return token; }
-bool takeSettings(Settings& home,Options& options) {
+bool takeSettings(Settings& home,Options& options,airports::AirportLists& lists) {
   if (!onLan() || !saved || millis()-savedAt<600) return false;
   home=prior;
   options=currentOptions;
+  lists=currentLists;
   return true;
 }
 

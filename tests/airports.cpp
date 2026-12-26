@@ -5,6 +5,9 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <cctype>
+#include <vector>
+#include <utility>
 
 using namespace tracker;
 
@@ -14,7 +17,6 @@ void testAirports() {
   assert(gzipSize()>10000 && gzipData()[0]==31 && gzipData()[1]==139);
   assert(count()>8000 && !*get(-1).code() && !*get(count()).code());
   std::set<std::string> codes,countries;
-  int canadian=0;
   for (int i=0;i<count();++i) {
     auto a=get(i);
     assert(*a.code() && *a.name && strlen(a.country)==2);
@@ -23,20 +25,49 @@ void testAirports() {
     assert(fabs(a.lat)<=90 && fabs(a.lon)<=180);
     assert(codes.emplace(a.code()).second);
     countries.insert(a.country);
-    if (!strcmp(a.country,"CA")) ++canadian;
+    assert(byCode(a.code())==i);
+    if (*a.icao) assert(byCode(a.icao)==i);
   }
-  assert(canadian>=400 && countries.size()>200);
+  assert(countryCount()==int(countries.size()) && countryCount()>200);
+  assert(!*country(-1,false).code && !*country(countryCount(),true).code);
+  assert(!strcmp(country(0,false).name,"Afghanistan") && !strcmp(country(1,false).name,"Albania"));
+  assert(!strcmp(country(1,true).name,"Afrique du Sud"));
+  std::vector<int> ids(count());
+  assert(search("",0,ids.data(),count())==count());
+  assert(int(std::set<int>(ids.begin(),ids.end()).size())==count());
+  std::pair<std::string,std::string> prev;
+  for (int id:ids) {
+    auto a=get(id);
+    std::string folded;
+    for (const char* p=*a.city?a.city:a.name;*p;++p)
+      if (std::isalnum(*p)) folded+=char(std::toupper(*p));
+    auto key=std::make_pair(folded,std::string(a.code()));
+    assert(prev<key);
+    prev=key;
+  }
+  for (bool french:{false,true}) {
+    std::set<std::string> seen;
+    int sum=0;
+    for (int i=0;i<countryCount();++i) {
+      auto c=country(i,french);
+      assert(*c.name && c.count && seen.insert(c.code).second);
+      assert(search("",0,ids.data(),count(),c.code)==c.count);
+      for (int j=0;j<c.count;++j) assert(!strcmp(get(ids[j]).country,c.code));
+      sum+=c.count;
+    }
+    assert(seen==countries && sum==count());
+  }
   int hits[4]={-1,-1,-1,-1};
-  assert(search("",false,0,hits,3)==count() && hits[3]==-1);
-  for (int i=0;i<3;++i) assert(hits[i]==i);
-  assert(search(nullptr,true,0,nullptr,0)==canadian);
-  assert(search("",true,canadian-1,hits,1)==canadian && !strcmp(get(hits[0]).country,"CA"));
+  assert(search("",0,hits,3)==count() && hits[3]==-1);
+  int firstId=hits[1];
+  assert(byCode("LFPG")>=0 && byCode("BAD_")==-1);
+  assert(search(nullptr,1,hits,1)==count() && hits[0]==firstId);
   auto first=[&](const char* query,const char* expected) {
-    assert(search(query,false,0,hits,3)>0 && !strcmp(get(hits[0]).code(),expected));
+    assert(search(query,0,hits,3)>0 && !strcmp(get(hits[0]).code(),expected));
   };
-  first("Montreal","YUL");
-  assert(!strcmp(get(hits[1]).code(),"YHU") && !strcmp(get(hits[2]).code(),"YMX"));
-  first("Montréal","YUL");
+  first("Montreal","YHU");
+  assert(!strcmp(get(hits[1]).code(),"YMX") && !strcmp(get(hits[2]).code(),"YUL"));
+  first("Montréal","YHU");
   first("TruDeau","YUL");
   first("Saint Hubert","YHU");
   first("Mirabel","YMX");
@@ -52,10 +83,17 @@ void testAirports() {
   first("EGLL","LHR");
   first("heathrow","LHR");
   first("haneda","HND");
-  assert(search("heathrow",true,0,hits,2)==0);
-  assert(!search("zzzzzzzzzzzzzzzzzzzz",false,0,hits,4));
+  assert(!search("heathrow",0,hits,2,"FR"));
+  assert(search("heathrow",0,hits,2,"GB")>=1);
+  assert(search("LHR",0,hits,2,"GB",true)>0 && hits[0]==byCode("LHR"));
+  assert(!search("zzzzzzzzzzzzzzzzzzzz",0,hits,4));
+  assert(!search("",0,hits,4,"invalid"));
+  assert(matches(byCode("LHR"),"United Kingdom") && matches(byCode("LHR"),"Royaume-Uni"));
+  assert(matches(byCode("SFO"),"États-Unis") && !matches(byCode("SFO"),"France"));
+  assert(!matches(-1,"") && !matches(count(),""));
+  assert(search("Allemagne",0,ids.data(),count())>=search("",0,nullptr,0,"DE"));
   hits[0]=-1;
-  assert(search("",false,count(),hits,2)==count() && hits[0]==-1);
-  printf("PASS: %d airports, %zu countries or territories, %d Canadian, IATA/ICAO and name search\n",
-         count(),countries.size(),canadian);
+  assert(search("",count(),hits,2)==count() && hits[0]==-1);
+  printf("PASS: %d airports, %zu localized countries and territories, alphabetical browsing and exact codes\n",
+         count(),countries.size());
 }

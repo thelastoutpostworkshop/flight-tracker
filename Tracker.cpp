@@ -426,7 +426,10 @@ void relocate(Center center,const char* name,uint32_t now) {
 void applyDashboard() {
   Settings next;
   Options options;
-  if (!portal::takeSettings(next,options)) return;
+  airports::AirportLists lists;
+  if (!portal::takeSettings(next,options,lists)) return;
+  bool starsChanged=memcmp(&lists.favorites,&ui.airportLists.favorites,sizeof lists.favorites)!=0;
+  ui.airportLists=lists;
   bool moved=next.center.lat!=settings.center.lat || next.center.lon!=settings.center.lon ||
              strcmp(next.label,settings.label);
   bool watchChanged=strcmp(options.watch,ui.options.watch)!=0;
@@ -449,7 +452,7 @@ void applyDashboard() {
   cancelSetup();
   if (moved) relocate(settings.center,settings.label,millis());
   ui.announce(ui.options.french?"Réglages enregistrés":"Settings saved");
-  if (moved || watchChanged) confirmChange();
+  if (moved || watchChanged || starsChanged) confirmChange();
 }
 
 void diagnostics() {
@@ -518,6 +521,7 @@ void begin() {
   Serial.printf("[boot] %d offline map regions, USB updates\n",mapRegionCount());
   configured = loadSettings(settings);
   loadOptions(ui.options);
+  loadAirportLists(ui.airportLists);
   appliedRetention=ui.options.retention;
   loadBook();
   ui.origin=settings.center;
@@ -525,6 +529,9 @@ void begin() {
   ui.label = ui.homeLabel = settings.label;
   if (configured) {
     restoreStation(settings,ui);
+    // Seed Recent from the actual station after an upgrade. A custom
+    // location with an airport-like label is not an airport visit.
+    ui.airportLists.remember(ui.label,ui.origin.lat,ui.origin.lon);
     jobs = xQueueCreate(1,sizeof(Job));
     results = xQueueCreate(1,sizeof(Result));
     if (!jobs || !results ||
@@ -589,6 +596,10 @@ void tick() {
       saveFavorites();
       ui.logStart=0;
     }
+    if (action==Action::AirportFavorite) {
+      if (saveAirportLists(ui.airportLists)) confirmChange();
+      else ui.announce(ui.options.french?"Favoris non enregistrés":"Airport favorites not saved");
+    }
     if (action==Action::TrackAirport || action==Action::TrackHome) {
       Center center=settings.center;
       const char* name=settings.label;
@@ -599,8 +610,13 @@ void tick() {
       }
       bool changed=center.lat!=ui.origin.lat || center.lon!=ui.origin.lon || strcmp(name,ui.label);
       bool saved=name[0] && saveStation(settings,action==Action::TrackHome?"":name);
+      char previous[5];
+      strcpy(previous,ui.airportLists.recent.codes[0]);
       relocate(center,name,now);
+      bool visited=strcmp(previous,ui.airportLists.recent.codes[0])!=0;
       if (!saved) ui.announce(ui.options.french?"Aéroport non enregistré":"Airport not saved");
+      else if (visited && !saveAirportLists(ui.airportLists))
+        ui.announce(ui.options.french?"Liste non enregistrée":"Recent airports not saved");
       else if (changed) confirmChange();
     } else if (action==Action::StartLive) {
       if (portal::liveOpen() || portal::startLive(ui)) {
@@ -635,7 +651,7 @@ void tick() {
   if (ui.page==Page::Setup) {
     if ((ui.setupLan || !busy) && !setupOpen && !setupFailed) {
       setupPaired=false;
-      setupOpen=portal::begin(settings,ui.options,setupAirport,ui.setupLan);
+      setupOpen=portal::begin(settings,ui.options,setupAirport,ui.setupLan,ui.airportLists);
       ui.directIP=!portal::named();
       ui.liveIP=portal::name();
       ui.liveKey=portal::setupKey();

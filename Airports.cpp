@@ -13,8 +13,15 @@
 namespace tracker::airports {
 namespace {
 #include "AirportData.h"
+struct CountryNames {
+  const char *code,*en,*fr,*key;
+  uint16_t count;
+};
+#include "AirportIndex.h"
 
-static_assert(airportCount>0 && airportCount<65536);
+static_assert(airportCount>0 && airportCount<=32768);
+static_assert(sizeof cityOrder/sizeof *cityOrder==airportCount && sizeof countryIds==airportCount);
+static_assert(sizeof mapBits==(airportCount+7)/8);
 static_assert(sizeof airportData>18);
 constexpr size_t keyLength=80;
 constexpr int tiers=4;
@@ -33,14 +40,17 @@ struct Catalog {
   char data[airportBytes+1];
   char keys[airportBytes+1];
   char previous[keyLength];
-  bool previousCanada;
+  char previousCountry[3];
+  bool previousMaps;
   int hits;
 };
 Catalog* list=nullptr;
 
-uint32_t little(const uint8_t* p) {
+constexpr uint32_t little(const uint8_t* p) {
   return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);
 }
+static_assert(directoryCrc==little(airportData+sizeof airportData-8),
+              "Airport index is stale. Run node tools/airport_index.mjs");
 
 bool unpack(char* dest) {
   // A fixed gzip header with no optional fields, a raw deflate stream and
@@ -108,35 +118,65 @@ bool indexRows(Catalog& catalog) {
   return cursor==end;
 }
 
-void rankRows(const char* query,bool canadaOnly) {
+bool normalize(const char* query,char (&key)[keyLength]) {
+  size_t used=0;
+  if (query) for (const char* p=query;*p;++p) {
+    char c=fold(*p);
+    if (uint8_t(*p)==0xc3 && uint8_t(p[1])>=0x80 && uint8_t(p[1])<=0xbf) {
+      // Fold common UTF-8 Latin accents to match the ASCII search keys.
+      constexpr char latin[]="AAAAAAACEEEEIIII"
+                             "DNOOOOO OUUUUY S";
+      c=fold(latin[uint8_t(*++p)&31]);
+    }
+    if (!c) continue;
+    if (used==keyLength-1) return false;
+    key[used++]=c;
+  }
+  key[used]=0;
+  return true;
+}
+
+int matchRank(int index,const char* query,size_t n) {
+  if (!n) return 0;
+  const auto& row=list->rows[index];
+  const auto& f=row.field;
+  if (!strcmp(f[0],query) || !strcmp(f[1],query)) return 0;
+  const char* match=strstr(row.key,query);
+  if (match) {
+    // The first occurrence can be inside a code and a later one at the
+    // beginning of the city or airport name. Use the best of all hits.
+    do {
+      if (match==row.key || match[-1]=='|') return 1;
+      match=strstr(match+1,query);
+    } while (match);
+    return 2;
+  }
+  if (n==2 && !strcmp(f[2],query)) return 3;
+  if (n>=3 && strstr(countryNames[countryIds[index]].key,query)) return 3;
+  return tiers;
+}
+
+void rankRows(const char* query,const char* code,bool mapsOnly) {
   auto& c=*list;
   int counts[tiers]{};
   size_t n=strlen(query);
   for (size_t i=0;i<airportCount;++i) {
-    const auto& row=c.rows[i];
-    const auto& f=row.field;
     c.rank[i]=tiers;
-    if (canadaOnly && strcmp(f[2],"CA")) continue;
-    int rank=0;
-    if (n) {
-      const char* match=strstr(row.key,query);
-      if (!match) {
-        if (n!=2 || strcmp(f[2],query)) continue;
-        rank=3;
-      } else if (!strcmp(f[0],query) || !strcmp(f[1],query)) rank=0;
-      else if (match==row.key || match[-1]=='|') rank=1;
-      else rank=2;
-    }
+    if (mapsOnly && !mapped(i)) continue;
+    if (*code && strcmp(code,c.rows[i].field[2])) continue;
+    int rank=matchRank(i,query,n);
+    if (rank==tiers) continue;
     c.rank[i]=rank;
     ++counts[rank];
   }
   int next[tiers]{};
   for (int i=1;i<tiers;++i) next[i]=next[i-1]+counts[i-1];
-  for (size_t i=0;i<airportCount;++i)
+  for (auto i:cityOrder)
     if (c.rank[i]<tiers) c.order[next[c.rank[i]]++]=uint16_t(i);
   c.hits=next[tiers-1];
   strcpy(c.previous,query);
-  c.previousCanada=canadaOnly;
+  strcpy(c.previousCountry,code);
+  c.previousMaps=mapsOnly;
 }
 } // namespace
 
@@ -170,35 +210,61 @@ Airport get(int index) {
 
 int byCode(const char* code) {
   if (!code || !*code || !begin()) return -1;
-  int index=-1;
-  if (!search(code,false,0,&index,1)) return -1;
-  const auto a=get(index);
-  return !strcmp(a.iata,code) || !strcmp(a.icao,code) ? index : -1;
+  // The low bit selects IATA or ICAO. Exact lookups for saved lists
+  // must not invalidate the paginated search cache.
+  int first=0,last=sizeof codeOrder/sizeof *codeOrder;
+  while (first<last) {
+    int mid=(first+last)/2;
+    int entry=codeOrder[mid];
+    int cmp=strcmp(list->rows[entry>>1].field[entry&1],code);
+    if (!cmp) return entry>>1;
+    if (cmp<0) first=mid+1;
+    else last=mid;
+  }
+  return -1;
 }
 
-int search(const char* query,bool canadaOnly,int offset,int* out,int capacity) {
+int search(const char* query,int offset,int* out,int capacity,const char* countryCode,bool mapsOnly) {
   if (!list) return 0;
+  const char* code=countryCode?countryCode:"";
+  if (*code && strlen(code)!=2) return 0;
   char key[keyLength];
-  int used=0;
-  if (query) for (const char* p=query;*p;++p) {
-    char c=fold(*p);
-    if (uint8_t(*p)==0xc3 && uint8_t(p[1])>=0x80 && uint8_t(p[1])<=0xbf) {
-      // UTF-8 Latin accents, including Montréal, Québec and São Paulo.
-      constexpr char latin[]="AAAAAAACEEEEIIII"
-                             "DNOOOOO OUUUUY S";
-      c=fold(latin[uint8_t(*++p)&31]);
-    }
-    if (!c) continue;
-    if (used==int(sizeof key)-1) return 0;
-    key[used++]=c;
-  }
-  key[used]=0;
-  if (list->hits<0 || canadaOnly!=list->previousCanada || strcmp(key,list->previous))
-    rankRows(key,canadaOnly);
+  if (!normalize(query,key)) return 0;
+  if (list->hits<0 || mapsOnly!=list->previousMaps || strcmp(code,list->previousCountry) ||
+      strcmp(key,list->previous)) rankRows(key,code,mapsOnly);
   if (offset<0) offset=0;
   if (out && capacity>0 && offset<list->hits)
     for (int i=0;i<capacity && i<list->hits-offset;++i) out[i]=list->order[offset+i];
   return list->hits;
+}
+
+bool matches(int id,const char* query) {
+  char key[keyLength];
+  return id>=0 && id<count() && normalize(query,key) && matchRank(id,key,strlen(key))<tiers;
+}
+
+bool mapped(int id) {
+  return id>=0 && id<int(airportCount) && (mapBits[id>>3] & (1u<<(id&7)));
+}
+
+const char* mappedCodes() { return atlasCodes; }
+
+int countryCount() { return sizeof countryNames/sizeof *countryNames; }
+
+Country country(int index,bool french) {
+  if (index<0 || index>=countryCount()) return {};
+  const auto& c=countryNames[french?countryFr[index]:countryEn[index]];
+  return {c.code,french?c.fr:c.en,c.count};
+}
+
+int firstCountry(char initial,bool french) {
+  for (int i=0;i<countryCount();++i) {
+    const auto& c=countryNames[french?countryFr[i]:countryEn[i]];
+    const char* name=french?strchr(c.key,'|')+1:c.key;
+    if (*name==initial) return i;
+    if (*name>initial) break;
+  }
+  return -1;
 }
 
 const uint8_t* gzipData() { return airportData; }

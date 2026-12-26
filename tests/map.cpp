@@ -7,6 +7,7 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace tracker;
 
@@ -69,8 +70,20 @@ void testMap() {
   int covered=0;
   for (int i=0;i<airports::count();++i) {
     auto a=airports::get(i);
-    if (mapRegion({a.lat,a.lon},ranges[0])) ++covered;
+    bool hasMap=mapRegion({a.lat,a.lon},ranges[0])!=nullptr;
+    assert(airports::mapped(i)==hasMap);
+    if (hasMap) ++covered;
   }
+  assert(!airports::mapped(-1) && !airports::mapped(airports::count()));
+  std::vector<int> ids(covered);
+  assert(airports::search("",0,ids.data(),covered,nullptr,true)==covered);
+  std::string codesForPhone;
+  for (int id:ids) {
+    assert(airports::mapped(id));
+    if (!codesForPhone.empty()) codesForPhone+=' ';
+    codesForPhone+=airports::get(id).code();
+  }
+  assert(codesForPhone==airports::mappedCodes());
   std::printf("PASS: %d atlas regions, %d airports with 10 NM map coverage\n",
               mapRegionCount(),covered);
 }

@@ -4,6 +4,7 @@ import csv
 import gzip
 import hashlib
 import re
+import subprocess
 import unicodedata
 import urllib.request
 from pathlib import Path
@@ -15,11 +16,6 @@ PRESETS = {
     "YUL": ("45.4706", "-73.7408"), "YYZ": ("43.6777", "-79.6248"),
     "JFK": ("40.6413", "-73.7781"), "LHR": ("51.4700", "-0.4543"),
 }
-PRIORITY = ("YUL YHU YMX YQB YOW YYZ YTZ YVR YYC YHZ YEG YWG YXE YQR YLW YYJ "
-            "YQM YFC YYT YZF YXY YFB YBG YRQ YJN YSC YVO YZV YBC YGR "
-            "JFK LHR CDG EWR LGA BOS ORD LAX SFO MIA ATL DFW AMS FRA MAD FCO "
-            "DXB IST DOH HND NRT ICN PEK SIN SYD DEL HKG GRU MEX JNB CAI").split()
-RANK = {code: i for i, code in enumerate(dict.fromkeys(PRIORITY))}
 FOLD = str.maketrans({"æ":"ae","Æ":"AE","ø":"o","Ø":"O","Ł":"L","ł":"l","ð":"d",
                       "Đ":"D","đ":"d","ß":"ss","ı":"i","Œ":"OE","œ":"oe",
                       "þ":"th","Þ":"Th","–":"-","—":"-","’":"'"})
@@ -28,16 +24,27 @@ def clean(text):
     folded = unicodedata.normalize("NFKD", text.translate(FOLD))
     return " ".join(folded.encode("ascii","ignore").decode().split())
 
+def previous_icao():
+    # Keep existing, still-open ICAO fields when refreshing the directory.
+    # Saved locations and favorites refer to their codes across upgrades.
+    header=ROOT/"AirportData.h"
+    if not header.exists():
+        return set()
+    data=header.read_text(encoding="ascii").split("{",1)[1].split("}",1)[0]
+    tsv=gzip.decompress(bytes(map(int,re.findall(r"\d+",data)))).decode("ascii")
+    return {line.split("\t")[1] for line in tsv.splitlines()}
+
 def directory(path):
     rows = []
     used = set()
+    prior = previous_icao()
     with path.open(encoding="utf-8-sig",newline="") as stream:
         for row in csv.DictReader(stream):
             kind = row["type"]
             if kind not in ("large_airport","medium_airport","small_airport","seaplane_base"):
                 continue
             iata,icao,cc = row["iata_code"],row["icao_code"],row["iso_country"]
-            if not iata and not (icao and (cc=="CA" or kind in ("large_airport","medium_airport")
+            if not iata and not (icao and (icao in prior or kind in ("large_airport","medium_airport")
                                            or row["scheduled_service"]=="yes")):
                 continue
             code = iata or icao
@@ -50,12 +57,12 @@ def directory(path):
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 raise ValueError(code)
             a,b = PRESETS.get(code,(f"{lat:.5f}",f"{lon:.5f}"))
-            city = "Quebec City" if code=="YQB" else clean(row["municipality"])
+            city = clean(row["municipality"])
             name = clean(row["name"]) or code
             rows.append((iata,icao,cc,city,name,a,b))
     if not set(PRESETS).issubset(used) or len(rows)<8000:
         raise ValueError("The downloaded directory is incomplete")
-    rows.sort(key=lambda r: (RANK.get(r[0],999),r[2]!="CA",r[2],r[3],r[0] or r[1]))
+    rows.sort(key=lambda r: ((r[3] or r[4]).upper(),r[0] or r[1]))
     return rows
 
 def main():
@@ -83,8 +90,8 @@ def main():
         lines.append("  "+",".join(map(str,blob[i:i+32]))+",")
     lines.append("};")
     (ROOT/"AirportData.h").write_text("\n".join(lines)+"\n",encoding="ascii")
-    print(len(rows),"airports,",len({r[2] for r in rows}),"countries/territories,",
-          sum(r[2]=="CA" for r in rows),"Canadian,",len(raw),"raw bytes,",len(blob),"compressed bytes")
+    subprocess.run(["node","tools/airport_index.mjs"],cwd=ROOT,check=True)
+    print(len(raw),"raw bytes,",len(blob),"compressed bytes")
     print("Source SHA-256",sha)
 
 if __name__=="__main__":

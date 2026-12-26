@@ -959,42 +959,118 @@ void livePage(const View& v) {
 }
 
 const char* cityName(const airports::Airport& a) {
-  if (!strcmp(a.city,"Montreal")) return "Montréal";
-  if (!strcmp(a.code(),"YQB")) return "Québec";
   return *a.city ? a.city : a.name;
+}
+
+void airportStar(int cx,int cy,bool saved) {
+  // Horizontal spans of a five-point star, mirrored about its center.
+  constexpr int half[]={0,0,1,1,2,2,3,6,11,10,9,8,7,6,5,5,6,6,6,7,7};
+  for (int i=0;i<=20;++i) {
+    int outer=half[i],inner=std::max(0,(i-16)*2-1);
+    for (int x=inner;x<=outer;++x) {
+      if (!saved && i>4 && i<18 && x<half[i-2]-1 && x<outer-1 &&
+          (i<14 || x>(i-14)*2)) continue;
+      for (int sign:{-1,1}) pixel(cx+sign*x,cy+i-10,saved?gold:dim);
+    }
+  }
+}
+
+void countryCell(int x,int y,const airports::Country& country) {
+  box(x,y,239,44,panel);
+  if (drawFlag(frame,x+10,y+6,country.code)) center(x+22,y+37,caption,country.code,blue);
+  else {
+    box(x+7,y+10,30,24,bar);
+    center(x+22,y+26,caption,country.code,blue);
+  }
+  char count[32];
+  snprintf(count,sizeof count,"%d %s",country.count,
+           country.count==1?tr("airport","aéroport"):tr("airports","aéroports"));
+  char name[80];
+  snprintf(name,sizeof name,"%s",country.name);
+  // Keep long territory names readable by sharing the count line.
+  const char* suffix=nullptr;
+  while (sizeOf(caption,name)>166) {
+    char* space=strrchr(name,' ');
+    if (!space) break;
+    *space=0;
+    suffix=country.name+strlen(name)+1;
+  }
+  fit(x+45,y+18,166,suffix || sizeOf(body,name)>166?caption:body,name,ink);
+  if (suffix) fit(x+45,y+36,166-sizeOf(caption,count)-8,caption,suffix,ink);
+  text(suffix?x+211-sizeOf(caption,count):x+45,y+36,caption,count,dim);
+  arrow(x+223,y+21,1,aqua);
+}
+
+void airportRow(const View& v,int id,int y) {
+  const auto a=airports::get(id);
+  bool current=a.lat==v.origin.lat && a.lon==v.origin.lon;
+  box(0,y,423,44,current?active:panel);
+  if (current) box(0,y,4,44,aqua);
+  bool both=*a.iata && *a.icao && strcmp(a.iata,a.icao);
+  center(43,y+(both?21:29),*a.iata?metric:body,a.code(),current?gold:aqua);
+  if (both) center(43,y+37,caption,a.icao,blue);
+  if (!drawFlag(frame,84,y+14,a.country)) center(96,y+27,caption,a.country,dim);
+  bool mapped=airports::mapped(id);
+  fit(120,y+18,mapped?236:295,body,cityName(a),ink);
+  fit(120,y+36,295,caption,*a.city?a.name:a.country,dim);
+  if (mapped) {
+    box(363,y+3,52,19,active);
+    center(389,y+17,caption,tr("Map","Carte"),aqua);
+  }
+  box(425,y,55,44,bar);
+  airportStar(452,y+22,v.airportLists.favorite(a.code()));
 }
 
 void airportList(const View& v) {
   const auto& p=v.picker;
+  const bool countries=p.countries();
+  const int pageSize=p.pageSize();
   button(0,0,89,43,"< Radar",ink);
   box(91,0,272,43,panel);
   ring(111,19,7,aqua);
   stroke(116,24,123,31,aqua);
-  fit(132,27,222,body,*p.query?p.query:tr("Search city or code","Ville ou code"),*p.query?ink:dim);
-  button(365,0,115,43,p.canada?"Canada":tr("World","Monde"),p.canada?gold:aqua);
+  const char* hint=countries?tr("City, country or code","Ville, pays ou code"):tr("City or code","Ville ou code");
+  if (p.country>=0) hint=airports::country(p.country,french).name;
+  fit(132,27,222,body,*p.query?p.query:hint,*p.query || p.country>=0?ink:dim);
+  const char* action=p.country>=0?tr("< Countries","< Pays"):p.jump?tr("Cancel","Annuler"):
+                     countries?"A-Z":*p.query?tr("Clear","Effacer"):tr("Search","Chercher");
+  button(365,0,115,43,action,aqua);
+  const char* tabs[]={tr("Favorites","Favoris"),tr("Recent","Récents"),tr("Maps","Cartes"),tr("Worldwide","Monde")};
   for (int i=0;i<4;++i) {
-    if (p.rows[i]<0) continue;
-    auto a=airports::get(p.rows[i]);
-    int y=45+45*i;
-    bool current=a.lat==v.origin.lat && a.lon==v.origin.lon;
-    box(0,y,480,44,current?active:panel);
-    if (current) box(0,y,4,44,aqua);
-    center(43,y+29,metric,a.code(),current?gold:aqua);
-    if (!drawFlag(frame,85,y+14,a.country)) text(87,y+27,caption,a.country,dim);
-    bool mapped=mapRegion({a.lat,a.lon},ranges[0]);
-    fit(126,y+18,mapped?207:254,body,cityName(a),ink);
-    fit(126,y+36,314,caption,a.name,dim);
-    if (mapped) center(361,y+18,caption,tr("Map","Carte"),aqua);
-    if (*a.icao) text(392,y+18,caption,a.icao,blue);
-    arrow(462,y+21,1,aqua);
+    const bool on=int(p.tab)==i;
+    button(120*i,44,119,44,tabs[i],on?aqua:dim);
+    if (on) box(120*i,85,119,3,aqua);
+  }
+  if (p.jump) {
+    for (int i=0;i<27;++i) {
+      int col=i%9,x=(480*col+8)/9,end=(480*(col+1)+8)/9;
+      char key[]={i==26?'<':char('A'+i),0};
+      bool enabled=i==26 || airports::firstCountry(key[0],french)>=0;
+      button(x,90+(i/9)*45,end-x-2,43,key,enabled?aqua:line);
+    }
+    center(240,254,body,tr("Choose the first letter of the country","Choisissez la première lettre du pays"),dim);
+    return;
+  }
+  for (int i=0;i<pageSize;++i) if (p.rows[i]>=0) {
+    if (countries) countryCell(i%2*240,90+i/2*45,airports::country(p.rows[i],french));
+    else airportRow(v,p.rows[i],90+i*45);
   }
   if (!p.total) {
-    center(240,124,metric,tr("No matching airports","Aucun aéroport trouvé"),ink);
-    center(240,157,body,tr("Change the search or region","Changer la recherche ou la région"),dim);
+    const char* title=tr("No matching airports","Aucun aéroport trouvé");
+    const char* help=tr("Try another search or tab","Changer la recherche ou l'onglet");
+    if (!*p.query && p.tab==AirportTab::Favorites) {
+      title=tr("No favorite airports","Aucun aéroport favori");
+      help=tr("Tap a star in Worldwide or Maps","Touchez une étoile dans Monde ou Cartes");
+    } else if (!*p.query && p.tab==AirportTab::Recent) {
+      title=tr("No recent airports","Aucun aéroport récent");
+      help=tr("Track an airport to see it here","Suivez un aéroport pour le voir ici");
+    }
+    center(240,148,metric,title,ink);
+    center(240,179,body,help,dim);
   }
   char s[32];
   button(0,226,98,46,tr("< Prev","< Préc."),p.offset?aqua:line);
-  if (p.total) snprintf(s,sizeof s,"%d-%d / %d",p.offset+1,std::min(p.offset+4,p.total),p.total);
+  if (p.total) snprintf(s,sizeof s,"%d-%d / %d",p.offset+1,std::min(p.offset+pageSize,p.total),p.total);
   else strcpy(s,"0");
   box(100,226,134,46,bar);
   center(167,244,caption,s,ink);
@@ -1002,7 +1078,7 @@ void airportList(const View& v) {
   snprintf(s,sizeof s,tr("Home  %s","Base  %s"),v.homeLabel);
   box(236,226,142,46,bar);
   center(307,254,sizeOf(body,s)>136?caption:body,s,blue);
-  button(380,226,100,46,tr("Next >","Suiv. >"),p.offset+4<p.total?aqua:line);
+  button(380,226,100,46,tr("Next >","Suiv. >"),p.offset+pageSize<p.total?aqua:line);
 }
 
 void airportKeys(const View& v) {
@@ -1014,10 +1090,12 @@ void airportKeys(const View& v) {
   button(387,0,93,44,tr("Clear","Effacer"),aqua);
   char s[44];
   box(0,46,480,44,active);
-  if (p.rows[0]>=0) {
+  if (p.countries()) {
+    center(240,74,body,tr("Type a name or code","Entrez un nom ou un code"),ink);
+  } else if (p.rows[0]>=0) {
     auto a=airports::get(p.rows[0]);
     center(41,74,metric,a.code(),gold);
-    bool mapped=mapRegion({a.lat,a.lon},ranges[0]);
+    bool mapped=airports::mapped(p.rows[0]);
     fit(85,64,mapped?300:340,body,cityName(a),ink);
     fit(85,82,350,caption,a.name,dim);
     if (mapped) center(409,64,caption,tr("Map","Carte"),aqua);
@@ -1046,7 +1124,12 @@ void confirmAirport(const View& v) {
   button(0,0,105,44,tr("< Back","< Retour"),aqua);
   center(240,29,body,v.phoneRequest()?tr("Phone request","Demande du téléphone"):
          tr("Tracking location","Point de suivi"),dim);
-  if (!drawFlag(frame,431,14,a.country)) text(431,28,body,a.country,blue);
+  int flagX=v.phoneRequest()?431:359;
+  if (!drawFlag(frame,flagX,14,a.country)) text(flagX,28,body,a.country,blue);
+  if (!v.phoneRequest()) {
+    box(400,0,80,44,bar);
+    airportStar(440,22,v.airportLists.favorite(a.code()));
+  }
   text(19,90,hero,a.code(),gold);
   fit(148,88,306,metric,cityName(a),ink);
   fit(20,121,440,body,a.name,blue);

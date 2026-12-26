@@ -12,6 +12,8 @@ struct Settings {
 bool loadSettings(Settings& s);
 bool saveStation(const Settings& home,const char* code);
 void restoreStation(const Settings& home,View& view);
+bool saveAirportLists(const airports::AirportLists& lists);
+void loadAirportLists(airports::AirportLists& lists);
 
 // Pointers are valid only on the main loop until the next network job.
 struct Extras {
@@ -32,11 +34,12 @@ const char* liveHost(); // Numeric IPv4, no protocol or slash
 const char* liveKey();
 int liveSeconds();
 
-bool begin(const Settings& current,const Options& options,int airport,bool useLan);
+bool begin(const Settings& current,const Options& options,int airport,bool useLan,
+           const airports::AirportLists& lists={});
 bool onLan();
 bool named();
 const char* setupKey();
-bool takeSettings(Settings& home,Options& options);
+bool takeSettings(Settings& home,Options& options,airports::AirportLists& lists);
 const char* name();
 const char* password();
 bool tick();  // True once the settings are saved and the phone has had time to receive the reply.

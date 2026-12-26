@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "Options.h"
 #include "Routes.h"
+#include "AirportLists.h"
 
 namespace tracker {
 struct Center { double lat, lon; };
@@ -41,21 +42,27 @@ struct Traffic {
 struct Book;
 struct Photo;
 enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Sound, Photo, Intro };
-enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi, Confirm };
+enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi, Confirm, AirportFavorite };
 
+enum class AirportTab { Favorites, Recent, Maps, World };
 struct AirportPicker {
   char query[25]{};
-  int rows[4]={-1,-1,-1,-1};
+  int rows[6]={-1,-1,-1,-1,-1,-1};
   int total=0, offset=0, choice=-1;
-  bool canada=false, digits=false;
+  AirportTab tab=AirportTab::World;
+  int country=-1,countryPage=0;
+  bool digits=false,jump=false;
+  bool countries() const { return tab==AirportTab::World && country<0 && !*query; }
+  int pageSize() const { return countries()?6:3; }
   Page returnTo=Page::Airports;
   uint32_t requestedAt=0;
   const char* keys(int row) const;
-  void refresh(int first=0);
 };
 
 struct View {
   AirportPicker picker{};
+  airports::AirportLists airportLists{};
+  void refreshAirports(int first=0);
   const char* homeLabel="YUL";
   Action airportTap(int x,int y);
   bool confirmRouteAirport(const Route& pair,const char* code);
