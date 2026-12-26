@@ -611,7 +611,16 @@ function switchTab(i,focus=false){
 for(let i=0;i<4;i++){
   const b=el('button','');
   b.id='tab'+i;b.setAttribute('role','tab');b.setAttribute('aria-controls','sheet');
-  b.onclick=()=>switchTab(i);tabs.append(b);
+  // Some touch browsers suppress the synthesized click after a fast
+  // swipe. Accept a short tap on release, retaining keyboard activation.
+  let down;
+  b.onpointerdown=e=>{down=e.isPrimary && e.pointerType==='touch'?[e.clientX,e.clientY]:null};
+  b.onpointercancel=()=>down=null;
+  b.onpointerup=e=>{
+    if(down && e.isPrimary && Math.hypot(e.clientX-down[0],e.clientY-down[1])<12)switchTab(i);
+    down=null;
+  };
+  b.onclick=()=>{if(tab!==i)switchTab(i)};tabs.append(b);
 }
 tabs.onkeydown=e=>{
   const dir={ArrowLeft:(tab+3)%4,ArrowRight:(tab+1)%4,Home:0,End:3}[e.key];

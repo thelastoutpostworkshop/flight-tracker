@@ -193,6 +193,10 @@ void submit() {
     if (!copyField(s.label,label) || !coordinate(server.arg("lat"),s.center.lat) ||
         !coordinate(server.arg("lon"),s.center.lon) || !valid(s))
       return reply(400,"Check your Wi-Fi, coordinates and display name.");
+    // The setup form rounds to six decimals. An unchanged field must not
+    // silently change a more precise Home and clear the last airport.
+    if (s.center.lat==String(prior.center.lat,6).toDouble()) s.center.lat=prior.center.lat;
+    if (s.center.lon==String(prior.center.lon,6).toDouble()) s.center.lon=prior.center.lon;
   }
   if (!saveOptions(o)) return reply(500,"Could not save display settings.");
   if (!demo && !save(s)) {
@@ -231,7 +235,7 @@ void privateHeaders() {
   viewer.sendHeader("X-Content-Type-Options","nosniff");
   viewer.sendHeader("Content-Security-Policy",
                     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                    "connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+                    "connect-src 'self'; img-src blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
 }
 
 void landing() {

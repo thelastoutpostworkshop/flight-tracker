@@ -103,7 +103,10 @@ uint32_t phoneAt=0;
 
 struct Job {
   Traffic* destination=nullptr;
-  Picture* image=nullptr; // Both null for a callsign lookup.
+  Picture* image=nullptr;
+#if FLIGHT_TOUCH_TESTS
+  bool probe=false;
+#endif
   Aircraft plane{};
   Center center{};
 };
@@ -120,7 +123,14 @@ uint32_t lastLookup=0;
 // other buffer and publishes a result through a queue after all writes finish.
 Traffic* buffers=nullptr;
 Traffic* spare=nullptr;
-struct Result { const char* error=nullptr; Lookup lookup{}; Picture* image=nullptr; };
+struct Result {
+  const char* error=nullptr;
+  Lookup lookup{};
+  Picture* image=nullptr;
+#if FLIGHT_TOUCH_TESTS
+  workshop::MediaResult media{};
+#endif
+};
 QueueHandle_t jobs, results;
 bool busy, discardResult;
 int setupAirport=-1;
@@ -130,6 +140,9 @@ void networkTask(void*) {
     if (xQueueReceive(jobs,&job,portMAX_DELAY)==pdTRUE) {
       Result result;
       if (job.destination) result.error=fetchFeed(job.center,*job.destination);
+#if FLIGHT_TOUCH_TESTS
+      else if (job.probe) result.media=workshop::probeServices();
+#endif
       else {
         strcpy(result.lookup.hex,job.plane.hex);
         if (job.image) {
@@ -228,6 +241,13 @@ void receive(uint32_t now) {
   Result r;
   if (!busy || xQueueReceive(results,&r,0)!=pdTRUE) return;
   busy = false;
+#if FLIGHT_TOUCH_TESTS
+  if (r.media.complete) {
+    discardResult=false;
+    workshop::reportMedia(r.media);
+    return;
+  }
+#endif
   if (discardResult) {
     discardResult=false;
     // Never publish the old location. Feed errors still impose backoff,
@@ -331,6 +351,13 @@ void live(uint32_t now) {
   job.destination=spare;
   job.center=ui.origin;
   if (step.fetch && xQueueSend(jobs,&job,0)==pdTRUE) busy=true;
+#if FLIGHT_TOUCH_TESTS
+  if (!busy && *workshop::mediaId) {
+    job.destination=nullptr;
+    job.probe=true;
+    if (xQueueSend(jobs,&job,0)==pdTRUE) busy=true;
+  }
+#endif
   refreshDetails(now);
 }
 

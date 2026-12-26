@@ -38,14 +38,12 @@ inline Request parseRequest(const char* line) {
     r.kind=Command::Cards;
   } else if (doc["name"]=="station" && !params.size()) {
     r.kind=Command::Station;
-  } else if (doc["name"]=="media" && !params.size()) {
-    r.kind=Command::Media;
-  } else if (doc["name"]=="health") {
+  } else if (doc["name"]=="health" || doc["name"]=="media") {
     if (params.size()) {
       if (params.size()!=1 || !params["live"].is<bool>()) return r;
       r.live=params["live"].as<bool>();
     }
-    r.kind=Command::Health;
+    r.kind=doc["name"]=="health"?Command::Health:Command::Media;
   } else if (doc["name"]=="airport") {
     auto code=params["code"].as<JsonString>();
     if (code.size()<3 || code.size()>4) return r;

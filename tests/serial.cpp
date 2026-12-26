@@ -20,6 +20,9 @@ void testSerial() {
   assert(run("cards","{}").kind==Command::Cards);
   assert(run("station","{}").kind==Command::Station);
   assert(run("media","{}").kind==Command::Media);
+  assert(run("media",R"({"live":true})").live);
+  assert(run("media",R"({"live":1})").kind==Command::Invalid);
+  assert(run("media",R"({"live":true,"hex":"400A0B"})").kind==Command::Invalid);
   for (auto name:{"cards","station","media"}) {
     assert(run(name,"null").kind==Command::Invalid);
     assert(run(name,"[]").kind==Command::Invalid);

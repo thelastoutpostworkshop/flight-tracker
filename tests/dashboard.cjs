@@ -26,7 +26,15 @@ const fs=require('node:fs');
     ['TST','KTST','US','<img src=x>','<script>throw Error()</script>',1,2],
     ['BRO','KBRO','US','Sydney','Invalid latitude',92.1,120.3],
   ].map(row=>row.join('\t')).join('\n');
-  const csp="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'";
+  // Test the actual headers. A simulated CSP can accidentally permit a photo
+  // or request the device would block.
+  const portal=fs.readFileSync('Portal.cpp','utf8');
+  const policies=[...portal.matchAll(/sendHeader\("Content-Security-Policy",\s*((?:"[^"]+"\s*)+)\);/g)]
+    .map(([,strings])=>[...strings.matchAll(/"([^"]+)"/g)].map(m=>m[1]).join(''));
+  assert.equal(policies.length,2);
+  const [setupPolicy,livePolicy]=policies;
+  assert.match(livePolicy,/img-src blob:;/);
+  assert.match(livePolicy,/form-action 'none'/);
   const traffic={label:'YUL',age:4,expires:582,stale:false,range:25,metric:0,fr:false,planes:[
     ['DE0000','ACA418','C-GITU','A321',5,6,7063,254,52,1150,7.81],
     ['DE0001','WJA213','C-FVUY','B738',-13,8,10400,281,132,-1300,15.26],
@@ -63,7 +71,7 @@ const fs=require('node:fs');
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/*',async r=>{
         const req=r.request(), path=new URL(req.url()).pathname;
-        if(path==='/') return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:showLive?live:frSetup?pageHtml.replace('"french":0','"french":1'):pageHtml,headers:{'Content-Security-Policy':csp+(showLive?"; img-src blob:":"")}});
+        if(path==='/') return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:showLive?live:frSetup?pageHtml.replace('"french":0','"french":1'):pageHtml,headers:{'Content-Security-Policy':showLive?livePolicy:setupPolicy}});
         if(path==='/airports.tsv'){
           directory++;
           assert.equal(req.method(),'GET');
@@ -307,6 +315,8 @@ const fs=require('node:fs');
         const f=dir==='left'?.8:.2;
         await move('touchStart',f);await move('touchMove',.5);
         await move('touchMove',1-f);await move('touchEnd',null);
+        // Let Chromium present the selected card before sending a new tap.
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       };
       const active=async n=>{
         await page.locator('#tab'+n+'[aria-selected=true]').waitFor({timeout:3500});

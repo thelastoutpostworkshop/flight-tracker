@@ -22,6 +22,46 @@
 #include <new>
 
 namespace tracker::workshop {
+// The optional online test runs on the existing worker. It never takes a
+// callsign, address or URL from USB, and never publishes the test aircraft.
+inline char mediaId[37]{};
+struct MediaResult {
+  bool complete=false,route=false;
+  size_t photoBytes=0;
+};
+inline MediaResult probeServices() {
+  MediaResult r;
+  Aircraft fixture;
+  strcpy(fixture.callsign,"ACA418");
+  fixture.lat=45.47; fixture.lon=-73.74;
+  Route route;
+  RouteMap map;
+  r.route=fetchRoute(fixture,route) && routeMap(route,fixture,map);
+  // Use the public example aircraft address from Airport-Data's API guide.
+  strcpy(fixture.hex,"400A0B");
+  if (void* memory=ps_malloc(sizeof(Photo))) {
+    auto* p=new(memory) Photo;
+    if (fetchPhoto(fixture,*p) && *p->credit && *p->link) r.photoBytes=p->size;
+    p->~Photo();
+    free(memory);
+  }
+  r.complete=true;
+  return r;
+}
+inline void reportMedia(const MediaResult& r) {
+  JsonDocument reply;
+  reply["amw"]=1;
+  reply["id"]=mediaId;
+  reply["status"]=r.route && r.photoBytes?"passed":"failed";
+  reply["metrics"]["route"]=r.route;
+  reply["metrics"]["photo_bytes"]=r.photoBytes;
+  if (!r.route || !r.photoBytes) reply["message"]="Online route or photo unavailable";
+  String line;
+  serializeJson(reply,line);
+  Serial.println(line);
+  mediaId[0]=0;
+}
+
 inline bool stationRoundTrip(JsonDocument& response) {
   constexpr char ns[]="flight-tracker", airportKey[]="test-airport", optionsKey[]="test-options";
   // Keep a separate handle for cleanup even if reopening the test fails.
@@ -74,9 +114,20 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   response["id"]=r.id;
   bool passed=false;
   if (r.kind==Command::Invalid) {
-    response["message"]="Expected touch, zoom, cards, station or media with {}, airport {code, map?} or health {live?}";
+    response["message"]="Expected touch, zoom, cards or station with {}, airport {code, map?}, media or health {live?}";
   } else if (r.kind==Command::Station) {
     passed=stationRoundTrip(response);
+  } else if (r.kind==Command::Media && r.live) {
+    static uint32_t last=0;
+    if (!current.clockReady || current.demo || current.status || !current.traffic)
+      response["message"]="Waiting for a live feed";
+    else if (*mediaId || (last && millis()-last<60000))
+      response["message"]="Media test already requested within a minute";
+    else {
+      last=millis();
+      strcpy(mediaId,r.id);
+      return; // The network worker will return both results in one reply.
+    }
   } else if (r.kind==Command::Media) {
     passed=photos::selfTest();
     response["metrics"]["jpeg"]=passed;
