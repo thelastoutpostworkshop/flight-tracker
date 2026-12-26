@@ -25,6 +25,12 @@ The startup line `[journal]` reports which storage mode the board could use and 
 
 The network worker fetches traffic over HTTPS. A valid clock is required for certificate verification. Aircraft positions older than 60 seconds at fetch time, on-ground reports and missing coordinates are excluded. The tracker keeps the nearest 64 aircraft within 50 nautical miles and applies the display filters locally. Eligible live cards on either screen can request [routes and photos](info.md#aircraft-photos). One worker handles the traffic feed and both lookups in sequence. Only the main loop reads published buffers. The two scans and up to three image buffers live in PSRAM. **Montréal (auto)** uses the [Eastern daylight saving rules](https://nrc.canada.ca/en/certifications-evaluations-standards/canadas-official-time/time-zones-daylight-saving-time).
 
+## Phone sessions
+
+The live viewer and dashboard are separate, short-lived HTTP sessions. Their QR links include 24 random hex digits after `#`. The browser strips the fragment. Live sends its key in a request header. Settings exchanges its key in a form POST before the server includes any saved information. Both check the request host and local subnet. Use a trusted Wi-Fi network, as HTTP has no transport encryption.
+
+Opening the connected dashboard leaves the ESP32 in station mode. The main loop keeps scheduling feed requests and uses the existing worker. Display settings apply in memory. A new Home goes through the same snapshot invalidation as a manual station change. The temporary setup network handles first-time pairing and network changes. Its handlers check which interface received the request. The Live session can only propose an airport from a current, visible flight. The physical screen must confirm changes.
+
 ## Saved location and units
 
 The tracker stores the last chosen airport in a separate `last-airport` preference, keyed by airport code and the Home location at selection time. On startup it resolves the code in the installed directory. Missing, mismatched or invalid entries fall back to Home. Choosing Home clears the override. No Wi-Fi credentials are duplicated in this record.
@@ -53,6 +59,10 @@ The first command is offline. It checks airport search and switching, feed parsi
 
 The simulator renders the real RGB565 interface to 480 × 272 PNGs in `out/`. It compares the raw pixel hashes of deterministic screens against [the checked-in baselines](../tests/screens.json). Live network responses are excluded. If a layout change is intentional, inspect the PNGs first, then use `python tools/test.py --update-screens` and review the diff. Fonts are embedded. To rebuild them, run `python tools/fonts.py PATH_TO_DEJAVU_TTF_DIRECTORY` with DejaVu Sans and DejaVu Sans Bold.
 
+To test the QR screens independently, install the optional `opencv-python` package and run `python tools/check_qr.py` after `python tools/test.py`. The decoder reads the 480 × 272 previews and checks the access point credentials, local name, numeric fallback and session fragments against synthetic values. The embedded renderer uses QR version 3-L with a four-module border and a maximum of 53 bytes.
+
+The static Live page is stored with gzip compression. After changing the `R"VIEW` section of [WebDashboard.h](../WebDashboard.h), run `python tools/live_page.py` and commit the regenerated [LivePageData.h](../LivePageData.h). Both the desktop and browser tests compare the decompressed bytes to the source.
+
 For browser touch testing, install Playwright Core with Chromium and run `node tests/dashboard.cjs`. This uses simulated HTTP responses. [Dashboard test details](web.md#developer-checks)
 
 ### Serial tests on the device
@@ -62,7 +72,8 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | Name | Example parameters | Checks |
 | --- | --- | --- |
 | `touch` | `{}` | Touchscreen navigation, including selecting YQB, opening its map and returning home |
-| `cards` | `{}` | Swipes, taps, page limits, multi-touch cancellation, updates, lost aircraft, favorites, watch controls and all three unit systems |
+| `cards` | `{}` | Swipes, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
+| `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks mDNS startup, a fresh session key, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
 | `station` | `{}` | Writes YQB and Imperial to temporary preference keys, closes and reopens them, verifies the airport coordinates and units, then removes the keys |
 | `media` | `{}` | Decodes a 16 × 16 synthetic JPEG and checks the RGB565 pixels entirely offline |
 | `media` | `{"live":true}` | Requests a fixed public example route and thumbnail, checks route geometry, decoding and credit, and reports the byte count. Requires the live feed. Limited to one request per minute |
@@ -81,6 +92,7 @@ Example input for the suite's `tests` field
   {"name":"cards","params":{}},
   {"name":"station","params":{}},
   {"name":"media","params":{}},
+  {"name":"wifi","params":{}},
   {"name":"airport","params":{"code":"CYQB","map":true}},
   {"name":"health","params":{}}
 ]
@@ -95,6 +107,16 @@ A physical acceptance check should include finger alignment in the corners, simu
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+
+## v1.2.2 verification record
+
+Arduino Maker Workshop installed `a32283693` over USB on COM8 with full erase disabled. The application image is 1,957,920 bytes, leaving 8,160 bytes in the current app slot. The board restored five sightings, detected the GT911 and resumed live tracking.
+
+All 11 requests in the board suite passed. Synthetic input covered 1,288 checks across the general touch, flight card, zoom and airport tests. The checks included tapping either endpoint, cancelling while the flight updated or disappeared, switching to YQB, approving phone requests, and using both QR address options.
+
+The `wifi` test opened and closed the actual local server. The station remained associated with the same IP throughout the five-second check, and Live health checks succeeded before and after. In a second test, the Windows host reached the board at `http://flight-tracker.local/` and received the public scan prompt without settings or network credentials.
+
+All 48 screen comparisons passed. OpenCV decoded seven QR screens. Chromium tested the packed page, QR sign-in, settings and airport requests at three widths with simulated HTTP responses. AddressSanitizer and UndefinedBehaviorSanitizer reported no runtime errors. These checks did not involve scanning the physical screen with a handset or changing the user's network.
 
 ## v1.2.0 verification record
 

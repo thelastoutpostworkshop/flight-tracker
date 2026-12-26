@@ -24,14 +24,16 @@ On **Radar**, tap **Details** or tap the selected plane again. Swipe left or rig
 | ![Reported speeds, headings and altitudes](docs/telemetry.png) | ![Aircraft identification, signal and weather readings](docs/technical.png) |
 | Compare ground speed with airspeed, check the climb or descent rate and see the selected altitude and heading. | Check the owner, aircraft address, transponder code, wind, temperature and signal strength. |
 
+**Track a flight's airport** by tapping the departure or arrival airport on **Flight**, then **Track airport**. For example, tap **YQB** on a Montréal–Québec City flight to see traffic near Jean Lesage. **Cancel** takes you back to the flight. The tracker remembers the new airport and keeps your saved Home. The buttons appear when a live flight has a route match.
+
 A dash means the reading is unavailable. The route line connects the airports directly. Arrival time assumes the aircraft keeps its current ground speed and flies directly to the destination. The tracker shows UTC and the phone shows local time. [How to read flight details](docs/info.md)
 
 ## Connect for the first time
 
 A new tracker shows simulated flights marked **DEMO**. Use these flights to try the map, spotting log and flight cards. The clock, live phone radar, photos and route lookups need Wi-Fi. If your tracker already shows **LIVE**, your saved network is working.
 
-1. Open **More → Wi-Fi**. Join the temporary `Flight-XXXX` network on your phone using the password shown on the touchscreen. Stay connected if your phone warns that the network has no internet.
-2. Open [192.168.4.1](http://192.168.4.1/) in your phone browser. Enter the name and password of a secured 2.4 GHz Wi-Fi network. To change networks, uncheck **Keep saved Wi-Fi** first.
+1. Open **More → Wi-Fi**. Scan the Wi-Fi QR with your phone to join the temporary `Flight-XXXX` network. Stay connected if your phone warns you there's no internet.
+2. Scan the second QR to open the dashboard. Tap **Open dashboard** on the tracker if the first QR is still showing. Enter the name and password of a secured 2.4 GHz Wi-Fi network.
 3. Open **Tracking location**. Choose an airport or keep Montréal–Trudeau (YUL), the default. For overhead alerts at home, enter your own latitude and longitude. In Montréal, longitude is negative. The tracker sends the selected coordinates to adsb.fi when it requests flights.
 4. Tap **Save and restart**. Reconnect your phone to your usual Wi-Fi. After the clock synchronizes, the tracker checks for flights about every 15 seconds.
 
@@ -103,16 +105,18 @@ The clock follows Montréal daylight saving time by default. Set a fixed UTC off
 
 ### Use your phone
 
-- **More → Live** opens a read-only radar for ten minutes on your home Wi-Fi. On your phone, open the displayed address and enter the eight-digit code. Choose a plane and swipe through its four pages. Tap **< Radar** to keep sharing while using the tracker, or **Stop sharing** to close access. Use a trusted network because the connection uses HTTP.
-- **More → Wi-Fi** pauses tracking and opens a temporary network for changing settings, backing them up or installing an update. Keep backups private. They include your tracking coordinates and omit Wi-Fi credentials, favorites and sightings.
+Connect your phone to the same trusted Wi-Fi as the tracker. Choose a screen and scan its QR code. The link opens `flight-tracker.local` and signs you in automatically. If your phone can't find that name, tap **Use IP address** and scan the new QR.
 
-[Phone radar, backups and wireless updates](docs/web.md)
+- **More → Live** shares the radar for ten minutes. On **Flight**, tap an airport, send it to the tracker and confirm on the touchscreen within 30 seconds. Tap **Stop sharing** on the tracker to end access.
+- **More → Wi-Fi** opens settings for five minutes. While you're connected, live tracking continues. **Save settings** applies changes without restarting. Use **Change Wi-Fi** only to pair with another network.
+
+Both links use local HTTP. Keep your screen and QR codes private. [Phone dashboard, network setup and backups](docs/web.md)
 
 ## If the screen looks empty
 
 - **No aircraft** can mean a quiet area. Increase the range, check the altitude filter and return the category on Nearby to **All**.
 - **No map** means your current view extends beyond the offline map. Zoom in or center the view.
-- **Wi-Fi offline** means the tracker is trying to reconnect. Use **More → Wi-Fi** if your network or password changed.
+- **Wi-Fi offline** means the tracker is trying to reconnect. Open **More → Wi-Fi** if the network or password changed. If the tracker is still connected, select **Change Wi-Fi** and follow the two setup scans.
 - **NTP unavailable** means the tracker needs network time. Check that the Wi-Fi network has internet access and allows clock synchronization.
 
 Flight coverage varies. Opening live details can send the callsign to [ADSBDB](https://www.adsbdb.com/) for a route and the aircraft address and registration to [Airport-Data](https://airport-data.com/api/doc/) for a photo. Matches can be missing or outdated. YUL arrival and departure labels are estimates. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.

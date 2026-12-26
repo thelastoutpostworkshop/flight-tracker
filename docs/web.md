@@ -1,15 +1,16 @@
-# Phone radar, setup and wireless updates
+# Use your phone with Flight Tracker
 
-Choose **More → Live** to watch aircraft on your usual Wi-Fi. Choose **More → Wi-Fi** for configuration, backups and firmware updates.
+If the tracker already has Wi-Fi, join the same trusted network on your phone. Open **More → Live** for the radar or **More → Wi-Fi** for settings. Scan the QR on the touchscreen. The dashboard opens at `flight-tracker.local` with a temporary link. You don't need to type a code.
+
+If the name fails to resolve, tap **Use IP address** and scan again. Guest Wi-Fi can block communication between devices. The local pages use HTTP, so use a network you trust and keep the QR link private. The sample screens below show simulated sessions. Use the QR on your own tracker.
 
 ## Live radar
 
 ![Phone radar with simulated traffic](phone-live.png)
 
-1. Connect the tracker and phone to the same trusted home Wi-Fi network. Open **More → Live** on the tracker.
-2. On your phone, enter the displayed local HTTP address and the eight-digit code. If the page does not open, check that your devices can reach each other. Some guest networks isolate each client.
-3. Tap an aircraft, a row or **Aircraft details**. Swipe inside the card or tap **Overview**, **Flight**, **Telemetry** or **Technical**. Tap **×** to collapse the card. Filter by callsign, aircraft identifier, registration or type. The list starts with the nearest aircraft.
-4. **Lock view** forgets the code and removes traffic from that browser tab. End the session on the tracker to turn off access for everyone.
+1. Open **More → Live** and scan the QR. Tap **< Radar** to keep sharing while using the tracker.
+2. Tap an aircraft, a row or **Aircraft details**. Swipe inside the card or tap **Overview**, **Flight**, **Telemetry** or **Technical**. Tap **×** to collapse the card. Filter by callsign, aircraft identifier, registration or type. The list starts with the nearest aircraft.
+3. **Lock view** forgets the link and removes traffic from that browser tab. End the session on the tracker to turn off access for everyone.
 
 | Identify the aircraft | Check its route |
 | --- | --- |
@@ -19,15 +20,33 @@ Choose **More → Live** to watch aircraft on your usual Wi-Fi. Choose **More �
 
 These examples use simulated data. **Flight** estimates arrival in the phone's time zone. **Overview** can show a photo. Tap the photographer's name for the source page. Opening a live card can trigger [route and photo lookups](info.md#aircraft-photos). Your phone selection is independent of the touchscreen.
 
+### Track a departure or arrival airport
+
+Open **Flight** and tap either airport. Review the airport and tap **Send**. Leave the touchscreen on **Radar** or **Live** and tap **Track airport** within 30 seconds. The tracker checks the current flight and resolves the exact airport code in its directory. If there's no matching code, the tracking location stays as it was. You can also tap the airport directly on the touchscreen. **Cancel** returns to your previous view.
+
+![Requesting an airport change on the phone](phone-request.png)
+
 The tracker continues fetching traffic. Every five seconds the phone reads the latest observations that match the tracker's range and filters. The radar is centered on the tracking location with north up. It shows measured positions. Aircraft disappear when reports become stale or unavailable.
 
-The read-only viewer stays off until you start it. A new session gets a fresh code, expires after ten minutes and closes after five incorrect attempts, disconnection, a change of local network address or opening setup. Only requests from the local subnet to the displayed address are accepted. The code stays out of the URL and browser storage. This is unencrypted HTTP. Use only on a trusted network. Traffic includes the display name and relative positions, which can reveal the tracking location. The live viewer has no settings or firmware controls.
+Live closes after ten minutes, five invalid keys, disconnection, a change of local network address or opening setup. The browser removes the temporary key from the address bar and keeps it in memory while the viewer is open. Reloading may require a new scan. Traffic includes the display name and relative positions, which can reveal the tracking location. The phone cannot approve an airport change or access settings through Live.
 
 ## Wi-Fi setup
 
-Open **More → Wi-Fi** on the touchscreen. Join the displayed `Flight-XXXX` network on your phone, stay connected when asked, then open **http://192.168.4.1/**. The dashboard is served by the tracker and works offline. A single device can connect at a time.
+### When the tracker is connected
 
-The setup session pauses flight tracking. The tracker issues a fresh WPA2 password for each session and checks the local host and a session token before accepting changes. The site uses HTTP on that temporary network. Keep the displayed password private. The saved Wi-Fi password is never sent back to the browser. Closing setup switches off the access point.
+Open **More → Wi-Fi** and scan the dashboard QR. The tracker keeps its current connection and continues fetching traffic. Change settings, then tap **Save settings**. The tracker applies your changes and returns to Radar. **Cancel** closes the dashboard without saving. An unused link expires after five minutes.
+
+![Dashboard settings on the same Wi-Fi network](phone-lan.png)
+
+### First connection or a different network
+
+If the tracker is offline, **More → Wi-Fi** starts a temporary network. If you're already connected, tap **Change Wi-Fi** to start it.
+
+1. Scan the first QR to join `Flight-XXXX`. You can also use the displayed network name and password. Stay connected if the phone warns about internet access.
+2. Scan the dashboard QR that appears after you connect. **Open dashboard** switches to that QR manually. You can also visit [192.168.4.1](http://192.168.4.1/) on the temporary network.
+3. Uncheck **Keep saved Wi-Fi** if necessary and enter the new network details. Select **Save and restart**, then return your phone to its usual Wi-Fi.
+
+Only one phone can join the temporary WPA2 network. It has a new password each time. The tracker pauses flight polling in this mode and never sends your saved Wi-Fi password to the browser.
 
 ## Settings
 
@@ -51,19 +70,19 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 - If the airport is missing, enter your own decimal coordinates. The selected location is sent to [adsb.fi](https://adsb.fi/) during live tracking.
 - Under **Radar & flights → Units**, choose **Aviation** (knots and nautical miles), **Metric** (km/h and kilometers) or **Imperial** (mph and miles). This also sets units for the live viewer. [All conversions](../README.md#choose-your-units)
 - Change the radar, flight cycling, display, sleep schedule and alert options. Automatic Montréal time handles seasonal time changes. Turn this off to use the fixed UTC offset. The watch field accepts an aircraft type code of up to six letters or digits. Clear it to remove the watch.
-- **Save and restart** stores the settings in the device's local preferences. Existing network settings from v0.1 use the same storage format. Display settings use a separate record. The tracker imports v0.6 display settings. It enables automatic Montréal time if the previous UTC offset was −5.
+- Use **Save settings** on your usual Wi-Fi. The separate setup network offers **Save and restart** for network changes.
 
 ### Back up or restore settings
 
 Open **Backup & restore** and tap **Download backup**. This exports the current form, including any unsaved edits, as `flight-tracker.json`. Keep the file private because it contains the tracking coordinates. It includes the Home location and units. Wi-Fi names, passwords, access codes, the last touchscreen airport selection, favorites and sightings are excluded.
 
-Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. Review the location, alerts, retention and display, then choose **Save and restart**. To discard imported changes, reload the page before saving. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
+Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. Review the location, alerts, retention and display before saving. To discard imported changes, cancel on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
 
 ## Firmware
 
 The first upgrade from v0.1 requires USB. Its single application partition cannot stage an over-the-air update. Install the `jc4827w543c` build with Arduino Maker Workshop using the dual-slot `min_spiffs` layout. This preserves the NVS location but changes the filesystem region. Back up any external filesystem data you need before changing layouts.
 
-Subsequent updates can use the dashboard.
+Use [USB installation](development.md#install-over-usb) for normal updates. Wireless installation is available only on the temporary setup network. The dashboard on your home Wi-Fi has no firmware controls.
 
 1. Build for the same JC4827W543C profile, using the 4 MB dual-slot layout.
 2. Open **Firmware** on the local dashboard. Select `build/build_jc4827w543c/flight-tracker.ino.bin`. Merged flash images, bootloaders and ZIP packages are unsuitable.
@@ -76,9 +95,9 @@ The second half shows installation. Arduino Update verifies the application befo
 
 ## Developer checks
 
-Run `node tests/web.mjs` to exercise the embedded JavaScript with a simulated browser form and mock upload responses. The `testWeb()` desktop checks cover option migration, code expiry and lockout, serialization of up to 64 contacts, flight details, filtered contacts, stale scans, slot size, app headers and marker validation. They do not write to a device.
+Run `node tests/web.mjs` to exercise the embedded JavaScript with a simulated browser form and mock upload responses. The `testWeb()` desktop checks cover option migration, session expiry and lockout, serialization of up to 64 contacts, flight details, filtered contacts, stale scans, slot size, app headers and marker validation. They do not write to a device.
 
-For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. This loads the firmware's HTML with test values, intercepts network requests and verifies the embedded airport directory, a simulated YQB save, English and French setup controls, backup and restore, simulated updates, live selection, all four pages, swipes, three unit modes, photo credits, code rejection, filtering, stale reports and connection loss at widths of 360, 412 and 1024 pixels. These checks use simulated network responses. The test saves screenshots as `out/phone*.png`.
+For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. This loads the firmware's HTML with test values, intercepts network requests and verifies the embedded airport directory, a simulated YQB save, English and French setup controls, backup and restore, simulated updates, QR sign-in, connected settings changes, live selection, airport requests, all four pages, swipes, three unit modes, photo credits, expired link rejection, filtering, stale reports and connection loss at widths of 360, 412 and 1024 pixels. These checks use simulated network responses. The test saves screenshots as `out/phone*.png`.
 
 After compiling the tracker, run `python tools/check_ota.py` from the repository root. Pass an optional application file path to check a different build. This compiles the device's C++ preflight checks with a desktop C++17 compiler and verifies the image footer with Python's SHA-256 implementation. The tests use temporary copies for the wrong-chip, truncated and corrupted-footer cases. The original file stays unchanged.
 
