@@ -1,0 +1,8 @@
+.vscode/
+build/
+out/
+__pycache__/
+arduino_secrets.h
+*.bin
+*.elf
+*.map
