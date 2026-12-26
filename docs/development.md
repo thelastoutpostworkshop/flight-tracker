@@ -110,6 +110,14 @@ A physical acceptance check should include finger alignment in the corners, simu
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
 
+## v1.3.0 verification record
+
+Arduino Maker Workshop installed build `44a63fef6` on COM8 with full erase disabled. The board reported 4 MiB of flash. The application occupies 2,712,096 of 3,932,160 bytes, leaving 1,220,064 bytes. The USB build check confirmed that NVS and the spotting log retained their offsets. The tracker restored 10 sightings from the short log, detected the GT911 and returned to live traffic.
+
+All 64 serial requests passed. Each of the 55 airport centers selected its own region at 25 NM. Sydney used the compass. The touch, zoom, card and airport probes covered 3,454 checks, 994 simulated taps and 1,018 frames. The zoom anchor moved by at most one pixel. The station, JPEG and Wi-Fi checks passed, with live feed and dashboard serialization verified before and after the airport sweep.
+
+The intro rendered 42 frames in 3.03 seconds on startup. The I2S driver initialized. The host tested the generated audio samples, but speaker output and physical touch alignment still need a hands-on check. The desktop suite passed 58 screen comparisons, decoded nine QR codes including the two About views, and verified centered 10 NM coverage for 943 airports. AddressSanitizer and UndefinedBehaviorSanitizer reported no runtime errors.
+
 ## v1.2.2 verification record
 
 Arduino Maker Workshop installed `a32283693` over USB on COM8 with full erase disabled. The application image is 1,957,920 bytes, leaving 8,160 bytes in the current app slot. The board restored five sightings, detected the GT911 and resumed live tracking.
