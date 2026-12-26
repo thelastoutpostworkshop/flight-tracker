@@ -72,9 +72,17 @@ struct View {
   uint8_t fitZoom=1;
   struct Tween { float east=0,north=0,angle=0; } tween[maxPlanes]{};
   int zoom() const { return options.autoZoom ? fitZoom : options.zoom; }
-  int range() const { return ranges[zoom()]; }
-  void home() { panX=panY=0; follow=false; }
+  // Keep the display scale separate from the three saved startup presets.
+  float preciseNM=0, zoomFrom=0;
+  int zoomPanX=0, zoomPanY=0;
+  uint32_t zoomAt=0;
+  bool pinching=false;
+  float range() const { return preciseNM>0 ? preciseNM : float(ranges[zoom()]); }
+  void home() { panX=panY=zoomPanX=zoomPanY=0; follow=false; }
+  void setPan(int x,int y);
+  void beginZoom(float from);
   void changeZoom(int level);
+  void nextZoom();
   void camera(int& x,int& y) const;
   void motion(int i,float& east,float& north,float& angle) const;
   int localOffset(uint32_t when) const;
@@ -104,11 +112,14 @@ struct View {
   Action tap(int x, int y);
 };
 
-// GT911 reports starting at 0x814e. Canvas taps commit on release so a
+// GT911 reports starting at 0x814e. Full-screen taps commit on release so a
 // pan or pinch cannot accidentally open a flight under the first finger.
 struct Touch {
   bool held=false, pending=false, dragged=false, multi=false;
-  int startX=0,startY=0,baseX=0,baseY=0,span=0;
+  bool control=false, released=false, wasAuto=false;
+  int startX=0,startY=0,baseX=0,baseY=0;
+  float span=0, midX=0, midY=0, initialNM=0;
+  float lastSpan=0, lastX=0, lastY=0;
   Action report(const uint8_t* bytes, View& view, int length=6);
 };
 

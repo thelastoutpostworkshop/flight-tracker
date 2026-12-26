@@ -67,8 +67,7 @@ struct Plot {
     }
   }
 
-  // Paint a contour by toggling scanline spans. Memory is bounded by the
-  // display width rather than by vertex count, even along a complex coast.
+  // Fill contours by toggling scanline spans, including clipped holes.
   const int16_t* shapes(const int16_t* p, bool water) const {
     const float step=scale*.1f;
     while (*p) {
@@ -81,21 +80,47 @@ struct Plot {
       const int16_t* start=p+5;
       p=start+n*2;
       if (l>=r || t>=b) continue;
-      uint8_t toggles[480];
-      for (int y=t; y<b; ++y) {
-        memset(toggles+l,0,r-l);
-        const float pos=(y-cy)/step;
+      // Each bit denotes a parity change. Process eight rows in one pass
+      // over the contour, keeping scratch storage independent of its size.
+      constexpr int rows=8, words=(480+31)/32;
+      uint32_t toggles[rows][words];
+      const int left=l/32,right=(r+31)/32;
+      for (int y=t; y<b; y+=rows) {
+        int count=std::min(rows,b-y);
+        float pos[rows];
+        for (int j=0;j<count;++j) {
+          pos[j]=(y+j-cy)/step;
+          memset(toggles[j]+left,0,(right-left)*sizeof(uint32_t));
+        }
+        // Integral vertex heights permit cheap rejection of whole edges.
+        int first=int(floorf(pos[0])),last=int(floorf(pos[count-1]));
         const int16_t* prev=p-2;
         for (auto a=start; a<p; prev=a,a+=2) {
-          if ((prev[1]>pos)==(a[1]>pos)) continue;
-          float f=(pos-prev[1])/(a[1]-prev[1]);
-          int cross=int(ceilf(cx+step*(prev[0]+f*(a[0]-prev[0]))));
-          if (cross<r) toggles[std::max(l,cross)]^=1;
+          int low=std::min(prev[1],a[1]),high=std::max(prev[1],a[1]);
+          if (low>last || high<=first) continue;
+          for (int j=0;j<count;++j) {
+            if (pos[j]<low) continue;
+            if (pos[j]>=high) break;
+            float f=(pos[j]-prev[1])/(a[1]-prev[1]);
+            int cross=std::max(l,int(ceilf(cx+step*(prev[0]+f*(a[0]-prev[0])))));
+            if (cross<r) toggles[j][cross/32]^=uint32_t(1)<<(cross%32);
+          }
         }
-        bool on=false;
-        for (int x=l; x<r; ++x) {
-          if (toggles[x]) on=!on;
-          if (on) frame[y*480+x]=fill;
+        // Fill only the spans between successive crossings.
+        for (int j=0;j<count;++j) {
+          Ink* row=frame+(y+j)*480;
+          int begin=-1;
+          for (int i=left;i<right;++i) {
+            for (uint32_t mask=toggles[j][i];mask;mask&=mask-1) {
+              int x=i*32+__builtin_ctz(mask);
+              if (begin<0) begin=x;
+              else {
+                std::fill(row+begin,row+x,fill);
+                begin=-1;
+              }
+            }
+          }
+          if (begin>=0) std::fill(row+begin,row+r,fill);
         }
       }
       if (water) {
@@ -202,7 +227,38 @@ struct Plot {
     }
   }
 };
+
+bool project(const Region& region,Center origin,float pixelsPerNM,float& x,float& y) {
+  // The small offsets for custom centers are applied in the preset's local tangent plane.
+  double d=origin.lon-region.origin.lon, a=origin.lat-region.origin.lat;
+  if (fabs(d)>3.5 || fabs(a)>1.3) return false;
+  constexpr double rad=3.141592653589793/180;
+  double p=region.origin.lat*rad,q=origin.lat*rad;
+  double east=cos(q)*sin(d*rad);
+  double north=cos(p)*sin(q)-sin(p)*cos(q)*cos(d*rad);
+  double h=hypot(east,north);
+  double distance=3440.065*asin(h);
+  if (h>0) {
+    x-=float(east*distance/h)*pixelsPerNM;
+    y+=float(north*distance/h)*pixelsPerNM;
+  }
+  return true;
+}
 } // namespace
+
+void limitMapPan(Center origin,float pixelsPerNM,int& dx,int& dy) {
+  // At wide ranges a small offset can otherwise alternate the atlas and
+  // compass. Constrain only maps that already cover the centered viewport.
+  for (const auto& region:regions) {
+    float x=240,y=136;
+    if (!project(region,origin,pixelsPerNM,x,y)) continue;
+    const float w=extentX*pixelsPerNM,h=extentY*pixelsPerNM;
+    if (x>w || x+w<480 || y>h || y+h<272) continue;
+    dx=std::clamp(dx,int(ceilf(480-x-w)),int(floorf(w-x)));
+    dy=std::clamp(dy,int(ceilf(272-y-h)),int(floorf(h-y)));
+    return;
+  }
+}
 
 bool drawMap(uint16_t* pixels, Center origin, int cx, int cy, float pixelsPerNM,
              int left, int top, int right, int bottom, bool day) {
@@ -210,20 +266,8 @@ bool drawMap(uint16_t* pixels, Center origin, int cx, int cy, float pixelsPerNM,
       right>480 || bottom>272 || left>=right || top>=bottom ||
       !std::isfinite(origin.lat) || !std::isfinite(origin.lon)) return false;
   for (const auto& region: regions) {
-    // The small offsets for custom centers are applied in the preset's local tangent plane.
-    double d=origin.lon-region.origin.lon, a=origin.lat-region.origin.lat;
-    if (fabs(d)>3.5 || fabs(a)>1.3) continue;
-    constexpr double rad=3.141592653589793/180;
-    double p=region.origin.lat*rad,q=origin.lat*rad;
-    double east=cos(q)*sin(d*rad);
-    double north=cos(p)*sin(q)-sin(p)*cos(q)*cos(d*rad);
-    double h=hypot(east,north);
-    double distance=3440.065*asin(h);
     float x=cx, y=cy;
-    if (h>0) {
-      x-=float(east*distance/h)*pixelsPerNM;
-      y+=float(north*distance/h)*pixelsPerNM;
-    }
+    if (!project(region,origin,pixelsPerNM,x,y)) continue;
     if (x-extentX*pixelsPerNM>left || x+extentX*pixelsPerNM<right ||
         y-extentY*pixelsPerNM>top || y+extentY*pixelsPerNM<bottom) continue;
     const Palette& pal=day ? light : dark;

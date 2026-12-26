@@ -206,10 +206,10 @@ void scope(const View& v) {
   const int w=full ? width:232, h=full ? height:navTop;
   bool mapped=false;
   if (v.options.map) {
-    struct Cache { Center origin{}; int zoom=-1, x=0,y=0; bool day=false, full=false, covered=false; };
+    struct Cache { Center origin{}; float range=0; int x=0,y=0; bool day=false, full=false, covered=false; };
     static Cache key;
     if (!baseMap || key.origin.lat!=v.origin.lat || key.origin.lon!=v.origin.lon ||
-        key.x!=x || key.y!=y || key.zoom!=v.zoom() || key.full!=full || key.day!=day) {
+        key.x!=x || key.y!=y || key.range!=v.range() || key.full!=full || key.day!=day) {
       // Geography is cached. Place names are only painted after symbol
       // placement, so a moving flight never cuts a name in half.
       collecting=true;
@@ -217,8 +217,13 @@ void scope(const View& v) {
       mapped=drawMap(frame,v.origin,x,y,float(r)/v.range(),0,0,w,h,day);
       collecting=false;
       if (baseMap) {
-        key={v.origin,v.zoom(),x,y,day,full,mapped};
-        if (mapped) memcpy(baseMap,frame,width*h*sizeof(Color));
+        // Changing scales rarely repeat. Skip a framebuffer copy on each
+        // gesture frame and repopulate the cache at the resting scale.
+        if (v.pinching || v.zoomFrom) key.range=0;
+        else {
+          key={v.origin,v.range(),x,y,day,full,mapped};
+          if (mapped) memcpy(baseMap,frame,width*h*sizeof(Color));
+        }
       }
     } else {
       mapped=key.covered;
@@ -347,7 +352,7 @@ void scope(const View& v) {
     if (mapped) { box(5,44,88,59,bar); box(379,44,96,63,bar); }
     button(5,5,88,38,tr("< Back","< Retour"),ink);
     char s[25];
-    snprintf(s,sizeof s,"%d %s",v.options.metric?int(round(v.range()*1.852)):v.range(),v.options.metric?"km":"NM");
+    snprintf(s,sizeof s,"%d %s",int(lroundf(v.range()*(v.options.metric?1.852f:1.f))),v.options.metric?"km":"NM");
     button(387,5,88,38,s,blue);
     button(5,110,88,36,v.follow || v.panX || v.panY ? tr("Center","Centrer"):tr("Follow","Suivre"),v.follow?gold:aqua);
     button(387,110,88,36,v.options.autoZoom?tr("Fit on","Ajusté"):tr("Fit off","Ajuster"),v.options.autoZoom?gold:blue);
@@ -366,7 +371,7 @@ void scope(const View& v) {
   } else {
     button(4,189,69,32,layer,aqua);
     char range[14];
-    snprintf(range,sizeof range,"%d %s",v.options.metric ? int(round(v.range()*1.852)) : v.range(),
+    snprintf(range,sizeof range,"%d %s",int(lroundf(v.range()*(v.options.metric?1.852f:1.f))),
              v.options.metric ? "km":"NM");
     button(77,189,98,32,range,blue);
     button(179,189,50,32,tr("Full","Plein"),aqua);

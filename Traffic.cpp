@@ -1,4 +1,5 @@
 #include "Traffic.h"
+#include "Map.h"
 #include "Book.h"
 #include "Insights.h"
 #include "Airports.h"
@@ -121,6 +122,7 @@ void View::update(const Traffic& fresh) {
     }
   }
   memcpy(tween,next,sizeof next);
+  bool hadFeed=traffic!=nullptr;
   traffic=&fresh;
   if (options.autoZoom) {
     float need=fresh.count ? fresh.planes[std::min(5,fresh.count-1)].distance:15.f;
@@ -128,7 +130,12 @@ void View::update(const Traffic& fresh) {
       int j=fresh.find(keep);
       if (j>=0) need=std::max(need,fresh.planes[j].distance);
     }
-    fitZoom=need<=10 ? 0:need<=25 ? 1:2;
+    int level=need<=10 ? 0:need<=25 ? 1:2;
+    if (level!=fitZoom) {
+      float from=range();
+      fitZoom=level;
+      beginZoom(hadFeed ? from : float(ranges[fitZoom]));
+    }
   }
   sampleTime=now;
   selected=0;
@@ -181,14 +188,36 @@ void View::motion(int i,float& e,float& n,float& t) const {
     t+=delta.angle*weight;
   }
 }
+void View::setPan(int x,int y) {
+  panX=std::clamp(x,-200,200);
+  panY=std::clamp(y,-110,110);
+  if ((panX || panY) && options.map && page==Page::Full)
+    limitMapPan(origin,float(scale())/range(),panX,panY);
+}
+
+void View::beginZoom(float from) {
+  // Start from the visible scale, including when another tap interrupts a slide.
+  zoomFrom=preciseNM=0;
+  if ((page==Page::Full || page==Page::Radar) && from!=range()) {
+    zoomFrom=preciseNM=from;
+    zoomPanX=panX;
+    zoomPanY=panY;
+    zoomAt=now;
+  }
+}
+
 void View::changeZoom(int level) {
-  char keep[9]{};
-  if (total) strcpy(keep,at(selected).hex);
+  float from=range();
   options.autoZoom=false;
   options.zoom=std::clamp(level,0,2);
-  home();
+  beginZoom(from);
   filter();
-  for (int i=0;i<total;++i) if (!strcmp(at(i).hex,keep)) selected=i;
+}
+
+void View::nextZoom() {
+  // From an intermediate pinch range go to the next wider labelled preset.
+  if (preciseNM && !zoomFrom) changeZoom(range()<24.5f ? 1 : range()<49.5f ? 2 : 0);
+  else changeZoom((zoom()+1)%3);
 }
 void View::camera(int& x,int& y) const {
   x=cx(); y=cy();
@@ -244,6 +273,31 @@ int View::brightness() const {
 bool View::advance(uint32_t ms) {
   now=ms;
   bool changed=false;
+  if (zoomFrom>0) {
+    float target=float(ranges[zoom()]);
+    uint32_t duration=std::max(target,zoomFrom)>3*std::min(target,zoomFrom) ? 440 : 300;
+    uint32_t elapsed=now-zoomAt;
+    bool done=elapsed>=duration || (page!=Page::Radar && page!=Page::Full);
+    // Equal fractions of the transition cover equal ratios of scale.
+    float t=done ? 1.f : float(elapsed)/duration;
+    float eased=t*t*(3-2*t);
+    preciseNM=done ? 0 : zoomFrom*powf(target/zoomFrom,eased);
+    if (!follow) {
+      float factor=zoomFrom/range();
+      setPan(lroundf(zoomPanX*factor),lroundf(zoomPanY*factor));
+    } else if (total && at(selected).distance>range()) {
+      // A filtered-out target must not transfer Follow to a different aircraft.
+      int x,y;
+      camera(x,y);
+      follow=false;
+      setPan(x-cx(),y-cy());
+      zoomPanX=lroundf(panX*range()/zoomFrom);
+      zoomPanY=lroundf(panY*range()/zoomFrom);
+    }
+    filter();
+    if (done) zoomFrom=0;
+    changed=true;
+  }
   if (notice[0] && now-noticeStart>=5000) { notice[0]=0; changed=true; }
   uint32_t idle=now-lastTouch;
   bool rest=page!=Page::Setup && page!=Page::Live && (options.sleep==1 ? idle>=300000 :
@@ -461,13 +515,14 @@ Action View::tap(int x,int y) {
   }
   if (page==Page::Full) {
     if (x<100 && y<49) { home(); page=Page::Radar; return Action::Repaint; }
-    if (x>=380 && y<49) { changeZoom((zoom()+1)%3); return Action::Save; }
+    if (x>=380 && y<49) { nextZoom(); return Action::Save; }
     if (x<100 && y>=105 && y<150) {
       bool start=!follow && !panX && !panY && total;
       home(); follow=start;
       return Action::Repaint;
     }
     if (x>=380 && y>=105 && y<150) {
+      float from=range();
       options.autoZoom=!options.autoZoom;
       fitZoom=options.zoom;
       home();
@@ -475,6 +530,7 @@ Action View::tap(int x,int y) {
         float far=traffic->planes[std::min(5,traffic->count-1)].distance;
         fitZoom=far<=10?0:far<=25?1:2;
       }
+      beginZoom(from);
       filter();
       return Action::Save;
     }
@@ -539,7 +595,7 @@ Action View::tap(int x,int y) {
     options.map=!options.map;
     return Action::Save;
   } else if (page==Page::Radar && y>=184 && x>=75 && x<176) {
-    changeZoom((zoom()+1)%3);
+    nextZoom();
     return Action::Save;
   } else if (page==Page::Radar && y>=184 && x>=176 && x<232) {
     home(); page=Page::Full;
@@ -565,21 +621,37 @@ Action View::tap(int x,int y) {
 Action Touch::report(const uint8_t* b, View& v,int length) {
   if (length<6 || !(b[0]&0x80)) return Action::None;
   int fingers=b[0]&15;
+  if (fingers<2 && v.pinching) {
+    // Finish once even if the GT911 reports a lingering finger before lift.
+    v.pinching=false;
+    released=true;
+    int preset=v.range()<sqrtf(10.f*25) ? 0 : v.range()<sqrtf(25.f*50) ? 1 : 2;
+    bool save=wasAuto || v.options.zoom!=preset;
+    v.options.zoom=preset;
+    held=fingers!=0;
+    pending=dragged=multi=false;
+    span=0;
+    return save?Action::Save:Action::Repaint;
+  }
   if (!fingers) {
     bool tap=pending && !multi && !dragged && v.page==Page::Full;
-    held=pending=multi=dragged=false;
+    held=pending=multi=dragged=released=false;
     span=0;
     return tap ? v.tap(startX,startY):Action::None;
   }
   bool first=!held;
   held=true;
+  if (first) released=false;
+  if (released) return Action::None;
   int x=b[2]|b[3]<<8, y=b[4]|b[5]<<8;
   if (x>=480 || y>=272 || fingers>2) { multi=true; pending=false; return Action::None; }
   if (first && fingers==1) {
-    if (v.sleeping || v.page!=Page::Full || y<49 || y>=218 ||
-        (y>=105 && y<150 && (x<100 || x>=380))) return v.tap(x,y);
+    if (v.sleeping || v.page!=Page::Full) return v.tap(x,y);
+    // A pinch may begin on top of a button. Commit all Full taps on lift.
     v.lastTouch=v.lastCycle=v.now;
     pending=true;
+    control=(y<49 && (x<100 || x>=380)) || (y>=105 && y<150 && (x<100 || x>=380)) ||
+            (y>=218 && (x<110 || x>=370)) || (y>=230 && x>=146 && x<334);
     startX=x; startY=y;
     v.camera(baseX,baseY);
     baseX-=v.cx(); baseY-=v.cy();
@@ -588,23 +660,57 @@ Action Touch::report(const uint8_t* b, View& v,int length) {
   if (fingers==2) {
     if (!first && !pending && !multi) return Action::None;
     multi=true;
+    pending=false;
     if (length<14) return Action::None;
     int u=b[10]|b[11]<<8, w=b[12]|b[13]<<8;
     if (u>=480 || w>=272) return Action::None;
-    int d=int(hypotf(u-x,w-y));
-    if (span && abs(d-span)>48) {
-      v.changeZoom(v.zoom()+(d>span?-1:1));
-      v.lastTouch= v.lastCycle=v.now;
-      span=d;
-      return Action::Save;
-    }
-    if (!span) span=d;
-  } else if (pending && !multi && (dragged || abs(x-startX)+abs(y-startY)>8)) {
-    v.follow=false;
-    v.panX=std::clamp(baseX+x-startX,-200,200);
-    v.panY=std::clamp(baseY+y-startY,-110,110);
     v.lastTouch=v.lastCycle=v.now;
+    float d=hypotf(u-x,w-y), mx=(x+u)*.5f, my=(y+w)*.5f;
+    if (!span) {
+      if (d<20) return Action::None;
+      span=lastSpan=d;
+      midX=lastX=mx;
+      midY=lastY=my;
+      initialNM=v.range();
+      v.camera(baseX,baseY);
+      return Action::None;
+    }
+    if (!v.pinching) {
+      if (fabsf(d-span)<5 && fabsf(mx-midX)<5 && fabsf(my-midY)<5) return Action::None;
+      // A preset animation or Follow may have moved while the fingers rested.
+      initialNM=v.range();
+      v.camera(baseX,baseY);
+    } else if (fabsf(d-lastSpan)<1.5f && fabsf(mx-lastX)<1.5f && fabsf(my-lastY)<1.5f)
+      return Action::None;
+    float nm=std::clamp(initialNM*span/std::max(d,1.f),10.f,50.f);
+    float ratio=initialNM/nm;
+    // Reproject from the original, unrounded gesture anchor on each report.
+    int px=lroundf(mx+(baseX-midX)*ratio)-v.cx();
+    int py=lroundf(my+(baseY-midY)*ratio)-v.cy();
+    if (!v.pinching) {
+      if (nm==initialNM && px==baseX-v.cx() && py==baseY-v.cy()) return Action::None;
+      wasAuto=v.options.autoZoom;
+      v.pinching=true;
+      v.options.autoZoom=v.follow=false;
+      v.zoomFrom=0;
+    }
+    lastSpan=d; lastX=mx; lastY=my;
+    if (v.preciseNM==nm && v.panX==px && v.panY==py) return Action::None;
+    v.preciseNM=nm;
+    v.setPan(px,py);
+    v.filter();
+    return Action::Repaint;
+  } else if (pending && !multi && (dragged || abs(x-startX)+abs(y-startY)>8)) {
+    if (!dragged && v.zoomFrom) {
+      v.camera(baseX,baseY);
+      baseX-=v.cx(); baseY-=v.cy();
+    }
     dragged=true;
+    if (control) return Action::None;
+    v.follow=false;
+    v.zoomFrom=0;
+    v.setPan(baseX+x-startX,baseY+y-startY);
+    v.lastTouch=v.lastCycle=v.now;
     return Action::Repaint;
   }
   return Action::None;

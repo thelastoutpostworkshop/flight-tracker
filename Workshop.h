@@ -24,7 +24,7 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   response["id"]=r.id;
   bool passed=false;
   if (r.kind==Command::Invalid) {
-    response["message"]="Expected touch {}, airport {code, map?} or health {live?}";
+    response["message"]="Expected touch {}, zoom {}, airport {code, map?} or health {live?}";
   } else if (r.kind==Command::Health) {
     // Inspect the running tracker without disclosing the station or credentials.
     const bool live=!current.demo && current.clockReady && current.traffic &&
@@ -58,6 +58,13 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
         m["map"]=t->mapped;
         m["home"]=t->returnedHome;
         if (t->airportIndex<0) response["message"]="Airport not found";
+      } else if (r.kind==Command::Zoom) {
+        t->zoom(buffer);
+        m["anchor_error_px"]=t->anchorError;
+        if (t->timedFrames) {
+          m["draw_avg_us"]=t->zoomRenderUs/t->timedFrames;
+          m["draw_max_us"]=t->peakRenderUs;
+        }
       } else t->run(buffer);
       m["checks"]=t->checks;
       m["failures"]=t->failures;
@@ -85,7 +92,7 @@ inline void tick(const char* build,bool sensor,bool selfCheck,const View& curren
   static bool discard;
   if (!Serial) return;
   if (millis()-last>=1500 && Serial.availableForWrite()>=128) {
-    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","airport","health"]})" "\n",
+    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","airport","health"]})" "\n",
                   build,(unsigned long)boot);
     last=millis();
   }

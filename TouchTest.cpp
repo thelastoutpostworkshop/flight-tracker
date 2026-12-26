@@ -119,20 +119,21 @@ void TouchTest::run(uint16_t* frame) {
   uint8_t pinch[14]={0x82,0,100,0,130,0,0,0,0,1,200,0,130,0};
   expect(input.report(pinch,v,14)==Action::None);
   pinch[10]=12; pinch[11]=1;
-  expect(input.report(pinch,v,14)==Action::Save && v.range()==10);
+  expect(input.report(pinch,v,14)==Action::Repaint && fabsf(v.range()-2500.f/168)<.01f);
   pinch[10]=200; pinch[11]=0;
-  expect(input.report(pinch,v,14)==Action::Save && v.range()==25);
+  expect(input.report(pinch,v,14)==Action::Repaint && v.range()==25);
   pinch[0]=0x81;
-  expect(input.report(pinch,v,14)==Action::None);
+  expect(input.report(pinch,v,14)==Action::Repaint && !v.pinching);
   pinch[0]=0x80;
   expect(input.report(pinch,v,14)==Action::None && v.page==Page::Full);
   expect(tap(430,125)==Action::Save && v.options.autoZoom);
   expect(tap(430,125)==Action::Save && !v.options.autoZoom);
   v.selected=1;
-  expect(tap(435,23)==Action::Save && v.range()==50 && v.count()==10);
+  expect(tap(435,23)==Action::Save && v.range()==25);
+  expect(v.advance(v.now+500) && v.range()==50 && v.count()==10);
   tap(426,243);
   expect(v.options.cycle==1);
-  expect(v.advance(10100) && v.selected==2);
+  expect(v.advance(v.now+10100) && v.selected==2);
   tap(235,252);
   expect(v.page==Page::Detail && !strcmp(v.detail.hex,v.at(2).hex));
   tap(40,22);
@@ -176,6 +177,7 @@ void TouchTest::run(uint16_t* frame) {
   for (int i=0;i<4;++i) { tap(60+120*i,22); expect(v.statsTab==i); }
   tap(31,246);
   tap(129,205);
+  v.advance(v.now+500);
   expect(v.range()==10 && v.count()==1);
   tap(439,250);
   expect(v.page==Page::Settings);
@@ -269,6 +271,7 @@ void TouchTest::run(uint16_t* frame) {
   for (int i=0;i<12;++i) {
     int old=v.zoom();
     expect(tap(399,21)==Action::Save && v.zoom()==(old+1)%3);
+    v.advance(v.now+500);
     expect(v.count()==sample.visible(v.range()) && v.selected<v.count());
     v.position(v.selected,x,y);
     expect(x>=0 && x<width && y>=0 && y<height);

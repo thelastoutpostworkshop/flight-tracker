@@ -79,7 +79,7 @@ button[data-pos]{padding:.65rem .2rem;color:var(--mint)}progress{width:100%;acce
 #pages button:disabled{opacity:.45}#pages{gap:.25rem;margin:.4rem 0}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#69e6ce" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8"/><path d="M16 16L26 6"/></svg>
-<h1>Flight Tracker</h1><span>v1.1.0</span></header>
+<h1>Flight Tracker</h1><span>v1.1.1</span></header>
 <nav><button aria-pressed="true" id="settingsTab">Settings</button><button aria-pressed="false" id="firmwareTab">Firmware</button></nav>
 <form id="setup" method="post" action="/save" autocomplete="off">
 <input type="hidden" name="token" value="@token">

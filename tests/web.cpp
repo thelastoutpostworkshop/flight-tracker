@@ -48,6 +48,7 @@ void testWeb() {
     View v;
     Traffic scan;
     v.traffic=&scan;
+    v.preciseNM=18.75f;
     v.total=scan.count=maxPlanes;
     for (int i=0;i<maxPlanes;i++) {
       v.visible[i]=i;
@@ -64,7 +65,7 @@ void testWeb() {
     assert(snapshot(buffer.size()));
     JsonDocument live;
     assert(!deserializeJson(live,buffer.data()));
-    assert(live["planes"].size()==maxPlanes);
+    assert(live["planes"].size()==maxPlanes && live["range"]==18.75f);
     assert(live["planes"][63][1]=="A\\\"<TEST>" && live["planes"][0][6].isNull());
     assert(live["planes"][0].size()==11 && live["expires"]==350);
     assert(!strstr(buffer.data(),"42.124") && !strstr(buffer.data(),"-73.414"));

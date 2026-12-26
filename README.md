@@ -53,7 +53,8 @@ Tap the location in the top-left corner of **Radar** or open **More → Airports
 ![Radar with sample flights around YUL](docs/radar.png)
 
 - Tap **Map** to show the area around Montréal, Québec City, Toronto Pearson, London Heathrow or New York JFK. Other areas use the compass. The small target is your tracking point.
-- Tap **25 NM** to cycle through 10, 25 and 50 nautical miles. Tap **Full** for a larger view. Drag the map to pan or pinch to change range.
+- Tap **Full** to enlarge the map. Put two fingers around the area you want to see. Spread them to zoom in or pinch them together to zoom out. The point between your fingers stays in place until you reach a map edge. Drag with one finger to pan.
+- Pinching lets you stop anywhere between 10 and 50 nautical miles. Tap the range button to cycle through **10, 25 and 50 NM**. After a restart the tracker uses the closest preset on the zoom scale.
 - Select a plane and tap **Follow** to keep it centered. Tap **Center** to return to the current tracking point. Tap **Fit off** to adjust the range automatically. Tap **Auto off** to cycle through aircraft every 10, 20 or 30 seconds. Cycling pauses while following a plane.
 - Teal aircraft are below 10,000 ft, blue aircraft are between 10,000 and 25,000 ft, and violet aircraft are higher. Gray means altitude is unknown. Zoom in to see a gold dotted line projecting one minute of travel when estimated motion is enabled and the selected aircraft has recent speed and heading data.
 - **LIVE** shows how long ago the last update arrived. **EST** means the tracker can move aircraft between reports. Estimates stop after 20 seconds. If the feed stops updating, old traffic disappears after 90 seconds.

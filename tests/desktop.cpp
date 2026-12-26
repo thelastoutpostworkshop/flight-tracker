@@ -75,11 +75,67 @@ bool touchSuite() {
     if (!strcmp(code,"ZZZZ")) assert(probe.failures && probe.airportIndex<0);
     else assert(!probe.failures && probe.returnedHome && probe.airportIndex>=0 && probe.mapped==expected);
   }
+  TouchTest zoom;
+  zoom.zoom(scratch);
+  if (zoom.failures) {
+    std::fprintf(stderr,"FAIL: zoom check #%d, %d failures out of %d checks\n",zoom.first,zoom.failures,zoom.checks);
+    return false;
+  }
+  std::printf("PASS: %d zoom checks, %d frames, %d px max anchor error\n",zoom.checks,zoom.renders,zoom.anchorError);
   TouchTest wrongMap;
   wrongMap.airport(scratch,"CYQB",false);
   assert(wrongMap.failures==1 && wrongMap.mapped);
   std::puts("PASS: serial airport probes, home, atlas, compass and invalid code");
   return true;
+}
+
+void zoomTransitions() {
+  View v;
+  v.page=Page::Full;
+  v.options.map=true;
+  v.setPan(30,-20);
+  // Timing across the millis() rollover, then a reversal before completion.
+  constexpr uint32_t start=UINT32_MAX-100u;
+  v.advance(start);
+  v.nextZoom();
+  assert(v.zoom()==2 && v.range()==25);
+  assert(v.advance(start+150u));
+  float midpoint=v.range();
+  assert(midpoint>35 && midpoint<36);
+  assert(abs(v.panX*midpoint-30*25)<25 && abs(v.panY*midpoint+20*25)<25);
+  v.nextZoom();
+  assert(v.zoom()==0 && v.range()==midpoint);
+  v.advance(start+200u);
+  assert(v.range()<midpoint && v.range()>10);
+  v.advance(start+700u);
+  assert(v.range()==10 && !v.zoomFrom && !v.advance(start+701u));
+
+  // The same timing applies on an empty radar and with an offline feed.
+  v.home();
+  v.page=Page::Radar;
+  v.status="Wi-Fi offline";
+  v.nextZoom();
+  assert(v.advance(start+851u) && v.range()>10 && v.range()<25);
+  assert(v.advance(start+1200u) && v.range()==25);
+
+  // A large zoom while following an aircraft must not start following
+  // an unrelated contact when the selected plane passes out of range.
+  v.status=nullptr;
+  v.page=Page::Full;
+  Traffic scan;
+  makeDemo(scan,0);
+  v.update(scan);
+  v.selected=1;
+  v.follow=true;
+  v.changeZoom(0);
+  v.advance(start+1600u);
+  assert(v.range()==10 && v.count()==1 && !v.follow);
+  v.follow=true;
+  v.changeZoom(1);
+  v.advance(start+1700u);
+  int x,y;
+  v.position(0,x,y);
+  assert(v.follow && x==v.cx() && y==v.cy());
 }
 
 void filtersAndSelection() {
@@ -113,6 +169,7 @@ void filtersAndSelection() {
   assert(v.page==Page::Flights);
   v.tap(42,250);
   v.tap(126,202); // 50 to 10 NM
+  v.advance(v.now+500);
   assert(v.count()==4 && v.pageStart==0);
 
   v.selected=2;
@@ -303,6 +360,7 @@ int main(int argc, char** argv) {
   testSerial();
   geometry();
   filtersAndSelection();
+  zoomTransitions();
   motion();
   clockAndControls();
   sightings();

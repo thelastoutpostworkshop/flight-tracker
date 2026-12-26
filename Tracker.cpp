@@ -29,7 +29,7 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 namespace tracker {
 namespace {
-constexpr char version[] = "1.1.0";
+constexpr char version[] = "1.1.1";
 constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3

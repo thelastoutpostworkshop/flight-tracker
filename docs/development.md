@@ -56,6 +56,7 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | Name | Example parameters | Checks |
 | --- | --- | --- |
 | `touch` | `{}` | Touchscreen navigation, including selecting YQB, opening its map and returning home |
+| `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
 | `airport` | `{"code":"CYQB","map":true}` | Types an IATA or ICAO code on the on-screen keyboard, confirms the selection, places a synthetic plane one nautical mile north, checks map coverage at 25 NM and returns home |
 | `airport` | `{"code":"SYD","map":false}` | Checks the same flow in a compass-only area. Omit `map` to report coverage without asserting it |
 | `health` | `{}` | Reads the actual controller and startup check results, clock, feed state, visible count, uptime, heap and PSRAM |
@@ -66,6 +67,7 @@ Example input for the suite's `tests` field
 ```json
 [
   {"name":"touch","params":{}},
+  {"name":"zoom","params":{}},
   {"name":"airport","params":{"code":"CYQB","map":true}},
   {"name":"health","params":{}}
 ]
@@ -80,6 +82,12 @@ A physical acceptance check should include finger alignment in the corners, simu
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+
+## v1.1.1 verification record
+
+Maker Workshop installed build `962abade4` on a JC4827W543C over USB with the existing dual-slot layout. The board detected the GT911, restored five sightings and resumed live tracking. The `zoom` command passed 66 checks across 20 rendered frames. The map anchor drifted by at most one pixel in the simulated pinch. Timed draws averaged 49.3 ms and peaked at 66.0 ms. These are framebuffer timings before transfer to the physical display. The `touch` command passed 823 checks, the CYQB airport test passed 43 checks and `health` confirmed a live feed.
+
+The host checks cover an interrupted range change, a 32-bit timer rollover, fractional distances in the phone radar and panning to all four corners at four scales in each of the five map regions. All 40 reference screens matched. Physical finger movement and perceived smoothness still need hands-on evaluation.
 
 ## v1.1.0 verification record
 

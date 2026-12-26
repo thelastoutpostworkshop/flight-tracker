@@ -24,7 +24,19 @@ void testMap() {
       for (int y=0; y<272; ++y) for (int x=0; x<480; ++x)
         assert((pixels[y*480+x]!=guard)==(x>=36 && x<268 && y>=20 && y<245));
     }
+    // A large pan at a wider range must keep the atlas in view. Check
+    // the four corners at both fractional and wide preset scales.
+    for (float nm:{12.5f,31.7f,46.9f,50.f}) for (int dx:{-200,200}) for (int dy:{-110,110}) {
+      int x=dx,y=dy;
+      float scale=117.f/nm;
+      limitMapPan(site,scale,x,y);
+      assert(abs(x)<=abs(dx) && abs(y)<=abs(dy));
+      assert(drawMap(pixels,site,240+x,136+y,scale,0,0,480,272,false));
+    }
   }
+  int x=50,y=-28;
+  limitMapPan({0,0},117.f/50,x,y);
+  assert(x==50 && y==-28);
   std::fill_n(pixels,480*272,guard);
   assert(!drawMap(pixels,{0,0},240,136,3,0,0,480,272,true));
   assert(!drawMap(pixels,sites[0],240,136,0,0,0,480,272,true));
