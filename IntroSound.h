@@ -2,12 +2,13 @@
 #include <cstdint>
 
 namespace tracker {
-// Level 5 preserves the existing flight-alert gain. Finer steps near mute
-// make the quiet end useful. Sunrise has substantially higher source peaks.
+// Keep the quiet half and the alert levels unchanged. Above 50%, Sunrise
+// rises by ~4.6 dB per step, peaking at -1.17 dBFS at full volume.
 inline int16_t speakerSample(int16_t sample,uint8_t volume,bool intro) {
-  constexpr int gain[]={0,160,270,445,690,1024,1380,1800,2300,2920,3640};
+  constexpr int alertGain[]={0,160,270,445,690,1024,1380,1800,2300,2920,3640};
+  constexpr int introGain[]={0,160,270,445,690,1024,1741,2961,5035,8562,14560};
   if (volume>10) return 0;
-  int value=int(sample)*gain[volume]/(intro ? 12288 : 1024);
+  int value=int(sample)*(intro ? introGain[volume] : alertGain[volume])/(intro ? 12288 : 1024);
   return int16_t(value<-32768 ? -32768 : value>32767 ? 32767 : value);
 }
 
