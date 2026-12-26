@@ -25,6 +25,104 @@ bool change(char (&slots)[Favorites::capacity][N], const char* id) {
 }
 } // namespace
 
+bool Book::watches(const Aircraft& a) const {
+  return watch[0] && !strcmp(watch,a.type);
+}
+bool Book::toggleWatch(const Aircraft& a) {
+  if (!a.type[0] || strspn(a.type,"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")!=strlen(a.type))
+    return false;
+  if (watches(a)) watch[0]=0;
+  else strcpy(watch,a.type);
+  return true;
+}
+
+void Collection::count(const char* code,bool op,int day) {
+  if (!*code || strlen(code)>=sizeof(Tally::code) || day<0) return;
+  Tally* empty=nullptr;
+  for (auto& item:codes) {
+    if (!item.code[0]) { if (!empty) empty=&item; continue; }
+    if (item.airline==op && !strcmp(item.code,code)) {
+      ++item.totals[day%30];
+      return;
+    }
+  }
+  if (!empty) return;
+  strcpy(empty->code,code);
+  empty->airline=op;
+  empty->totals[day%30]=1;
+}
+
+void Book::prune(int days) {
+  if (day<0) return;
+  int retained=0;
+  for (int i=0;i<used;++i)
+    if (records[i].day<=day && day-records[i].day<days) {
+      if (retained!=i) records[retained]=records[i];
+      ++retained;
+    }
+  used=retained;
+  for (int i=0;i<30;++i) {
+    auto& log=collection.dates[i];
+    if (log.day<0 || (log.day<=day && day-log.day<days)) continue;
+    log=Daily{};
+    for (auto& item:collection.codes) item.totals[i]=0;
+  }
+  for (auto& item:collection.codes) {
+    if (!item.code[0]) continue;
+    bool any=false;
+    for (int value:item.totals) any|=value!=0;
+    if (!any) item=Tally{};
+  }
+}
+
+Stats Book::stats(int days) const {
+  Stats s;
+  if (day<0 || days<1) return s;
+  bool include[30]{};
+  for (int i=0;i<30;++i) {
+    const auto& log=collection.dates[i];
+    if (log.day<0 || log.day>day || day-log.day>=days) continue;
+    include[i]=true;
+    s.unique+=log.unique;
+    s.passes+=log.passes;
+    s.peak=std::max(s.peak,log.peak);
+    s.closest=std::min(s.closest,log.closest);
+    s.unusual+=log.unusual;
+  }
+  for (const auto& item:collection.codes) {
+    if (!item.code[0]) continue;
+    int count=0;
+    for (int i=0;i<30;++i) if (include[i]) count+=item.totals[i];
+    if (!count) continue;
+    if (item.airline) ++s.operators; else ++s.types;
+    auto* top=item.airline ? s.topAirlines : s.topTypes;
+    for (int i=0;i<3;++i) {
+      if (count<top[i].count || (count==top[i].count && strcmp(item.code,top[i].code)>=0)) continue;
+      for (int j=2;j>i;--j) top[j]=top[j-1];
+      strcpy(top[i].code,item.code);
+      top[i].count=count;
+      break;
+    }
+  }
+  for (int step:{1,5,10,25,50,75,100,150,200,250,300,400,500}) {
+    if (s.types<step) { s.next=step; break; }
+    s.milestone=step;
+  }
+  return s;
+}
+
+Rank Book::typeAt(int index) const {
+  Rank result;
+  if (index<0) return result;
+  for (const auto& item:collection.codes) {
+    if (!item.code[0] || item.airline || index--!=0) continue;
+    strcpy(result.code,item.code);
+    for (auto total:item.totals) result.count+=total;
+    break;
+  }
+  return result;
+}
+
 bool Favorites::valid() const {
   for (auto& id:planes) if (!memchr(id,0,sizeof id)) return false;
   for (auto& id:airlines) if (!memchr(id,0,sizeof id)) return false;
@@ -70,12 +168,17 @@ int Book::listSize(int tab) const {
 
 bool Book::observe(View& view) {
   if (!view.traffic) return false;
-  int today=view.utc ? (int64_t(view.utc)+view.options.utcOffset*3600)/86400 : 0;
+  int today=view.utc ? (int64_t(view.utc)+view.offset()*3600)/86400 : 0;
+  bool pruneNow=day!=today || view.options.retention!=retention;
   if (day!=today) {
     day=today;
     unique=peak=passes=unusual=0;
     closest=INFINITY;
     std::fill_n(identifiers,maxDaily,0u);
+  }
+  if (pruneNow) {
+    retention=view.options.retention;
+    prune(historyDays[retention%4]);
   }
   auto& t=*view.traffic;
   peak=std::max(peak,t.count);
@@ -99,7 +202,7 @@ bool Book::observe(View& view) {
     Sighting s=prev ? *prev : Sighting{};
     if (!prev && used<capacity) ++used;
     if (pos) memmove(records+1,records,pos*sizeof(Sighting));
-    bool gap=!prev || view.now-s.timeMs>90000;
+    bool gap=!prev || (s.count ? view.now-s.timeMs>90000 : view.utc-s.seenAt>90);
     if (gap || hypotf(a.east-s.last.east,a.north-s.last.north)>12) s.count=0;
     if (!s.count || view.now-s.pointTime>=(view.demo ? 4000u : 9000u)) {
       if (s.count==12) {
@@ -112,6 +215,7 @@ bool Book::observe(View& view) {
     bool nearNow=a.distance<=2 && (gap || !s.nearby);
     s.nearby=a.distance<=2 || (!gap && s.nearby && a.distance<=2.5f);
     s.last=a;
+    s.day=today;
     s.seenAt=view.utc;
     s.timeMs=view.now;
     records[0]=s;
@@ -119,13 +223,21 @@ bool Book::observe(View& view) {
     closest=std::min(closest,a.distance);
     bool rare=first && special(a);
     if (rare) ++unusual;
-    int p=nearNow ? 3 : gap && (favorites.has(a)||favorites.has(a,true)) ? 2 : rare ? 1 : 0;
+    if (first) {
+      collection.count(a.type,false,today);
+      char code[4];
+      if (operatorCode(a,code)) collection.count(code,true,today);
+    }
+    int p=gap && watches(a) ? 4 : nearNow ? 3 :
+          gap && (favorites.has(a)||favorites.has(a,true)) ? 2 : rare ? 1 : 0;
     if (p && p>=priority && a.seen<=20) {
       priority=p;
-      event=p==3 ? "Overhead" : p==2 ? "Favorite" : "Special";
+      event=p==4 ? watch : p==3 ? (view.options.french ? "Survol" : "Overhead") :
+            p==2 ? (view.options.french ? "Favori" : "Favorite") : "Special";
       call=a.callsign;
     }
   }
+  collection.dates[today%30]={today,unique,peak,passes,unusual,closest};
   if (!priority || !view.options.alerts || view.sleeping ||
       (alerted && view.now-lastAlert<15000)) return false;
   char message[32];

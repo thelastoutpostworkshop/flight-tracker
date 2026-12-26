@@ -15,6 +15,7 @@ void testMap();
 void testInfo();
 void testWeb();
 void stress();
+void testJournal();
 
 namespace {
 Aircraft contact(unsigned id, double lat, double lon = 0, float seen = 0) {
@@ -94,7 +95,8 @@ void filtersAndSelection() {
   assert(v.page==Page::Detail && !v.history && !v.lost);
   v.tap(40,22);
   assert(v.page==Page::Flights);
-  v.tap(238,250); // 50 to 10 NM
+  v.tap(42,250);
+  v.tap(126,202); // 50 to 10 NM
   assert(v.count()==4 && v.pageStart==0);
 
   v.selected=2;
@@ -150,6 +152,9 @@ void motion() {
 
 void clockAndControls() {
   View v;
+  // UTC timestamps immediately before and after the 2026 clock changes.
+  assert(v.localOffset(1772953199)==-5 && v.localOffset(1772953200)==-4);
+  assert(v.localOffset(1793512799)==-4 && v.localOffset(1793512800)==-5);
   v.options.theme=2;
   v.options.sleep=3;
   v.utc=3*3600; // 22:00 local
@@ -190,6 +195,7 @@ void sightings() {
   Book b;
   View v;
   v.book=&b;
+  v.options.retention=3;
   v.utc=86400*10+5*3600; // Local midnight
   Traffic scan;
   auto observe = [&](Aircraft a,uint32_t elapsed) {
@@ -223,7 +229,7 @@ void sightings() {
   v.utc=86400*11+5*3600-1;
   observe(contact(2,.1),1000);
   assert(b.unique==1 && b.passes==0 && b.unusual==0 && b.used==Book::capacity);
-  v.tap(340,248);
+  v.tap(227,248);
   v.tap(428,204);
   assert(v.logStart==3);
   v.tap(47,204);
@@ -270,6 +276,7 @@ int main(int argc, char** argv) {
   testInfo();
   testWeb();
   testMap();
+  testJournal();
   static uint16_t cache[width*height];
   cacheMap(cache);
   if (!touchSuite()) return 1;
@@ -311,6 +318,20 @@ int main(int argc, char** argv) {
   render(argv[1], "log", v);
   v.page = Page::Settings;
   render(argv[1], "settings", v);
+  v.page=Page::Stats;
+  render(argv[1],"stats",v);
+  v.statsTab=3;
+  render(argv[1],"types",v);
+  v.page=Page::Ambient;
+  render(argv[1],"ambient",v);
+  v.page=Page::Slides;
+  render(argv[1],"slides",v);
+  v.page=Page::Extras;
+  render(argv[1],"extras",v);
+  v.options.french=true;
+  render(argv[1],"extras-fr",v);
+  v.page=Page::Radar;
+  render(argv[1],"radar-fr",v);
   v.page = Page::Setup;
   render(argv[1], "setup", v);
   std::puts("PASS: feed, aircraft, routes, web guards, maps, filters, motion, trails, clock, log and rendering");

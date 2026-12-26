@@ -13,7 +13,7 @@ for face, size, suffix in (("caption", 12, ""), ("body", 14, "-Bold"),
     font = ImageFont.truetype(str(source / f"DejaVuSans{suffix}.ttf"), size,
                               layout_engine=ImageFont.Layout.BASIC)
     lines.append(f"constexpr Glyph {face}[] = {{")
-    for code in range(32, 127):
+    for code in [*range(32, 127), *map(ord, "àâçèéêëîïôùûüÉÀÇ")]:
         mask, (x, y) = font.getmask2(chr(code), mode="L", anchor="ls")
         w, h = mask.size
         lines.append("  {%d,%d,%d,%d,%d,%d}," % (len(data), x, y, w, h, round(font.getlength(chr(code)))))

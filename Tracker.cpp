@@ -3,6 +3,7 @@
 #include "Portal.h"
 #include "Screen.h"
 #include "Book.h"
+#include "Journal.h"
 #include "Speaker.h"
 #include "Routes.h"
 #include "WebGuard.h"
@@ -21,7 +22,7 @@
 
 namespace tracker {
 namespace {
-constexpr char version[] = "0.8.0";
+constexpr char version[] = "0.9.0";
 constexpr uint32_t pollMs = 15000, setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
@@ -44,6 +45,11 @@ uint32_t changedAt=0;
 void loadBook() {
   if (void* storage=ps_malloc(sizeof(Book))) {
     ui.book=new(storage) Book;
+    strcpy(ui.book->watch,ui.options.watch);
+    if (configured) {
+      ui.storage=journal::begin(*ui.book,ui.options.retention);
+      Serial.printf("[journal] %s restored=%d\n",ui.storage?"ready":"RAM only",ui.book->used);
+    }
     auto& favorites=ui.book->favorites;
     Preferences p;
     if (p.begin("flight-tracker",true) && p.getBytesLength("favorites")==sizeof favorites) {
@@ -115,6 +121,7 @@ void publish() {
   spare = previous;
   if (ui.book) {
     bool alert=ui.book->observe(ui);
+    if (configured) journal::tick(*ui.book,ui.options.retention,ui.now);
     if (alert && ui.options.sound && !ui.demo && !chirp()) ui.announce("Speaker unavailable");
     if (ui.logStart>=ui.book->listSize(ui.logTab)) ui.logStart=0;
   }
@@ -295,7 +302,7 @@ void display(uint32_t now) {
     const char* wait = setupFailed ? "Could not start Wi-Fi" : "Starting setup...";
     drawSetup(pixels,setupOpen ? portal::name() : nullptr,setupOpen ? portal::password() : wait,
               now-setupStart<setupMs ? int((setupMs-(now-setupStart)+999)/1000) : 0,
-              portal::progress(),portal::error());
+              portal::progress(),portal::error(),ui.options.french);
   } else draw(pixels,ui);
   lcd.draw16bitRGBBitmap(0,0,pixels,width,height);
   ++frames;
@@ -381,7 +388,10 @@ void begin() {
 void tick() {
   if (!pixels) { Serial.println("[boot] Check LCD and PSRAM profile"); delay(3000); return; }
   if (portal::restarting()) {
-    if (portal::tick()) ESP.restart();
+    if (portal::tick()) {
+      if (configured && ui.book) journal::flush(*ui.book);
+      ESP.restart();
+    }
     delay(3);
     return;
   }
@@ -396,6 +406,8 @@ void tick() {
     Action action=pollTouch();
     if (action!=Action::None) { ++taps; needsDraw=true; }
     if (action==Action::Save || action==Action::Preview) {
+      if (configured && ui.book && ui.book->retention!=ui.options.retention)
+        journal::tick(*ui.book,ui.options.retention,now);
       optionsDirty=true;
       changedAt=now;
       if (action==Action::Preview && !chirp()) ui.announce("Speaker unavailable");
@@ -436,7 +448,11 @@ void tick() {
       publish();
       lastDemo=now;
     }
-  } else live(now);
+  } else {
+    live(now);
+    journal::poll();
+    ui.storage=journal::ready();
+  }
   bool moving=ui.page==Page::Full || ui.page==Page::Radar;
   uint32_t period=moving && !ui.demo && !ui.status && ui.options.estimate && ui.count() ? 95:1000;
   if (!ui.sleeping && (needsDraw || now-lastDraw>=period)) display(now);

@@ -54,15 +54,28 @@ void pixel(int x, int y, Color c, int a = 15) {
   p = (r<<11) | (g<<5) | b;
 }
 
+bool french=false;
+const char* tr(const char* en,const char* fr) { return french ? fr:en; }
+
+int glyph(const char*& s) {
+  unsigned char c=*s;
+  if (c>=32 && c<=126) return c-32;
+  if (c==0xc3 && s[1]) {
+    // Match the supplemental characters in tools/fonts.py.
+    const char* table="àâçèéêëîïôùûüÉÀÇ";
+    for (int i=0;table[i];i+=2) if (s[1]==table[i+1]) { ++s; return 95+i/2; }
+  }
+  return 31;
+}
 int sizeOf(const Glyph* font, const char* s) {
   int length = 0;
-  for (; *s; ++s) length += font[*s >= 32 && *s <= 126 ? *s-32 : 31].step;
+  for (; *s; ++s) length += font[glyph(s)].step;
   return length;
 }
 
 int text(int x, int baseline, const Glyph* font, const char* s, Color c) {
   for (; *s; ++s) {
-    auto& g = font[*s >= 32 && *s <= 126 ? *s-32 : 31];
+    auto& g = font[glyph(s)];
     int i = 0;
     for (int y = 0; y < g.h; ++y) {
       for (int u = 0; u < g.w; ++u, ++i) {
@@ -146,13 +159,10 @@ void button(int x,int y,int w,int h,const char* s,Color c) {
 }
 
 void navigation(const View& v) {
-  char range[14];
-  snprintf(range,sizeof range,"%d %s",v.options.metric ? int(round(v.range()*1.852)) : v.range(),
-           v.options.metric ? "km":"NM");
-  const char* items[]={"Radar","Nearby",range,"Log","More"};
+  const char* items[]={"Radar",tr("Nearby","Proches"),tr("Spotter","Journal"),"Stats",tr("More","Plus")};
   for (int i=0;i<5;++i) {
-    bool on=(i==0 && v.page==Page::Radar) || (i==1 && v.page==Page::Flights) ||
-            (i==3 && v.page==Page::Log);
+    bool on=(i==0 && v.page==Page::Radar) || (i==1 && (v.page==Page::Flights || v.page==Page::Overhead)) ||
+            (i==2 && v.page==Page::Log) || (i==3 && v.page==Page::Stats);
     int x=i*96;
     box(x,navTop,96,47,on ? active:bar);
     box(x,navTop,96,on ? 3:1,on ? aqua:line);
@@ -172,7 +182,7 @@ void navigation(const View& v) {
     } else if (i==3) {
       ring(cx,cy,8,c); box(cx,cy-5,1,6,c); box(cx,cy,5,1,c);
     } else for (int j=-7;j<=7;j+=7) box(cx+j-1,cy-1,3,3,c);
-    text(x+32,254,body,items[i],c);
+    text(x+31,254,sizeOf(body,items[i])>62?caption:body,items[i],c);
   }
 }
 
@@ -228,8 +238,8 @@ void scope(const View& v) {
   if (!full) {
     text(8,17,body,v.label,ink);
     if (!mapped) {
-      center(11,y+4,caption,"W",dim);
-      center(218,y+4,caption,"E",dim);
+      center(11,y+4,caption,tr("W","O"),dim);
+      center(218,y+4,caption,tr("E","E"),dim);
       center(x,220,caption,"S",dim);
     }
   }
@@ -267,7 +277,7 @@ void scope(const View& v) {
     occupied[used++]={145,232,190,40};
   } else {
     occupied[used++]={0,0,90,22};
-    occupied[used++]={0,184,75,41};
+    occupied[used++]={0,184,177,41};
     occupied[used++]={176,184,56,41};
   }
   for (int j=n-1;j>=0;--j) {
@@ -329,30 +339,34 @@ void scope(const View& v) {
     for (int k=0;k<used;++k) if (area.overlaps(occupied[k])) { clear=false; break; }
     if (clear) text(p.x,p.y,caption,p.s,p.c);
   }
-  const char* layer=!v.options.map?"Map":mapped?"Radar":"No map";
+  const char* layer=!v.options.map?tr("Map","Carte"):mapped?"Radar":tr("No map","Hors carte");
   if (full) {
     if (mapped) { box(5,44,88,59,bar); box(379,44,96,63,bar); }
-    button(5,5,88,38,"< Back",ink);
+    button(5,5,88,38,tr("< Back","< Retour"),ink);
     char s[25];
     snprintf(s,sizeof s,"%d %s",v.options.metric?int(round(v.range()*1.852)):v.range(),v.options.metric?"km":"NM");
     button(387,5,88,38,s,blue);
-    button(5,110,88,36,v.follow || v.panX || v.panY ? "Center":"Follow",v.follow?gold:aqua);
-    button(387,110,88,36,v.options.autoZoom?"Fit on":"Fit off",v.options.autoZoom?gold:blue);
+    button(5,110,88,36,v.follow || v.panX || v.panY ? tr("Center","Centrer"):tr("Follow","Suivre"),v.follow?gold:aqua);
+    button(387,110,88,36,v.options.autoZoom?tr("Fit on","Ajusté"):tr("Fit off","Ajuster"),v.options.autoZoom?gold:blue);
     button(5,226,94,40,layer,aqua);
     if (v.options.cycle) snprintf(s,sizeof s,"Auto %ds",10*v.options.cycle);
-    else strcpy(s,"Auto off");
+    else strcpy(s,tr("Auto off","Manuel"));
     button(381,226,94,40,s,aqua);
     text(12,62,body,v.label,ink);
-    text(12,80,caption,v.demo?"DEMO":v.status?"OFFLINE":v.options.estimate?"LIVE + EST":"LIVE",v.demo || v.status?gold:aqua);
+    text(12,80,caption,v.demo?"DEMO":v.status?tr("OFFLINE","HORS LIGNE"):v.options.estimate?tr("LIVE + EST","DIRECT + EST"):tr("LIVE","DIRECT"),v.demo || v.status?gold:aqua);
     text(12,97,caption,"adsb.fi",dim);
     text(388,64,caption,v.options.metric?"< 3048 m":"< 10k ft",aqua);
     text(388,82,caption,v.options.metric?"3048-7620 m":"10-25k ft",blue);
     text(388,100,caption,v.options.metric?"> 7620 m":"> 25k ft",violet);
     if (n) button(149,234,182,36,v.at(v.selected).callsign,gold);
-    else center(240,154,body,"No matching flights",ink);
+    else center(240,154,body,tr("No matching flights","Aucun vol correspondant"),ink);
   } else {
     button(4,189,69,32,layer,aqua);
-    button(181,189,46,32,"Full",aqua);
+    char range[14];
+    snprintf(range,sizeof range,"%d %s",v.options.metric ? int(round(v.range()*1.852)) : v.range(),
+             v.options.metric ? "km":"NM");
+    button(77,189,98,32,range,blue);
+    button(179,189,50,32,tr("Full","Plein"),aqua);
   }
 }
 
@@ -367,14 +381,23 @@ void field(int x, int y, const char* name, float number, const char* units,
 
 void status(const View& v, int x) {
   char age[28];
-  snprintf(age,sizeof age,"LIVE %lus%s",(unsigned long)v.age,
+  snprintf(age,sizeof age,tr("LIVE %lus%s","DIRECT %lus%s"),(unsigned long)v.age,
            v.options.estimate && v.count() && v.estimated(v.at(v.selected))?" + EST":"");
   const char* s=v.demo?"DEMO":v.status?v.status:age;
+  if (french && v.status) {
+    if (!strcmp(s,"Wi-Fi offline")) s="Wi-Fi hors ligne";
+    else if (!strcmp(s,"Joining Wi-Fi")) s="Connexion Wi-Fi";
+    else if (!strcmp(s,"Syncing clock")) s="Réglage de l'heure";
+    else if (!strcmp(s,"Loading flights")) s="Chargement";
+    else if (!strcmp(s,"Feed expired")) s="Données expirées";
+    else if (!strcmp(s,"Stale data")) s="Données anciennes";
+    else if (!strcmp(s,"Waiting for feed")) s="En attente";
+  }
   Color c=v.demo || v.status ? gold : aqua;
   box(x,13,6,6,c);
   text(x+12,21,sizeOf(body,s)>180 ? caption : body,s,c);
   if (v.page==Page::Radar) {
-    if (v.demo) text(x+69,21,caption,"More > Wi-Fi",dim);
+    if (v.demo) text(x+69,21,caption,tr("More > Wi-Fi","Plus > Wi-Fi"),dim);
     else if (!v.status) text(419,21,caption,"adsb.fi",dim);
   }
 }
@@ -384,9 +407,9 @@ void details(const View& v) {
   status(v,248);
   int n=v.count();
   if (!n) {
-    center(356,96,metric,v.status?"Waiting for data":"No aircraft",ink);
-    center(356,126,body,v.status?"More > Wi-Fi":v.options.category?"Nearby > category":v.options.altitude?"Check altitude filter":
-           v.range()==50?"Next update soon":"Try a wider range",dim);
+    center(356,96,metric,v.status?tr("Waiting for data","En attente"):tr("No aircraft","Aucun avion"),ink);
+    center(356,126,body,v.status?tr("More > Wi-Fi","Plus > Wi-Fi"):v.options.category?tr("Nearby > category","Proches > filtre"):v.options.altitude?tr("Check altitude filter","Vérifier le filtre"):
+           v.range()==50?tr("Next update soon","Actualisation en cours"):tr("Try a wider range","Augmenter la portée"),dim);
     return;
   }
   auto& a=v.at(v.selected);
@@ -397,9 +420,9 @@ void details(const View& v) {
   box(248,86,216,1,line);
   bool m=v.options.metric;
   field(248,103,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
-  field(370,103,"Speed",a.speed*(m?1.852f:1.f),m?"km/h":"kt");
+  field(370,103,tr("Speed","Vitesse"),a.speed*(m?1.852f:1.f),m?"km/h":"kt");
   field(248,151,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
-  field(370,151,"Track",a.track,"deg");
+  field(370,151,tr("Track","Cap"),a.track,"deg");
   if (std::isfinite(a.rate) && fabsf(a.rate)>=100) {
     int d=a.rate>0?-1:1;
     box(308,94,2,10,aqua);
@@ -407,8 +430,13 @@ void details(const View& v) {
   }
   box(232,181,248,44,bar);
   arrow(273,203,-1,ink); arrow(438,203,1,ink);
-  snprintf(name,sizeof name,"Details  %d/%d",v.selected+1,n);
+  snprintf(name,sizeof name,tr("Details  %d/%d","Détails  %d/%d"),v.selected+1,n);
   center(356,208,caption,name,aqua);
+}
+
+const char* kindName(Category value) {
+  const char* names[]={"Tous","Commercial","Fret","Privé","Hélicoptère","Autre"};
+  return french?names[int(value)]:categoryName(value);
 }
 
 void flights(const View& v) {
@@ -418,7 +446,7 @@ void flights(const View& v) {
   text(310,20,caption,m?"SPD  km/h":"SPD  kt",dim);
   text(398,20,caption,m?"DIST  km":"DIST  NM",dim);
   int n=v.count();
-  if (!n) center(240,121,metric,v.status?"Waiting for data":"No aircraft in range",ink);
+  if (!n) center(240,121,metric,v.status?tr("Waiting for data","En attente"):tr("No aircraft in range","Aucun avion en vue"),ink);
   for (int j=0; j<rowsPerPage && j+v.pageStart<n; ++j) {
     int index=v.pageStart+j, y=rowTop+rowHeight*j;
     auto& a=v.at(index);
@@ -436,10 +464,10 @@ void flights(const View& v) {
     }
     arrow(466,y+19,1,aqua);
   }
-  button(88,186,151,38,"Overhead",aqua);
-  button(240,186,148,38,categoryName(Category(v.options.category)),v.options.category?gold:blue);
-  if (v.pageStart) { arrow(18,205,-1,aqua); text(33,210,body,"Prev",aqua); }
-  if (v.pageStart+rowsPerPage<n) { arrow(463,205,1,aqua); text(402,210,body,"Next",aqua); }
+  button(88,186,151,38,tr("Overhead","Survol"),aqua);
+  button(240,186,148,38,kindName(Category(v.options.category)),v.options.category?gold:blue);
+  if (v.pageStart) { arrow(18,205,-1,aqua); text(33,210,body,tr("Prev","Préc."),aqua); }
+  if (v.pageStart+rowsPerPage<n) { arrow(463,205,1,aqua); text(402,210,body,tr("Next","Suiv."),aqua); }
 }
 
 void silhouette(Shape kind,int x,int y,Color c) {
@@ -471,46 +499,46 @@ void prediction(const View& v,const Aircraft& a,int y,bool past) {
   auto p=approach(a,v.age);
   bool m=v.options.metric;
   box(13,y,454,59,panel);
-  field(24,y+20,"Bearing",p.bearing,"deg");
+  field(24,y+20,tr("Bearing","Azimut"),p.bearing,"deg");
   bool future=!v.status && !past && std::isfinite(p.seconds);
   if (!future) {
-    text(170,y+34,body,"No upcoming pass estimate",dim);
+    text(170,y+34,body,tr("No upcoming pass estimate","Aucun passage prévu"),dim);
     return;
   }
-  field(145,y+20,"Est. closest",p.miss*(m?1.852f:1.f),m?"km":"NM",true);
+  field(145,y+20,tr("Est. closest","Min. prévu"),p.miss*(m?1.852f:1.f),m?"km":"NM",true);
   char eta[24];
   int seconds=lroundf(p.seconds);
   snprintf(eta,sizeof eta,"%d:%02d",seconds/60,seconds%60);
-  text(303,y+20,caption,p.miss<=2?"Est. overhead in":"Est. closest in",dim);
+  text(303,y+20,caption,p.miss<=2?tr("Est. overhead in","Survol prévu dans"):tr("Est. closest in","Minimum dans"),dim);
   text(303,y+43,metric,eta,gold);
 }
 void overheadPage(const View& v) {
-  button(0,0,103,41,"< Nearby",aqua);
+  button(0,0,103,41,tr("< Nearby","< Proches"),aqua);
   status(v,277);
   int i=v.overhead();
-  if (i<0) { center(238,129,metric,"No matching aircraft",dim); return; }
+  if (i<0) { center(238,129,metric,tr("No matching aircraft","Aucun avion en vue"),dim); return; }
   auto& a=v.at(i);
   auto p=approach(a,v.age);
   bool m=v.options.metric;
-  const char* title=v.status?"Last contact":a.distance<=2?"Overhead":p.miss<=2?"Next pass":"Nearest";
+  const char* title=v.status?tr("Last contact","Dernier signal"):a.distance<=2?tr("Overhead","Survol"):p.miss<=2?tr("Next pass","Prochain vol"):tr("Nearest","Plus proche");
   center(183,26,body,title,gold);
   text(14,81,sizeOf(hero,a.callsign)>193?metric:hero,a.callsign,ink);
   fit(15,107,177,body,model(a),blue);
   field(212,70,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
   field(346,70,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
   prediction(v,a,128,false);
-  center(240,212,body,"Open aircraft details  >",aqua);
+  center(240,212,body,tr("Open aircraft details  >","Voir la fiche  >"),aqua);
 }
 
 void routeView(const View& v) {
   const auto& r=v.route;
   auto& a=v.detail;
   const char* make=manufacturer(a);
-  const char* info=categoryName(category(a));
+  const char* info=kindName(category(a));
   Movement guess=v.status || v.history || v.lost || v.demo || v.age+a.seen>20 ?
       Movement::Unknown:yulMovement(a);
-  if (guess==Movement::Arrival) info="Likely YUL arrival";
-  if (guess==Movement::Departure) info="Likely YUL departure";
+  if (guess==Movement::Arrival) info=tr("Likely YUL arrival","Arrivée YUL possible");
+  if (guess==Movement::Departure) info=tr("Likely YUL departure","Départ YUL possible");
   fit(15,64,227,body,*make?make:model(a),blue);
   fit(260,64,207,body,info,gold);
   if (*r.from && !v.status && !v.history && !v.lost) {
@@ -523,18 +551,22 @@ void routeView(const View& v) {
     }
     arrow(223,84,1,dim);
   } else {
-    center(240,95,body,v.demo?"Simulated flight":v.history || v.lost || v.status?
-      "No current route":v.routeLabel[0]?v.routeLabel:"Looking up...",dim);
+    center(240,95,body,v.demo?tr("Simulated flight","Vol simulé"):v.history || v.lost || v.status?
+      tr("No current route","Trajet indisponible"):v.routeLabel[0]?v.routeLabel:tr("Looking up...","Recherche..."),dim);
   }
   prediction(v,a,123,v.lost || v.history);
-  center(240,209,body,"<  Aircraft overview",aqua);
+  button(0,184,244,40,tr("<  Aircraft overview","<  Fiche de l'avion"),aqua);
+  char watch[32];
+  bool watching=v.book && v.book->watches(a);
+  snprintf(watch,sizeof watch,watching?tr("Unwatch %s","Retirer %s"):tr("Watch %s","Alerte %s"),a.type);
+  button(246,184,234,40,*a.type?watch:tr("Unknown type","Type inconnu"),watching?gold:*a.type?aqua:dim);
 }
 
 void card(const View& v) {
   auto& a=v.detail;
   bool m=v.options.metric;
-  button(0,0,99,41,"< Back",aqua);
-  button(380,0,100,41,"Locate",aqua);
+  button(0,0,99,41,tr("< Back","< Retour"),aqua);
+  button(380,0,100,41,tr("Locate","Localiser"),aqua);
   center(240,27,metric,a.callsign,gold);
   const char* company=airline(a);
   if (v.insights) routeView(v);
@@ -547,31 +579,31 @@ void card(const View& v) {
       center(38,82,body,code,aqua);
     } else plane(38,77,42,blue,2);
   }
-  fit(73,71,278,body,*company?company:"Operator unknown",ink);
+  fit(73,71,278,body,*company?company:tr("Operator unknown","Exploitant inconnu"),ink);
   fit(73,94,278,body,model(a),dim);
   silhouette(shape(a),412,89,blue);
   char buf[64];
   snprintf(buf,sizeof buf,"%s   /   %s   /   %s",a.type[0]?a.type:"--",a.registration[0]?a.registration:"--",a.hex);
   fit(15,123,325,body,buf,ink);
-  text(15,146,caption,v.history?"History":v.lost?"Last seen":v.demo?"Demo":v.status?"Stale":"Schedule",dim);
-  fit(94,146,224,body,v.history?"Saved observation":v.lost?"No longer in feed":v.demo?"Simulated flight":
-      v.status?"Waiting for feed":v.routeLabel[0]?v.routeLabel:"Looking up...",aqua);
-  if (special(a)) text(379,149,body,"Special",gold);
+  text(15,146,caption,v.history?tr("History","Historique"):v.lost?tr("Last seen","Dernier vol"):v.demo?"Demo":v.status?tr("Stale","Ancien"):tr("Schedule","Trajet"),dim);
+  fit(94,146,224,body,v.history?tr("Saved observation","Vol enregistré"):v.lost?tr("No longer in feed","Signal perdu"):v.demo?tr("Simulated flight","Vol simulé"):
+      v.status?tr("Waiting for feed","En attente"):v.routeLabel[0]?v.routeLabel:tr("Looking up...","Recherche..."),aqua);
+  if (special(a)) text(379,149,body,tr("Special","Spécial"),gold);
   box(14,156,452,1,line);
-  const char* trend=!std::isfinite(a.rate)?"Rate":a.rate>=100?"Climbing":a.rate<=-100?"Descending":"Level";
+  const char* trend=!std::isfinite(a.rate)?tr("Rate","Taux"):a.rate>=100?tr("Climbing","Montée"):a.rate<=-100?tr("Descending","Descente"):tr("Level","Stable");
   field(15,177,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
-  field(133,177,"Speed",a.speed*(m?1.852f:1.f),m?"km/h":"kt");
+  field(133,177,tr("Speed","Vitesse"),a.speed*(m?1.852f:1.f),m?"km/h":"kt");
   field(243,177,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
   field(352,177,trend,a.rate*(m?.00508f:1.f),m?"m/s":"ft/min",m);
-  center(240,219,caption,"Route & pass details  >",aqua);
+  center(240,219,caption,tr("Route & pass details  >","Trajet et survol  >"),aqua);
   }
   bool f=v.book && v.book->favorites.has(a), op=v.book && v.book->favorites.has(a,true);
-  button(0,225,239,47,f?"Remove aircraft":"+ Favorite aircraft",f?gold:aqua);
-  button(241,225,239,47,!*company?"No airline":op?"Remove airline":"+ Favorite airline",!*company?dim:op?gold:aqua);
+  button(0,225,239,47,f?tr("Remove aircraft","Retirer cet avion"):tr("+ Favorite aircraft","+ Avion favori"),f?gold:aqua);
+  button(241,225,239,47,!*company?tr("No airline","Sans compagnie"):op?tr("Remove airline","Retirer la compagnie"):tr("+ Favorite airline","+ Compagnie favorite"),!*company?dim:op?gold:aqua);
 }
 
 void logPage(const View& v) {
-  const char* tabs[]={"History","Favorites","Special"};
+  const char* tabs[]={tr("History","Historique"),tr("Favorites","Favoris"),tr("Special","Spécial")};
   for (int i=0;i<3;++i) {
     button(i*160,0,159,39,tabs[i],i==v.logTab?aqua:dim);
     if (v.logTab==i) box(i*160,37,159,2,aqua);
@@ -579,11 +611,11 @@ void logPage(const View& v) {
   if (!v.book) return;
   auto& b=*v.book;
   char s[96];
-  snprintf(s,sizeof s,"%s   %d seen    %d peak    %d overhead    %d special",v.demo?"DEMO":"Today",
+  snprintf(s,sizeof s,tr("%s   %d seen    %d peak    %d overhead    %d special","%s   %d vus   %d max   %d survols   %d spéciaux"),v.demo?"DEMO":tr("Today","Aujourd'hui"),
            b.unique,b.peak,b.passes,b.unusual);
   center(240,60,caption,s,ink);
   int n=b.listSize(v.logTab);
-  if (!n) center(240,132,body,v.logTab==1?"Star a flight from its details page":"No sightings yet",dim);
+  if (!n) center(240,132,body,v.logTab==1?tr("Star a flight from its details page","Ajouter un favori depuis sa fiche"):tr("No sightings yet","Aucune observation"),dim);
   for (int i=0;i<3;++i) {
     auto* sight=b.row(v.logTab,v.logStart+i);
     if (!sight) break;
@@ -596,39 +628,152 @@ void logPage(const View& v) {
     text(140,y+23,caption,a.type,dim);
     fit(202,y+23,126,caption,a.registration[0]?a.registration:a.hex,ink);
     if (sight->seenAt) {
-      int mins=(sight->seenAt/60+1440+v.options.utcOffset*60)%1440;
+      int mins=(sight->seenAt/60+1440+v.localOffset(sight->seenAt)*60)%1440;
       snprintf(s,sizeof s,"%02d:%02d",mins/60,mins%60);
-    } else snprintf(s,sizeof s,"%us ago",unsigned((v.now-sight->timeMs)/1000));
+    } else snprintf(s,sizeof s,tr("%us ago","Il y a %us"),unsigned((v.now-sight->timeMs)/1000));
     text(361,y+23,body,s,dim);
     arrow(459,y+18,1,aqua);
   }
-  snprintf(s,sizeof s,"%d sightings",n);
+  snprintf(s,sizeof s,tr("%d sightings","%d observations"),n);
   center(240,211,body,s,dim);
-  if (v.logStart) { arrow(27,205,-1,aqua); text(46,210,body,"Prev",aqua); }
-  if (v.logStart+3<n) { arrow(451,205,1,aqua); text(388,210,body,"Next",aqua); }
+  if (v.logStart) { arrow(27,205,-1,aqua); text(46,210,body,tr("Prev","Préc."),aqua); }
+  if (v.logStart+3<n) { arrow(451,205,1,aqua); text(388,210,body,tr("Next","Suiv."),aqua); }
+}
+
+void statsPage(const View& v) {
+  if (!v.book) return;
+  const char* tabs[]={tr("Today","Aujourd'hui"),tr("7 days","7 jours"),tr("30 days","30 jours"),"Types"};
+  for (int i=0;i<4;++i) {
+    button(i*120,0,119,41,tabs[i],i==v.statsTab?aqua:dim);
+    if (i==v.statsTab) box(i*120,39,119,2,aqua);
+  }
+  char buf[72];
+  auto& b=*v.book;
+  if (v.statsTab==3) {
+    for (int i=0;i<4;++i) {
+      auto type=b.typeAt(v.collectionStart+i);
+      if (!type.count) {
+        if (!i) center(240,115,body,tr("No aircraft types yet","Aucun type observé"),dim);
+        break;
+      }
+      int y=44+i*35;
+      box(0,y,480,34,panel);
+      text(15,y+22,body,type.code,aqua);
+      Aircraft lookup;
+      strcpy(lookup.type,type.code);
+      fit(110,y+22,280,body,model(lookup),ink);
+      snprintf(buf,sizeof buf,"%d",type.count);
+      center(439,y+22,body,buf,gold);
+    }
+    if (v.collectionStart) arrow(27,204,-1,aqua);
+    if (b.typeAt(v.collectionStart+4).count) arrow(452,204,1,aqua);
+    center(240,210,body,tr("Type collection","Types observés"),dim);
+    return;
+  }
+  auto t=b.stats(v.statsTab==0?1:v.statsTab==1?7:30);
+  int counts[]={t.unique,t.peak,t.passes,t.types};
+  const char* labels[]={v.statsTab?tr("Daily total","Cumul"):tr("Aircraft","Avions"),tr("Peak","Maximum"),tr("Overhead","Survol"),"Types"};
+  for (int i=0;i<4;++i) {
+    int x=120*i;
+    box(x,44,119,60,panel);
+    center(x+60,63,caption,labels[i],dim);
+    snprintf(buf,sizeof buf,"%d",counts[i]);
+    center(x+60,91,metric,buf,i==3?gold:ink);
+  }
+  text(13,123,caption,tr("Top types","Types fréquents"),aqua);
+  text(249,123,caption,tr("Top airlines","Compagnies fréquentes"),aqua);
+  for (int j=0;j<2;++j) for (int i=0;i<3;++i) {
+    const auto& item=j?t.topAirlines[i]:t.topTypes[i];
+    if (!item.count) continue;
+    int x=13+236*j, y=144+i*19;
+    box(x,y-11,199*item.count/(j?t.topAirlines[0]:t.topTypes[0]).count,14,active);
+    text(x+4,y,caption,item.code,ink);
+    snprintf(buf,sizeof buf,"%d",item.count);
+    center(x+180,y,caption,buf,ink);
+  }
+  snprintf(buf,sizeof buf,tr("Milestone %d   /   Next %d","Palier %d   /   Objectif %d"),t.milestone,t.next);
+  text(14,213,caption,buf,gold);
+  const char* mode[]={"Session",tr("1 day","1 jour"),tr("7 days","7 jours"),tr("30 days","30 jours")};
+  center(380,213,caption,v.demo?"DEMO":!v.storage?tr("RAM only","Mémoire vive"):mode[v.options.retention],dim);
+}
+
+void extrasPage(const View& v) {
+  const auto& o=v.options;
+  const char* retention[]={"Session",tr("1 day","1 jour"),tr("7 days","7 jours"),tr("30 days","30 jours")};
+  const char* labels[]={tr("Language","Langue"),tr("Time zone","Fuseau"),tr("Keep sightings","Conservation"),tr("Type alert","Alerte par type"),tr("Ambient","Veille"),tr("Slideshow","Diaporama")};
+  const char* values[]={o.french?"Français":"English",o.eastern?"Montréal (auto)":tr("Fixed UTC","UTC fixe"),
+     retention[o.retention],*o.watch?o.watch:tr("Off","Non"),tr("Clock & closest","Heure et proximité"),tr("Cycle aircraft","Défilement")};
+  for (int i=0;i<6;++i) {
+    int x=240*(i%2)+119,y=75*(i/2);
+    box(x-119,y,239,74,i<4?panel:active);
+    center(x,y+25,caption,labels[i],dim);
+    center(x,y+52,body,values[i],i>=4?aqua:ink);
+  }
+  button(0,225,480,47,tr("< Settings","< Réglages"),aqua);
+}
+
+void ambientPage(const View& v) {
+  char buf[64]="--:--";
+  if (v.clockReady) snprintf(buf,sizeof buf,"%02d:%02d",v.hour(),int(v.utc/60%60));
+  status(v,14);
+  fit(385,23,84,body,v.label,blue);
+  bool slides=v.page==Page::Slides;
+  if (!slides) {
+    // Render the clock at twice the hero type size.
+    int x=240-sizeOf(hero,buf);
+    for (const char* p=buf;*p;++p) {
+      auto& g=hero[*p-32];
+      for (int j=0,k=0;j<g.h;++j) for (int i=0;i<g.w;++i,++k) {
+        uint8_t pair=masks[g.offset+k/2];
+        for (int u=0;u<2;++u) for (int w=0;w<2;++w)
+          pixel(x+2*(g.x+i)+u,89+2*(g.y+j)+w,ink,k%2 ? pair&15 : pair>>4);
+      }
+      x+=2*g.step;
+    }
+    box(0,104,480,1,line);
+  }
+  if (v.count()) {
+    auto& a=v.at(slides?v.selected:0);
+    int y=slides?81:147;
+    if (!drawLogo(frame,18,y-28,a)) plane(42,y-3,45,aqua,2.1f,shape(a));
+    fit(82,y,274,hero,a.callsign,gold);
+    fit(82,y+23,248,body,model(a),ink);
+    silhouette(shape(a),413,y-2,blue);
+    if (slides) fit(82,y+46,250,body,airline(a),dim);
+    bool m=v.options.metric;
+    box(0,178,480,59,panel);
+    box(150,188,1,38,line); box(305,188,1,38,line);
+    field(21,199,"Altitude",a.altitude*(m?.3048f:1.f),m?"m":"ft");
+    field(179,199,tr("Speed","Vitesse"),a.speed*(m?1.852f:1.f),m?"km/h":"kt");
+    field(337,199,"Distance",a.distance*(m?1.852f:1.f),m?"km":"NM",true);
+  } else {
+    box(0,129,480,64,panel);
+    center(240,164,metric,tr("No matching aircraft","Aucun avion en vue"),dim);
+  }
+  center(240,258,caption,tr("Tap anywhere to return","Toucher pour revenir"),dim);
 }
 
 void settingsPage(const View& v) {
-  const char* tabs[]={"Display","Radar","Spotting","Clock"};
-  const char* labels[]={"Theme","Brightness","Night dimming","Sleep","Flight labels","Trails",
-    "Estimate motion","Auto select","Visual alerts","Speaker","Altitude filter","Units",
-    "UTC offset","Night starts","Night ends","Local time"};
-  const char* themes[]={"Night","Day","Automatic"};
-  const char* sleeps[]={"Never","After 5 min","After 15 min","At night"};
-  const char* bands[]={"All aircraft","Below 10k ft","10k - 25k ft","Above 25k ft"};
-  const char* meters[]={"All aircraft","Below 3048 m","3048 - 7620 m","Above 7620 m"};
+  const char* tabs[]={tr("Display","Écran"),"Radar",tr("Spotting","Alertes"),tr("Clock","Heure")};
+  const char* labels[]={tr("Theme","Thème"),tr("Brightness","Luminosité"),tr("Night dimming","Atténuation de nuit"),tr("Sleep","Extinction"),tr("Flight labels","Étiquettes"),tr("Trails","Traces"),
+    tr("Estimate motion","Mouvement estimé"),tr("Auto select","Sélection auto"),tr("Visual alerts","Alertes visuelles"),tr("Speaker","Son"),tr("Altitude filter","Filtre altitude"),tr("Units","Unités"),
+    tr("UTC offset","Décalage UTC"),tr("Night starts","Début de la nuit"),tr("Night ends","Fin de la nuit"),tr("Local time","Heure locale")};
+  const char* themes[]={tr("Night","Nuit"),tr("Day","Jour"),tr("Automatic","Auto")};
+  const char* sleeps[]={tr("Never","Jamais"),tr("After 5 min","Après 5 min"),tr("After 15 min","Après 15 min"),tr("At night","La nuit")};
+  const char* bands[]={tr("All aircraft","Tous les avions"),tr("Below 10k ft","Sous 10k ft"),"10k - 25k ft",tr("Above 25k ft","Plus de 25k ft")};
+  const char* meters[]={tr("All aircraft","Tous les avions"),tr("Below 3048 m","Sous 3048 m"),"3048 - 7620 m",tr("Above 7620 m","Plus de 7620 m")};
   const auto& o=v.options;
-  auto yes=[](bool b) { return b?"On":"Off"; };
+  auto yes=[](bool b) { return b?tr("On","Oui"):tr("Off","Non"); };
   char bright[10],timer[16],zone[16],start[10],end[10],time[16];
   snprintf(bright,sizeof bright,"%d%%",20*(o.brightness+1));
-  snprintf(timer,sizeof timer,"%d seconds",10*o.cycle);
-  snprintf(zone,sizeof zone,"UTC%+d",o.utcOffset);
+  snprintf(timer,sizeof timer,tr("%d seconds","%d secondes"),10*o.cycle);
+  snprintf(zone,sizeof zone,o.eastern?"Auto UTC%+d":"UTC%+d",v.offset());
   snprintf(start,sizeof start,"%02d:00",o.nightStart);
   snprintf(end,sizeof end,"%02d:00",o.nightEnd);
   snprintf(time,sizeof time,"%02d:%02d",v.hour(),int(v.utc/60%60));
   const char* values[]={themes[o.theme],bright,yes(o.autoDim),sleeps[o.sleep],yes(o.labels),
-    yes(o.trails),yes(o.estimate),o.cycle?timer:"Off",yes(o.alerts),yes(o.sound),
-    o.metric?meters[o.altitude]:bands[o.altitude],o.metric?"Metric":"Aviation",zone,start,end,v.clockReady?time:"Not synced"};
+    yes(o.trails),yes(o.estimate),o.cycle?timer:tr("Off","Non"),yes(o.alerts),yes(o.sound),
+    o.metric?meters[o.altitude]:bands[o.altitude],o.metric?tr("Metric","Métrique"):"Aviation",zone,start,end,v.clockReady?time:tr("Not synced","Non réglée")};
   for (int i=0;i<4;++i) {
     button(120*i,0,119,42,tabs[i],v.tab==i?aqua:dim);
     if (i==v.tab) box(120*i,40,119,3,aqua);
@@ -638,8 +783,9 @@ void settingsPage(const View& v) {
     center(344,y+27,body,values[k],aqua);
     if (k!=15) { arrow(241,y+22,-1,dim); arrow(450,y+22,1,dim); }
   }
-  button(0,225,193,47,"< Radar",ink);
-  button(194,225,286,47,"Wi-Fi & web dashboard",aqua);
+  button(0,225,119,47,"< Radar",ink);
+  button(120,225,189,47,tr("Extras","Options"),aqua);
+  button(310,225,170,47,tr("Wi-Fi setup","Réglages Wi-Fi"),aqua);
 }
 } // namespace
 
@@ -652,6 +798,7 @@ void cacheMap(uint16_t* pixels) { baseMap=pixels; }
 
 void draw(uint16_t* pixels,const View& v) {
   frame=pixels;
+  french=v.options.french;
   palette(v.dayMode());
   box(0,0,width,height,background);
   switch (v.page) {
@@ -662,6 +809,10 @@ void draw(uint16_t* pixels,const View& v) {
     case Page::Detail: card(v); break;
     case Page::Log: logPage(v); navigation(v); break;
     case Page::Settings: settingsPage(v); break;
+    case Page::Stats: statsPage(v); navigation(v); break;
+    case Page::Extras: extrasPage(v); break;
+    case Page::Slides:
+    case Page::Ambient: ambientPage(v); break;
     case Page::Setup: return;
   }
   if (v.notice[0]) {
@@ -671,28 +822,29 @@ void draw(uint16_t* pixels,const View& v) {
   }
 }
 
-void drawSetup(uint16_t* pixels,const char* network,const char* key,int seconds,int progress,const char* error) {
+void drawSetup(uint16_t* pixels,const char* network,const char* key,int seconds,int progress,const char* error,bool fr) {
+  french=fr;
   frame=pixels;
   palette(false);
   box(0,0,width,height,background);
-  text(18,32,metric,"Wi-Fi & web dashboard",ink);
+  text(18,32,metric,tr("Wi-Fi & web dashboard","Wi-Fi et tableau de bord"),ink);
   if (progress>=0) {
-    center(240,87,metric,progress<50?"Receiving update":"Installing update",ink);
+    center(240,87,metric,progress<50?tr("Receiving update","Réception en cours"):tr("Installing update","Installation en cours"),ink);
     box(42,116,396,10,line);
     box(42,116,396*progress/100,10,aqua);
-    center(240,170,body,"Keep power connected",gold);
+    center(240,170,body,tr("Keep power connected","Laisser branché"),gold);
     if (progress>=50) return;
   } else if (network && *network) {
     char timer[20];
     snprintf(timer,sizeof timer,"%d:%02d",seconds/60,seconds%60);
     text(410,32,body,timer,aqua);
-    text(18,62,body,"1   Join this network on your phone",dim);
+    text(18,62,body,tr("1   Join this network on your phone","1   Rejoindre ce réseau sur le téléphone"),dim);
     box(18,75,444,72,panel);
-    text(32,102,body,"Network",dim); text(156,102,metric,network,ink);
-    text(32,132,body,"Password",dim); text(156,132,metric,key,gold);
-    text(18,173,body,error?error:"2   Stay connected and open this address",error?gold:dim);
+    text(32,102,body,tr("Network","Réseau"),dim); text(156,102,metric,network,ink);
+    text(32,132,body,tr("Password","Mot de passe"),dim); text(156,132,metric,key,gold);
+    text(18,173,body,error?error:tr("2   Stay connected and open this address","2   Rester connecté et ouvrir cette adresse"),error?gold:dim);
     text(44,206,metric,"http://192.168.4.1",aqua);
   } else center(240,126,metric,key,dim);
-  button(0,navTop,width,47,"Cancel",aqua);
+  button(0,navTop,width,47,tr("Cancel","Annuler"),aqua);
 }
 } // namespace tracker

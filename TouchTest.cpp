@@ -82,6 +82,8 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.page==Page::Detail && v.back==Page::Overhead);
   tap(156,144);
   expect(v.insights);
+  expect(tap(362,204)==Action::Save && book.watches(v.detail));
+  expect(tap(362,204)==Action::Save && !book.watches(v.detail));
   tap(22,18); tap(25,18);
   expect(v.page==Page::Flights);
   for (int i=1;i<=6;++i)
@@ -97,7 +99,7 @@ void TouchTest::run(uint16_t* frame) {
   expect(tap(99,243)==Action::Favorite && book.favorites.has(v.detail));
   expect(tap(357,243)==Action::Favorite && book.favorites.has(v.detail,true));
   tap(34,18);
-  tap(336,250);
+  tap(236,250);
   expect(v.page==Page::Log);
   tap(215,20);
   expect(v.logTab==1 && book.listSize(1)>=1);
@@ -105,7 +107,11 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.page==Page::Detail && v.history);
   tap(430,20);
   expect(v.page==Page::Radar);
-  tap(244,251);
+  tap(326,250);
+  expect(v.page==Page::Stats);
+  for (int i=0;i<4;++i) { tap(60+120*i,22); expect(v.statsTab==i); }
+  tap(31,246);
+  tap(129,205);
   expect(v.range()==10 && v.count()==1);
   tap(439,250);
   expect(v.page==Page::Settings);
@@ -125,6 +131,18 @@ void TouchTest::run(uint16_t* frame) {
   tap(440,21);
   tap(400,71);
   expect(v.options.utcOffset==-4);
+  tap(171,247);
+  expect(v.page==Page::Extras);
+  expect(tap(89,22)==Action::Save && v.options.french);
+  expect(tap(340,23)==Action::Save && v.options.eastern);
+  expect(tap(72,111)==Action::Save && v.options.retention==2);
+  tap(128,185);
+  expect(v.page==Page::Ambient);
+  tap(47,121);
+  expect(v.page==Page::Radar);
+  tap(422,241); tap(155,239); tap(323,180);
+  expect(v.page==Page::Slides);
+  tap(124,43); tap(433,248);
   expect(tap(348,249)==Action::Configure);
   v.page=Page::Setup;
   expect(tap(77,65)==Action::None);

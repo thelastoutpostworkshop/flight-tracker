@@ -13,13 +13,48 @@ struct TrailPoint { float east,north; };
 struct Sighting {
   Aircraft last{};
   uint32_t seenAt=0, timeMs=0, pointTime=0;
+  int day=0;
   TrailPoint points[12]{};
   int count=0;
   bool nearby=false;
 };
+struct Rank {
+  char code[7]{};
+  int count=0;
+};
+struct Stats {
+  // Across dates 'unique' counts aircraft-days. A returning aircraft can count once per date.
+  int unique=0,peak=0,passes=0,unusual=0,types=0,operators=0,milestone=0,next=0;
+  float closest=INFINITY;
+  Rank topTypes[3]{}, topAirlines[3]{};
+};
+struct Daily {
+  int day=-1,unique=0,peak=0,passes=0,unusual=0;
+  float closest=INFINITY;
+};
+struct Tally {
+  char code[7]{};
+  uint8_t airline=0;
+  uint16_t totals[30]{};
+};
+struct Collection {
+  Daily dates[30]{};
+  Tally codes[512]{};
+  void count(const char* code,bool airline,int day);
+};
+// Retention setting indexes. Session-only keeps up to 30 days in volatile RAM.
+constexpr int historyDays[] = {30,1,7,30};
 struct Book {
   static constexpr int capacity=128, maxDaily=4096;
   Favorites favorites{};
+  char watch[7]{};
+  bool toggleWatch(const Aircraft& a);
+  bool watches(const Aircraft& a) const;
+  Collection collection{};
+  Stats stats(int days) const;
+  Rank typeAt(int index) const;
+  void prune(int days);
+  uint8_t retention=255;
   Sighting records[capacity]{};
   uint32_t identifiers[maxDaily]{};
   int used=0, unique=0, peak=0, passes=0, unusual=0, day=-1;

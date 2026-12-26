@@ -29,7 +29,7 @@ struct Traffic {
 };
 
 struct Book;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides };
 enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview };
 
 struct View {
@@ -63,7 +63,10 @@ struct View {
   void changeZoom(int level);
   void camera(int& x,int& y) const;
   void motion(int i,float& east,float& north,float& angle) const;
-  int offset() const { return options.utcOffset; }
+  int localOffset(uint32_t when) const;
+  int offset() const { return localOffset(utc); }
+  int statsTab=0, collectionStart=0;
+  bool storage=false;
   int count() const { return total; }
   int cx() const { return page==Page::Full ? 240 : radarX; }
   int cy() const { return page==Page::Full ? 136 : radarY; }

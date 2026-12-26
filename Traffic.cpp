@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 
 namespace tracker {
 namespace {
@@ -207,8 +208,26 @@ void View::position(int i,int& x,int& y) const {
   y-=lroundf(n*k);
 }
 
+int View::localOffset(uint32_t when) const {
+  if (!options.eastern) return options.utcOffset;
+  // Modern Eastern rules, evaluated in UTC. Transition at 07:00 UTC
+  // on the second Sunday of March and at 06:00 UTC on November's first.
+  time_t t=when;
+  struct tm date{};
+#ifdef _WIN32
+  if (gmtime_s(&date,&t)) return -5;
+#else
+  if (!gmtime_r(&t,&date)) return -5;
+#endif
+  if (date.tm_mon<2 || date.tm_mon>10) return -5;
+  if (date.tm_mon>2 && date.tm_mon<10) return -4;
+  int firstSunday=1+(date.tm_mday-1-date.tm_wday+7)%7;
+  int threshold=(firstSunday+(date.tm_mon==2 ? 7:0))*24+(date.tm_mon==2 ? 7:6);
+  bool after=date.tm_mday*24+date.tm_hour>=threshold;
+  return (date.tm_mon==2 ? after:!after) ? -4:-5;
+}
 int View::hour() const {
-  return (int((utc/3600)%24)+options.utcOffset+24)%24;
+  return (int((utc/3600)%24)+offset()+24)%24;
 }
 bool View::night() const {
   if (!clockReady) return false;
@@ -229,6 +248,11 @@ bool View::advance(uint32_t ms) {
   bool rest=page!=Page::Setup && (options.sleep==1 ? idle>=300000 :
     options.sleep==2 ? idle>=900000 : options.sleep==3 && night() && idle>=30000);
   if (rest!=sleeping) { sleeping=rest; changed=true; }
+  if (!sleeping && page==Page::Slides && total>1 && now-lastCycle>=10000u*(options.cycle?options.cycle:1)) {
+    selected=(selected+1)%total;
+    changed=true;
+    lastCycle=now;
+  }
   if (!sleeping && (page==Page::Radar || page==Page::Full) && total>1 &&
       !follow && options.cycle && now-lastCycle>=10000U*options.cycle) {
     selected=(selected+1)%total;
@@ -257,6 +281,19 @@ Action View::tap(int x,int y) {
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
   if (page==Page::Setup) return y>=navTop ? Action::Cancel : Action::None;
+  if (page==Page::Slides || page==Page::Ambient) { page=Page::Radar; return Action::Repaint; }
+  if (page==Page::Extras) {
+    if (y>=225) { page=Page::Settings; return Action::Repaint; }
+    switch (y/75*2+x/240) {
+      case 0: options.french=!options.french; break;
+      case 1: options.eastern=!options.eastern; break;
+      case 2: options.retention=(options.retention+1)%4; break;
+      case 3: options.watch[0]=0; if (book) book->watch[0]=0; break;
+      case 4: page=Page::Ambient; return Action::Repaint;
+      case 5: page=Page::Slides; return Action::Repaint;
+    }
+    return Action::Save;
+  }
   if (page==Page::Detail) {
     if (y<44 && x<104) page=back;
     else if (y>=navTop && book) {
@@ -266,6 +303,10 @@ Action View::tap(int x,int y) {
         return Action::Repaint;
       }
       return Action::Favorite;
+    } else if (insights && y>=183 && x>=246 && book) {
+      if (!book->toggleWatch(detail)) return Action::None;
+      strcpy(options.watch,book->watch);
+      return Action::Save;
     } else if (y>=44 && y<navTop) insights=!insights;
     else if (y<44 && x>372 && traffic) {
       for (int i=0;i<total;++i) if (!strcmp(at(i).hex,detail.hex)) {
@@ -280,7 +321,8 @@ Action View::tap(int x,int y) {
   if (page==Page::Settings) {
     if (y<43) { tab=x/120; return Action::Repaint; }
     if (y>=navTop) {
-      if (x>=194) return Action::Configure;
+      if (x>=310) return Action::Configure;
+      if (x>=120) { page=Page::Extras; return Action::Repaint; }
       page=Page::Radar;
       return Action::Repaint;
     }
@@ -300,7 +342,7 @@ Action View::tap(int x,int y) {
       case 9: o.sound=!o.sound; if (o.sound) return Action::Preview; break;
       case 10: step(o.altitude,4); selected=pageStart=0; filter(); break;
       case 11: o.metric=!o.metric; break;
-      case 12: o.utcOffset=(o.utcOffset+12+27+(x<345?-1:1))%27-12; break;
+      case 12: o.eastern=false; o.utcOffset=(o.utcOffset+12+27+(x<345?-1:1))%27-12; break;
       case 13: step(o.nightStart,24); break;
       case 14: step(o.nightEnd,24); break;
       default: return Action::None;
@@ -333,12 +375,17 @@ Action View::tap(int x,int y) {
     switch (x/96) {
       case 0: page=Page::Radar; break;
       case 1: page=Page::Flights; pageStart=selected/rowsPerPage*rowsPerPage; break;
-      case 2:
-        changeZoom((zoom()+1)%3);
-        pageStart=selected/rowsPerPage*rowsPerPage;
-        return Action::Save;
-      case 3: page=Page::Log; logStart=0; break;
+      case 2: page=Page::Log; logStart=0; break;
+      case 3: page=Page::Stats; collectionStart=0; break;
       case 4: page=Page::Settings; break;
+    }
+    return Action::Repaint;
+  }
+  if (page==Page::Stats && book) {
+    if (y<42) { statsTab=x/120; collectionStart=0; }
+    else if (statsTab==3 && y>=185) {
+      if (x<160 && collectionStart>=4) collectionStart-=4;
+      if (x>=320 && book->typeAt(collectionStart+4).count) collectionStart+=4;
     }
     return Action::Repaint;
   }
@@ -380,6 +427,9 @@ Action View::tap(int x,int y) {
     }
   } else if (page==Page::Radar && y>=184 && x<75) {
     options.map=!options.map;
+    return Action::Save;
+  } else if (page==Page::Radar && y>=184 && x>=75 && x<176) {
+    changeZoom((zoom()+1)%3);
     return Action::Save;
   } else if (page==Page::Radar && y>=184 && x>=176 && x<232) {
     home(); page=Page::Full;

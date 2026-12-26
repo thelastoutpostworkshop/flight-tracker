@@ -29,7 +29,7 @@ def build(include):
         raise SystemExit("Install g++ or clang++ with C++17 support.")
     subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
                     "-I", str(include), "Traffic.cpp", "Feed.cpp", "Screen.cpp",
-                    "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp",
+                    "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp",
                     "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",
                     "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "-o", target],
                    cwd=ROOT, check=True)
