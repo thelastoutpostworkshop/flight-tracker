@@ -98,7 +98,7 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | `media` | `{"live":true}` | Requests a fixed route and photo, checks route geometry, decoding and credit, and reports the provider, pixel dimensions and byte count. Requires the live feed. Limited to one request per minute |
 | `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
 | `airport` | `{"code":"CYQB","map":true}` | Types an IATA or ICAO code on the on-screen keyboard, confirms the selection, places a synthetic plane one nautical mile north, checks map coverage at 25 NM and returns home |
-| `airport` | `{"code":"SYD","map":false}` | Checks the same flow in a compass-only area. Omit `map` to report coverage without asserting it |
+| `airport` | `{"code":"IPC","map":false}` | Checks the same flow in a compass-only area. Omit `map` to report coverage without asserting it |
 | `clock` | `{}` | Requires a confirmed sync. Reports confirmation count, last and next UTC timestamps, validity, connection and expected interval in seconds |
 | `clock` | `{"live":true}` | Requests **Sync now** and waits up to 30 seconds for a new SNTP confirmation. Wait for the first sync before running this check. The touchscreen cooldown applies |
 | `health` | `{}` | Reads the actual controller and startup check results, clock, feed state, visible count, uptime, heap and PSRAM |
@@ -145,6 +145,18 @@ The board uses the existing HTTPS worker for weather, behind traffic requests. I
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+
+## Worldwide atlas development build
+
+Arduino Maker Workshop uploaded build `a94d382b8` to the JC4827W543C on COM8 and the running firmware reported the same ID. The application uses 3,634,944 of 3,932,160 bytes with 297,216 bytes free. Full flash erase was disabled.
+
+All 206 serial requests passed. Each of the 200 airport codes selected its own map at 25 NM and returned to Home in the isolated test view. IPC used the compass. Across the airport, touch, flight card and zoom tests, the board completed 9,672 checks with 2,868 simulated taps and 2,893 rendered frames. The maximum pinch anchor drift was one pixel. Live traffic and the clock were healthy before and after the tests.
+
+The [offline atlas](map.md) adds 145 regions. None of their centers previously had full-screen coverage at 10 NM. All 943 previously mapped airports keep coverage, and 1,127 more now have maps. The application grew by 304,416 bytes from the initial v1.5.0 development build. The USB partition layout is unchanged.
+
+The desktop tests covered 200 maps in both themes, full and compact viewports, clipping, panning and all three range presets across 9,264 airports. The Maps tab and phone index agreed. The simulator matched 105 screens and all 13 QR checks passed. A separate run with AddressSanitizer and UndefinedBehaviorSanitizer passed. An independent rebuild from the cached sources reproduced the atlas. The decoded coordinates and bounds matched the uncompressed outlines for every region, including all 55 original regions.
+
+Chromium exercised the dashboard in English and French at 360, 412 and 1,024 pixels. The Maps search used the generated coverage list and real directory to find SYD, NRT, GRU, JNB, DXB and MEX and to exclude IPC.
 
 ## v1.5.0 development build
 

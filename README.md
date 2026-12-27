@@ -59,7 +59,7 @@ Tap the location at the top left of **Radar** or open **More → Airports**. To 
 | Tap the star on a row or on the airport's confirmation screen to add or remove it. Save up to 32 airports in the order you add them. | Return to the last 10 airports you tracked, newest first. Revisiting an airport moves it to the top. |
 | **Maps** | **Worldwide** |
 | ![Airports with offline maps](docs/airport-maps.png) | ![Countries and territories in alphabetical order](docs/airports.png) |
-| Browse the 943 airports with [offline map coverage](#offline-maps) at 10 NM. | Browse 9,264 airports in 236 countries and territories. Tap **A–Z** to jump to a letter, then tap a country to [browse its airports by city](docs/airport-country.png). |
+| Browse the 2,070 airports with [offline map coverage](#offline-maps) at 10 NM. | Browse 9,264 airports in 236 countries and territories. Tap **A–Z** to jump to a letter, then tap a country to [browse its airports by city](docs/airport-country.png). |
 
 Search by country, city, airport name or code. You can leave out accents. **Results** shows all matches within the current tab or country. Switching tabs clears the touchscreen search. **Reset** returns to the full [offline directory](docs/development.md#airport-directory).
 
@@ -73,30 +73,169 @@ To set your own Home, open **More → Wi-Fi** on the tracker and choose **Tracki
 
 ## Offline maps
 
-Look for **Map** beside an airport in the search results. Tap the airport to see the widest preset that fits on the full screen. **Offline map** means all three ranges work. **Map at 25 NM** means you can use 25 or 10 NM. **Radar only** means you can still track flights on the compass.
+The tracker has **200 built-in maps**. Nearby airfields share those maps, so **2,070 airports in 116 countries and territories** have coverage at 10 NM. No key or map download is needed. Live aircraft still need Wi-Fi.
 
-The **55 built-in maps** cover the airports below and nearby airfields. The maps stay on the tracker. Live flights need Wi-Fi.
+Open **More → Airports → Maps** and search for a city or airport code. Tap a result to see the widest available range. For example, Tokyo Haneda (**HND**) has all three ranges. Nearby Narita (**NRT**) shares the Tokyo map at 10 and 25 NM.
 
-| Vancouver (YVR) | San Francisco (SFO) | Amsterdam (AMS) |
+| Sydney (SYD) | Dubai (DXB) | São Paulo (GRU) |
 | --- | --- | --- |
-| ![Vancouver with sample flights](docs/map-YVR.png) | ![San Francisco Bay with sample flights](docs/map-SFO.png) | ![Amsterdam Schiphol with sample flights](docs/map-AMS.png) |
+| ![Sydney and the Pacific coast](docs/map-SYD.png) | ![Dubai and its coastal islands](docs/map-DXB.png) | ![São Paulo and nearby airfields](docs/map-GRU.png) |
+| **Vancouver (YVR)** | **Amsterdam (AMS)** | **Singapore (SIN)** |
+| ![Vancouver with sample flights](docs/map-YVR.png) | ![Amsterdam Schiphol with sample flights](docs/map-AMS.png) | ![Singapore and the nearby islands](docs/map-SIN.png) |
 
-| Country | Map centers and airport codes |
+| Widest map range shown when you select an airport | Ranges you can use | Airports |
+| --- | --- | ---: |
+| **Offline map** | 10, 25 and 50 NM | 411 |
+| **Map at 25 NM** | 10 and 25 NM | 896 |
+| **Map at 10 NM** | 10 NM | 763 |
+
+The table uses nautical miles. The tracker shows the equivalent distances in your [chosen units](#choose-your-units). If a map disappears when you zoom out, zoom in again to return to the covered area. **Radar only** means you can still track flights on the compass.
+
+### Find a map by region
+
+Expand a region to see its map centers. For the full list of airports sharing those maps, use **Maps** on the tracker or phone. [How coverage works](docs/map.md)
+
+<details>
+<summary>North America, including Central America and the Caribbean (60 maps)</summary>
+
+| Country or territory | Map centers and airport codes |
+| --- | --- |
+| Bahamas | Nassau **NAS** |
+| Barbados | Bridgetown **BGI** |
+| Canada | Calgary **YYC**, Edmonton **YEG**, Gaspé **YGP**<br>Halifax **YHZ**, Kelowna **YLW**, Moncton **YQM**<br>Montréal–Trudeau **YUL**, Ottawa **YOW**, Québec City **YQB**<br>Regina **YQR**, Rouyn-Noranda **YUY**, Saguenay–Bagotville **YBG**<br>Saskatoon **YXE**, Sept-Îles **YZV**, St. John's **YYT**<br>Toronto Pearson **YYZ**, Vancouver **YVR**, Winnipeg **YWG** |
+| Costa Rica | San José **SJO** |
+| Cuba | Havana **HAV** |
+| Dominican Republic | Punta Cana **PUJ** |
+| El Salvador | San Salvador **SAL** |
+| Guatemala | Guatemala City **GUA** |
+| Jamaica | Montego Bay **MBJ** |
+| Mexico | Cancún **CUN**, Guadalajara **GDL**, Mexico City **MEX**<br>Monterrey **MTY**, Puerto Vallarta **PVR** |
+| Panama | Panama City Tocumen **PTY** |
+| Puerto Rico | San Juan **SJU** |
+| United States | Anchorage **ANC**, Atlanta **ATL**, Austin **AUS**<br>Boston **BOS**, Charlotte **CLT**, Chicago O'Hare **ORD**<br>Dallas–Fort Worth **DFW**, Denver **DEN**, Detroit **DTW**<br>Houston Bush **IAH**, Las Vegas **LAS**, Los Angeles **LAX**<br>Miami **MIA**, Minneapolis–St. Paul **MSP**, Nashville **BNA**<br>New Orleans **MSY**, New York Kennedy **JFK**, Orlando **MCO**<br>Philadelphia **PHL**, Phoenix **PHX**, Portland (Oregon) **PDX**<br>Raleigh–Durham **RDU**, Salt Lake City **SLC**, San Francisco **SFO**<br>Seattle–Tacoma **SEA**, St. Louis **STL**, Washington Dulles **IAD** |
+
+</details>
+
+<details>
+<summary>South America (13 maps)</summary>
+
+| Country or territory | Map centers and airport codes |
+| --- | --- |
+| Argentina | Buenos Aires Ezeiza **EZE** |
+| Brazil | Belo Horizonte **CNF**, Brasília **BSB**, Fortaleza **FOR**<br>Porto Alegre **POA**, Rio de Janeiro Galeão **GIG**, São Paulo Guarulhos **GRU** |
+| Chile | Santiago **SCL** |
+| Colombia | Bogotá **BOG**, Medellín **MDE** |
+| Ecuador | Quito **UIO** |
+| Peru | Lima **LIM** |
+| Uruguay | Montevideo Carrasco **MVD** |
+
+</details>
+
+<details>
+<summary>Europe (39 maps)</summary>
+
+| Country or territory | Map centers and airport codes |
 | --- | --- |
 | Austria | Vienna **VIE** |
-| Canada | Calgary **YYC**, Edmonton **YEG**, Gaspé **YGP**<br>Halifax **YHZ**, Kelowna **YLW**, Moncton **YQM**<br>Montréal–Trudeau **YUL**, Ottawa **YOW**, Québec City **YQB**<br>Regina **YQR**, Rouyn-Noranda **YUY**, Saguenay–Bagotville **YBG**<br>Saskatoon **YXE**, Sept-Îles **YZV**, St. John's **YYT**<br>Toronto Pearson **YYZ**, Vancouver **YVR**, Winnipeg **YWG** |
+| Belgium | Brussels **BRU** |
+| Czechia | Prague **PRG** |
 | Denmark | Copenhagen **CPH** |
-| France | Paris Charles de Gaulle **CDG** |
+| Finland | Helsinki **HEL** |
+| France | Nice **NCE**, Paris Charles de Gaulle **CDG** |
 | Germany | Berlin Brandenburg **BER**, Frankfurt **FRA**, Munich **MUC** |
+| Greece | Athens **ATH** |
+| Hungary | Budapest **BUD** |
+| Iceland | Reykjavík–Keflavík **KEF** |
 | Ireland | Dublin **DUB** |
-| Italy | Milan Malpensa **MXP**, Rome Fiumicino **FCO** |
+| Italy | Milan Malpensa **MXP**, Rome Fiumicino **FCO**, Venice Marco Polo **VCE** |
+| Latvia | Riga **RIX** |
 | Netherlands | Amsterdam Schiphol **AMS** |
-| Portugal | Lisbon **LIS** |
-| Spain | Barcelona **BCN**, Madrid **MAD** |
-| Switzerland | Zürich **ZRH** |
+| Norway | Oslo Gardermoen **OSL** |
+| Poland | Kraków **KRK**, Warsaw Chopin **WAW** |
+| Portugal | Lisbon **LIS**, Porto **OPO** |
+| Romania | Bucharest Otopeni **OTP** |
+| Russia | Moscow Sheremetyevo **SVO**, St. Petersburg Pulkovo **LED** |
+| Serbia | Belgrade **BEG** |
+| Spain | Barcelona **BCN**, Madrid **MAD**, Málaga **AGP**<br>Palma de Mallorca **PMI** |
+| Sweden | Stockholm Arlanda **ARN** |
+| Switzerland | Geneva **GVA**, Zürich **ZRH** |
 | Türkiye | Istanbul **IST** |
-| United Kingdom | London Heathrow **LHR** |
-| United States | Atlanta **ATL**, Boston **BOS**, Charlotte **CLT**<br>Chicago O'Hare **ORD**, Dallas–Fort Worth **DFW**, Denver **DEN**<br>Detroit **DTW**, Houston Bush **IAH**, Las Vegas **LAS**<br>Los Angeles **LAX**, Miami **MIA**, Minneapolis–St. Paul **MSP**<br>Nashville **BNA**, New York Kennedy **JFK**, Orlando **MCO**<br>Philadelphia **PHL**, Phoenix **PHX**, Salt Lake City **SLC**<br>San Francisco **SFO**, Seattle–Tacoma **SEA**, Washington Dulles **IAD** |
+| United Kingdom | Edinburgh **EDI**, London Heathrow **LHR**, Manchester **MAN** |
+
+</details>
+
+<details>
+<summary>Africa (18 maps)</summary>
+
+| Country or territory | Map centers and airport codes |
+| --- | --- |
+| Algeria | Algiers **ALG** |
+| Côte d’Ivoire | Abidjan **ABJ** |
+| Egypt | Cairo **CAI**, Hurghada **HRG** |
+| Ethiopia | Addis Ababa **ADD** |
+| Ghana | Accra **ACC** |
+| Kenya | Nairobi **NBO** |
+| Mauritius | Plaine Magnien **MRU** |
+| Morocco | Casablanca **CMN**, Marrakesh **RAK** |
+| Nigeria | Lagos **LOS** |
+| Senegal | Dakar **DSS** |
+| South Africa | Cape Town **CPT**, Johannesburg **JNB** |
+| Spain (Canary Islands) | Gran Canaria **LPA** |
+| Tanzania | Dar es Salaam **DAR** |
+| Tunisia | Tunis **TUN** |
+| Uganda | Entebbe **EBB** |
+
+</details>
+
+<details>
+<summary>Asia, including the Middle East (57 maps)</summary>
+
+| Country or territory | Map centers and airport codes |
+| --- | --- |
+| Azerbaijan | Baku **GYD** |
+| Bangladesh | Dhaka **DAC** |
+| China | Beijing Capital **PEK**, Chengdu Shuangliu **CTU**, Chongqing **CKG**<br>Guangzhou Baiyun **CAN**, Shanghai Pudong **PVG**, Ürümqi **URC**<br>Wuhan **WUH**, Xi'an Xianyang **XIY** |
+| Cyprus | Larnaca **LCA** |
+| Georgia | Tbilisi **TBS** |
+| Hong Kong | Hong Kong **HKG** |
+| India | Ahmedabad **AMD**, Bengaluru **BLR**, Chennai **MAA**<br>Hyderabad **HYD**, Kochi **COK**, Kolkata **CCU**<br>Mumbai **BOM**, New Delhi **DEL** |
+| Indonesia | Denpasar (Bali) **DPS**, Jakarta Soekarno–Hatta **CGK** |
+| Iran | Tehran Imam Khomeini **IKA** |
+| Israel | Tel Aviv Ben Gurion **TLV** |
+| Japan | Fukuoka **FUK**, Naha (Okinawa) **OKA**, Osaka Kansai **KIX**<br>Sapporo New Chitose **CTS**, Tokyo Haneda **HND** |
+| Kazakhstan | Almaty **ALA** |
+| Kuwait | Kuwait City **KWI** |
+| Malaysia | Kuala Lumpur **KUL**, Penang **PEN** |
+| Nepal | Kathmandu **KTM** |
+| Oman | Muscat **MCT** |
+| Pakistan | Islamabad **ISB**, Karachi **KHI** |
+| Philippines | Cebu **CEB**, Manila **MNL** |
+| Qatar | Doha **DOH** |
+| Saudi Arabia | Jeddah **JED**, Riyadh **RUH** |
+| Singapore | Singapore Changi **SIN** |
+| South Korea | Busan Gimhae **PUS**, Seoul Incheon **ICN** |
+| Sri Lanka | Colombo **CMB** |
+| Taiwan | Taipei Taoyuan **TPE** |
+| Thailand | Bangkok Suvarnabhumi **BKK**, Chiang Mai **CNX**, Phuket **HKT** |
+| Türkiye | Antalya **AYT** |
+| United Arab Emirates | Dubai **DXB** |
+| Uzbekistan | Tashkent **TAS** |
+| Vietnam | Da Nang **DAD**, Hanoi **HAN**, Ho Chi Minh City **SGN** |
+
+</details>
+
+<details>
+<summary>Oceania (13 maps)</summary>
+
+| Country or territory | Map centers and airport codes |
+| --- | --- |
+| Australia | Adelaide **ADL**, Brisbane **BNE**, Cairns **CNS**<br>Darwin **DRW**, Melbourne **MEL**, Perth **PER**<br>Sydney Kingsford Smith **SYD** |
+| French Polynesia | Papeete (Tahiti) **PPT** |
+| Guam | Hagåtña **GUM** |
+| New Zealand | Auckland **AKL**, Christchurch **CHC**, Wellington **WLG** |
+| United States (Hawaii) | Honolulu **HNL** |
+
+</details>
 
 ## Explore the touchscreen
 

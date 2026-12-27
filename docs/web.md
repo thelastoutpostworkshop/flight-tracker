@@ -98,7 +98,7 @@ To track flights above your house, enter your latitude and longitude in decimal 
 - **Worldwide** lets you browse by country or territory. Leave **All countries** selected to search the entire directory by country, city, airport name or code. Try `Amsterdam`, `Schiphol`, `AMS` or `EHAM`.
 - **Favorites** shows up to 32 airports in the order you added them. Tap the star beside any result to add or remove it, then **Save settings**. Starring an airport leaves Home unchanged.
 - **Recent** shows the last 10 distinct airports you tracked, newest first.
-- **Maps** lists 943 airports with [offline map coverage](../README.md#offline-maps) at 10 NM.
+- **Maps** lists 2,070 airports with [offline map coverage](../README.md#offline-maps) at 10 NM.
 
 Search within any tab or selected country. Tap an airport's name to fill in the coordinates and display name, then save to set Home.
 
