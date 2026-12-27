@@ -14,14 +14,16 @@ const fs=require('node:fs');
   Object.assign(opts,{airFavorites:'AMS NRT',airRecent:'NRT JFK YYZ AMS',airMaps:'AMS YYZ YQB JFK YVR YUL YHU'});
   const defaults={paired:'true',keep:'Keep saved Wi-Fi',lat:'45.470600',lon:'-73.740800'};
   const started=123456;
-  function setupPage(french,lan,remaining,label,applied){
+  function setupPage(french,lan,remaining,label,applied,airMaps){
     const values={...defaults,label,lang:french?'fr-CA':'en',
-      options:JSON.stringify({...opts,french:+french,started,applied:+applied,
+      options:JSON.stringify({...opts,airMaps,french:+french,started,applied:+applied,
         ...(label==='YUL'?{airportLabel:true}:{}),...(lan?{lan:1,remaining}:{})})};
     return source.replace(/@(\w+)/g,(m,key)=>key in values?values[key]:m);
   }
   const catalog=fs.readFileSync('AirportData.h','ascii').split('airportData[] = {')[1].split('};')[0];
   const realAirports=require('node:zlib').gunzipSync(Buffer.from(catalog.match(/\d+/g).map(Number))).toString('utf8');
+  const index=fs.readFileSync('AirportIndex.h','ascii');
+  const realMaps=index.split('constexpr char atlasCodes[]=')[1].split(';')[0].replace(/["\s]+/g,' ').trim();
   const airports=[
     ['YHU','CYHU','CA','Montreal','Saint-Hubert',45.5,-73.4],
     ['YUL','CYUL','CA','Montréal','Pierre Elliott Trudeau',45.4706,-73.7408],
@@ -121,7 +123,7 @@ const fs=require('node:fs');
         if(path==='/'){
           assert.equal(req.method(),'GET');
           assert.equal(new URL(req.url()).search,'');
-          const body=showLive?live:setupPage(frSetup,lan,remaining,home,applied);
+          const body=showLive?live:setupPage(frSetup,lan,remaining,home,applied,mode==='catalog'?realMaps:opts.airMaps);
           const headers={'Content-Security-Policy':showLive?livePolicy:setupPolicy};
           if(showLive)headers['Content-Language']=['fr','stale','offline'].includes(mode)?'fr-CA':'en';
           return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body,headers});
@@ -524,6 +526,16 @@ const fs=require('node:fs');
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       if(w===412)await page.screenshot({path:'out/phone-airports.png'});
       await country.selectOption('');
+      await page.locator('#maps').tap();
+      assert.equal(await page.locator('#found').textContent(),'1–6 of '+realMaps.split(' ').length);
+      for(const code of ['SYD','NRT','GRU','JNB','DXB','MEX']){
+        await input.fill(code);
+        assert.equal(await firstCode(),code);
+      }
+      await input.fill('SCIP');
+      assert(!(await codes()).includes('IPC'));
+      await page.locator('#world').tap();
+      assert.equal(await firstCode(),'IPC');
       for(const [key,code] of [['SYD','SYD'],['eham','AMS'],['Montréal','YHU'],['CYUL','YUL'],['Quebec City','YQB'],['CYQB','YQB'],['Jean Lesage','YQB']]){
         await input.fill(key);
         assert.equal(await firstCode(),code,key);

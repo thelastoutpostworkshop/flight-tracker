@@ -39,11 +39,42 @@ AREAS = {
 HUBS = (
     "YOW YVR YYC YEG YWG YHZ YYT YXE YQR YLW YQM YBG YZV YUY YGP "
     "ATL DFW DEN ORD LAX SFO SEA LAS MCO MIA CLT PHX IAH BOS MSP DTW IAD SLC BNA PHL "
-    "CDG AMS FRA MAD FCO BCN MUC ZRH LIS DUB CPH IST VIE MXP BER"
+    "CDG AMS FRA MAD FCO BCN MUC ZRH LIS DUB CPH IST VIE MXP BER "
+    # Extend coverage around hubs outside the original footprint.
+    "HND KIX CTS FUK OKA ICN PEK PVG CAN HKG TPE CTU CKG XIY "
+    "SIN BKK KUL CGK DPS MNL SGN HAN HKT CEB DEL BOM BLR MAA HYD CCU DAC CMB KTM KHI "
+    "DXB DOH JED RUH MCT TLV ALA "
+    "CAI CMN RAK TUN ADD NBO JNB CPT LOS ACC MRU "
+    "SYD MEL BNE PER ADL AKL CHC HNL "
+    "MEX CUN GDL MTY PTY SJO GUA PUJ SJU MBJ "
+    "GRU GIG BSB CNF BOG SCL EZE UIO "
+    "ATH OSL ARN HEL KEF WAW PRG BUD BRU MAN EDI OTP AYT GVA NCE AGP PMI OPO SVO "
+    "ANC PDX AUS "
+    "WUH URC PUS ISB KWI IKA TAS TBS GYD DAD CNX PEN COK AMD "
+    "DAR ALG HRG DSS ABJ EBB "
+    "DRW CNS WLG PPT GUM "
+    "HAV NAS SAL BGI MDE LIM POA FOR MVD PVR "
+    "STL RDU MSY "
+    "RIX KRK LPA LED BEG VCE LCA"
 ).split()
 
 
+def put_signed(stream, value):
+    # Zigzag then store seven low bits and, when needed, one high byte.
+    # Coordinate differences and signed contour lengths fit in 15 bits.
+    value = int(value)
+    encoded = 2*abs(value) - (value < 0)
+    if not 0 <= encoded < 32768:
+        raise ValueError(f"Map value out of range: {value}")
+    if encoded < 128:
+        stream.append(encoded)
+    else:
+        stream.extend((128 | (encoded & 127), encoded >> 7))
+
+
 def regions(runways):
+    if len(set(AREAS).union(HUBS)) != len(AREAS) + len(HUBS):
+        raise ValueError("Duplicate map center")
     data = (ROOT / "AirportData.h").read_text(encoding="ascii").split("airportData[] = {", 1)[1]
     raw = gzip.decompress(bytes(map(int, re.findall(r"\d+", data))))
     directory = {}
@@ -188,20 +219,30 @@ class Region:
                 continue
             pts = outline - [DX*RES, DY*RES]
             count = len(pts) * (1 if cv2.contourArea(p, oriented=True) < 0 else -1)
-            yield count, *pts.min(axis=0), *pts.max(axis=0), *pts.ravel()
+            yield count, pts
 
     def emit(self, out, runways):
         water = self.water_mask()
-        stream = []
+        stream = bytearray()
+        # The renderer restores the four clipping bounds for each ring.
+        self.words = 0
         for img, urban in ((self.city_mask, True), (water, False)):
-            for shape in self.rings(img, urban):
-                stream.extend(shape)
+            for count, vertices in self.rings(img, urban):
+                self.words += 5 + 2*len(vertices)
+                put_signed(stream, count)
+                x = y = 0
+                for u, v in vertices:
+                    put_signed(stream, u-x)
+                    put_signed(stream, v-y)
+                    x, y = u, v
             stream.append(0)
-        print(self.name, "polygon bytes", len(stream)*2)
+            self.words += 1
+        self.packed = len(stream)
+        print(self.name, "polygon bytes", self.packed, "decoded", self.words*2)
         n = self.name
-        out.append(f"constexpr int16_t polygons{n}[] = {{")
-        for i in range(0, len(stream), 24):
-            out.append("  " + ",".join(map(str, stream[i:i+24])) + ",")
+        out.append(f"constexpr uint8_t polygons{n}[] = {{")
+        for i in range(0, len(stream), 28):
+            out.append("  " + ",".join(map(str, stream[i:i+28])) + ",")
         out.append("};")
         out.append(f"constexpr Segment rivers{n}[] = {{")
         for values in self.rivers:
@@ -215,7 +256,8 @@ class Region:
                                    for end in ("le", "he")])
                 if np.all(np.abs(xy) < [DX, DY]):
                     strips.append(xy)
-            assert strips, airport
+            if not strips and airport == self.airports[0]:
+                raise ValueError(f"No runway endpoints for {self.name} ({airport})")
             # Use ICAO airport codes to avoid conflating ICAO and IATA identifiers.
             for i, strip in enumerate(strips):
                 line = ",".join(str(round(v*100)) for v in strip.ravel())
@@ -233,7 +275,7 @@ class Region:
             x, y = self.project([lon, lat])
             landmark = f'{round(x*100)},{round(y*100)},"{name}"'
         return ('  {{' + str(self.lat) + ',' + str(self.lon) + '},polygons' + n +
-                ',rivers' + n + ',countOf(rivers' + n + ')-1,strips' + n + ',countOf(strips' +
+                ',sizeof polygons' + n + ',rivers' + n + ',countOf(rivers' + n + ')-1,strips' + n + ',countOf(strips' +
                 n + '),cities' + n + ',countOf(cities' + n + '),{' +
                 landmark + '}, "' + n + '"},')
 
@@ -247,6 +289,11 @@ def main():
             if r["closed"] == "0" and all(r[end+"_"+axis+"_deg"] for end in ("le","he")
                                          for axis in ("longitude","latitude")):
                 runways.setdefault(r["airport_ident"], []).append(r)
+    # Some OurAirports runway snapshots still use the earlier identifiers
+    # for Lima and Tashkent. Always display the directory's current ICAO.
+    for current, previous in (("SPJC", "SPIM"), ("UZTT", "UTTT")):
+        if current not in runways and previous in runways:
+            runways[current] = runways[previous]
     areas = regions(runways)
     out = ["// Generated by tools/map_data.py. See docs/map.md.",
            "// Water source: EC JRC/Google. Natural Earth urban areas, places and rivers.",
@@ -258,7 +305,10 @@ def main():
             for area in areas:
                 area.add(f, layer)
     records = [area.emit(out, runways) for area in areas]
-    out.extend(["constexpr Region regions[] = {", *records, "};"])
+    out.extend([f"constexpr int maxPolygonWords = {max(a.words for a in areas)};",
+                "constexpr Region regions[] = {", *records, "};"])
+    print(len(areas), "regions,", sum(a.packed for a in areas), "bytes of polygons,",
+          2*max(a.words for a in areas), "bytes of map scratch")
     (ROOT / "MapData.h").write_text("\n".join(out)+"\n", encoding="ascii")
 
 

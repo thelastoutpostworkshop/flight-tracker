@@ -1,4 +1,8 @@
 #include "Map.h"
+#include "MapOutline.h"
+#ifdef ARDUINO_ARCH_ESP32
+#include <esp_heap_caps.h>
+#endif
 #include <algorithm>
 #include <cstring>
 
@@ -24,7 +28,8 @@ struct Runway { Segment ends; const char* ident; };
 struct City { int16_t x, y; const char* name; };
 struct Region {
   Center origin;
-  const int16_t* polygons;
+  const uint8_t* polygons;
+  size_t polygonBytes;
   const Segment* rivers;
   int riverCount;
   const Runway* strips;
@@ -36,6 +41,29 @@ struct Region {
 };
 template<typename T, size_t N> constexpr int countOf(const T (&)[N]) { return int(N); }
 #include "MapData.h"
+
+// Called by the display task only. Keep one region expanded across zooms,
+// pans and theme changes. Map searches never touch this buffer.
+const int16_t* outlines(const Region& area) {
+#ifdef ARDUINO_ARCH_ESP32
+  static int16_t* buffer=nullptr;
+  if (!buffer) {
+    buffer=static_cast<int16_t*>(heap_caps_malloc(maxPolygonWords*sizeof(int16_t),
+                                                  MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if (!buffer) return nullptr;
+  }
+#else
+  static int16_t buffer[maxPolygonWords];
+#endif
+  static const Region* current=nullptr;
+  if (current!=&area) {
+    current=nullptr;
+    if (!atlas::decode(area.polygons,area.polygonBytes,buffer,maxPolygonWords,
+                       extentX*10,extentY*10)) return nullptr;
+    current=&area;
+  }
+  return buffer;
+}
 
 struct Area { int l,t,r,b; };
 struct Plot {
@@ -88,7 +116,7 @@ struct Plot {
       const int left=l/32,right=(r+31)/32;
       for (int y=t; y<b; y+=rows) {
         int count=std::min(rows,b-y);
-        float pos[rows];
+        float pos[rows]{};
         for (int j=0;j<count;++j) {
           pos[j]=(y+j-cy)/step;
           memset(toggles[j]+left,0,(right-left)*sizeof(uint32_t));
@@ -159,8 +187,8 @@ struct Plot {
     }
   }
 
-  void features(const Region& region) {
-    const auto* water=shapes(region.polygons,false);
+  void features(const Region& region,const int16_t* polygons) {
+    const auto* water=shapes(polygons,false);
     shapes(water,true);
     for (int i=0; i<region.riverCount; ++i) {
       auto& s=region.rivers[i];
@@ -305,10 +333,12 @@ bool drawMap(uint16_t* pixels, Center origin, int cx, int cy, float pixelsPerNM,
   Area clip{left,top,right,bottom};
   auto match=coverage(origin,cx,cy,pixelsPerNM,clip);
   if (!match.region) return false;
+  const auto* polygons=outlines(*match.region);
+  if (!polygons) return false;
   const Palette& pal=day ? light : dark;
   for (int j=top; j<bottom; ++j) std::fill(pixels+480*j+left,pixels+480*j+right,pal.land);
   Plot plot{pixels,clip,match.x,match.y,pixelsPerNM,pal};
-  plot.features(*match.region);
+  plot.features(*match.region,polygons);
   return true;
 }
 } // namespace tracker

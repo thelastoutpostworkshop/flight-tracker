@@ -452,7 +452,9 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.picker.tab==AirportTab::Favorites && !v.picker.total);
   expect(tap(450,112)==Action::None);
   tap(298,62);
-  expect(v.picker.tab==AirportTab::Maps && v.picker.total>900);
+  int mappedCount=0;
+  for (int i=0;i<airports::count();++i) if (airports::mapped(i)) ++mappedCount;
+  expect(v.picker.tab==AirportTab::Maps && v.picker.total==mappedCount);
   for (int i=0;i<3;++i) expect(airports::mapped(v.picker.rows[i]));
   int first=v.picker.rows[0];
   expect(tap(448,114)==Action::AirportFavorite && v.page==Page::Airports &&
@@ -509,7 +511,7 @@ void TouchTest::run(uint16_t* frame) {
   expect(!*v.picker.query && v.picker.countries());
   tap(222,24);
   tap(130,163); tap(100,207); tap(301,205); // D X B
-  expect(!strcmp(v.picker.query,"DXB") && matches(0,"DXB"));
+  expect(!strcmp(v.picker.query,"DXB") && matches(0,"DXB") && airports::mapped(v.picker.rows[0]));
   tap(172,65);
   expect(v.page==Page::AirportConfirm);
   tap(49,19);

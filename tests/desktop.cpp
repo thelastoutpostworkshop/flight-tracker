@@ -79,9 +79,9 @@ bool touchSuite() {
   }
   std::printf("PASS: %d taps, %d touch checks, %d rendered frames\n",
               test.taps, test.checks, test.renders);
-  for (const char* code:{"YUL","CYQB","YQB","CYMX","YYZ","EGLL","KJFK","SYD","DXB","ZZZZ"}) {
+  for (const char* code:{"YUL","CYQB","YQB","CYMX","YYZ","EGLL","KJFK","SYD","DXB","HND","RJAA","GRU","JNB","IPC","ZZZZ"}) {
     TouchTest probe;
-    bool expected=strcmp(code,"SYD") && strcmp(code,"DXB");
+    bool expected=strcmp(code,"IPC")!=0; // Mataveri is outside the atlas.
     probe.airport(scratch,code,expected);
     if (!strcmp(code,"ZZZZ")) assert(probe.failures && probe.airportIndex<0);
     else assert(!probe.failures && probe.returnedHome && probe.airportIndex>=0 && probe.mapped==expected);
@@ -520,7 +520,7 @@ int main(int argc, char** argv) {
     picker.book=nullptr;
     picker.update(*v.traffic); // Synthetic east/north offsets for a map preview only.
     render(argv[1],"map-yqb",picker);
-    for (const char* code: {"YVR","SFO","AMS"}) {
+    for (const char* code: {"YVR","SFO","AMS","SYD","HND","DXB","GRU","JNB","SIN"}) {
       auto a=airports::get(airports::byCode(code));
       assert(picker.setStation({a.lat,a.lon},a.code()));
       picker.page=Page::Full;
