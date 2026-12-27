@@ -10,7 +10,7 @@ See which aircraft just flew over your neighborhood. Flight Tracker shows nearby
 2. Check the **bearing** to know where to look. North is 0°, east is 90°, south is 180° and west is 270°. Distance is measured horizontally from your tracking point.
 3. Tap the aircraft to open **Overview**. Swipe left to **Flight** for its possible route and closest pass. Tap **Locate** to return to that aircraft on the radar.
 
-**Next pass** shows the next aircraft predicted to come within 2 nautical miles over the next 15 minutes. **Nearest** appears when there's no qualifying pass. Estimates assume the plane keeps its current speed and direction. Results follow your range and filters. **Last contact** means the position may be out of date.
+If the screen says **Next pass**, **Nearest** or **Last contact**, see [How Nearby works](#how-nearby-works).
 
 ## Explore a flight
 
@@ -87,7 +87,7 @@ The **55 built-in maps** cover the airports below and nearby airfields. The maps
 | Tap | What you'll find |
 | --- | --- |
 | **Radar** | The selected aircraft in gold, live flight details and arrows to switch aircraft. |
-| **Nearby** | Flights ordered by distance. Tap a row to locate the aircraft or its right arrow for details. Tap **All** to cycle between aircraft categories. |
+| [**Nearby**](#how-nearby-works) | Browse flights by distance or tap **Overhead** to find the next close pass. |
 | **Spotter** | Recent sightings, matching favorites and a curated selection of distinctive aircraft. |
 | **Stats** | Today's totals, 7-day and 30-day summaries, most common airlines and your collection of aircraft types. |
 | **More** | Airports, display, filters, units, clock, language, phone views and Wi-Fi setup. Tap **About** for [volume, intro replay and Maker Tools](#about-and-sound). |
@@ -103,6 +103,29 @@ The **55 built-in maps** cover the airports below and nearby airfields. The maps
 - Select a plane and tap **Follow** to keep it centered. Tap **Center** to return to the current tracking point. Tap **Fit off** to adjust the range automatically. Tap **Auto off** to cycle through aircraft every 10, 20 or 30 seconds. Cycling pauses while following a plane.
 - Teal aircraft are below 10,000 ft, blue aircraft are between 10,000 and 25,000 ft, and violet aircraft are higher. Gray means altitude is unknown. Zoom in to see a gold dotted line projecting one minute of travel when estimated motion is enabled and the selected aircraft has recent speed and heading data.
 - **LIVE** shows how long ago the last update arrived. **EST** means the tracker can move aircraft between reports. Estimates stop after 20 seconds. If the feed stops updating, old traffic disappears after 90 seconds.
+
+### How Nearby works
+
+Tap **Nearby** to see aircraft in order of horizontal distance from your tracking point, closest first. If you're tracking an airport, distances are measured from that airport. To see what's flying over your home, enter your coordinates under [Tracking location](docs/web.md#choose-a-home-airport) on your phone.
+
+| Nearby | Overhead |
+| --- | --- |
+| ![Nearby lists four sample flights with ACA418 closest at 10.0 NM](docs/flights.png) | ![Overhead predicts TSC621 will pass within 1.7 NM in 2 minutes and 27 seconds](docs/overhead.png) |
+
+In this example, **ACA418** is closest now. Tap **Overhead** and you'll see **TSC621** because it's the next aircraft expected to pass within 2 nautical miles (3.7 km) of your tracking point.
+
+- Tap a row to locate the aircraft on **Radar**, or tap its right arrow to open [flight details](#explore-a-flight).
+- Use **Prev** and **Next** to browse four aircraft at a time. The tracker keeps up to 64 of the closest aircraft and excludes those reported on the ground.
+- Tap **All** to cycle through **Commercial**, **Cargo**, **General**, **Helicopter** and **Other**. Both views use your radar range, altitude filter and aircraft category.
+
+| Overhead status | What it means |
+| --- | --- |
+| **Overhead** | The nearest matching aircraft is within 2 NM of your tracking point. |
+| **Next pass** | This is the next aircraft expected to come within 2 NM in the next 15 minutes. |
+| **Nearest** | No pass within 2 NM is predicted in the next 15 minutes, so you see the closest aircraft. |
+| **Last contact** | The feed is interrupted or the position is at least 30 seconds old. The aircraft may have moved. |
+
+Pass estimates assume the aircraft keeps its current speed and direction. If you see **No matching aircraft**, try a wider radar range or clear your filters.
 
 ### Choose your units
 
