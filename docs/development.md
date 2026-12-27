@@ -83,8 +83,8 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | `cards` | `{}` | Swipes, opening and closing a full-screen photo, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
 | `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks mDNS startup, a fresh session key, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
 | `station` | `{}` | Writes a station, airport favorites, recent airports, Imperial units and sound settings to temporary preference keys, reopens and verifies the records, then removes the keys |
-| `media` | `{}` | Decodes a 16 × 16 synthetic JPEG and checks the RGB565 pixels entirely offline |
-| `media` | `{"live":true}` | Requests a fixed public example route and thumbnail, checks route geometry, decoding and credit, and reports the byte count. Requires the live feed. Limited to one request per minute |
+| `media` | `{}` | Checks the color of a baseline JPEG and fine stripes in a progressive JPEG, entirely offline |
+| `media` | `{"live":true}` | Requests a fixed route and photo, checks route geometry, decoding and credit, and reports the provider, pixel dimensions and byte count. Requires the live feed. Limited to one request per minute |
 | `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
 | `airport` | `{"code":"CYQB","map":true}` | Types an IATA or ICAO code on the on-screen keyboard, confirms the selection, places a synthetic plane one nautical mile north, checks map coverage at 25 NM and returns home |
 | `airport` | `{"code":"SYD","map":false}` | Checks the same flow in a compass-only area. Omit `map` to report coverage without asserting it |
@@ -108,7 +108,7 @@ Example input for the suite's `tests` field
 
 Maker Workshop sends each command as one newline-terminated AMW v1 JSON request with a unique ID. A response with the same ID reports `passed` or `failed`. For a failed gesture, `first` gives the first failed check. An unknown airport or a map expectation that disagrees with the device fails the airport test. `health` reads the current tracker independently of the simulated airport. Opening a serial port may restart the board, so allow time for Wi-Fi and the first flight report before requiring a live feed.
 
-The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks the four airport tabs, country jumps, stars, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport`, `test-air-lists` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `400A0B` to Airport-Data. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
+The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks the four airport tabs, country jumps, stars, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport`, `test-air-lists` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `3C6444` to Planespotters.net with Airport-Data as a fallback. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
 
 A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for all three sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
 
@@ -116,13 +116,21 @@ The 32-byte `options-v4` record adds the confirmation switch to the `options-v3`
 
 Successful favorite, Watch and airport changes share a 48 ms tone with a soft attack and falling pitch. The confirmation switch starts enabled. It works independently of flight alerts and the intro, and respects the master volume. The touchscreen plays the tone when the switch is turned on so you can listen without changing a favorite.
 
-The network worker scales the decoded JPEG into a 128 × 72 tile and a 480 × 272 view in PSRAM, preserving the aspect ratio. The full-screen view adds 255 KiB to each of at most three photo slots. The phone uses its existing JPEG. A phone lookup skips the slot currently enlarged on the tracker. Both views use the original thumbnail and keep the photographer credit visible.
+The network worker scales the decoded JPEG into a 128 × 72 tile and a 480 × 272 view in PSRAM, preserving the aspect ratio. The full-screen view adds 255 KiB to each of at most three photo slots. A phone lookup skips the slot currently enlarged on the tracker. The tracker drops the compressed Planespotters preview after decoding and the phone loads the original preview URL directly. Only Airport-Data thumbnails use the local JPEG endpoint.
+
+The [JPEG decoder](../PhotoDecoder.cpp) builds the JPEG-only, memory-only subset of [stb_image 2.34](https://github.com/nothings/stb/blob/1da9ade1e66195252114f5da497f244704a6c58d/stb_image.h). The [vendored header](../src/third_party/stb_image.h) includes the MIT license and has trailing whitespace removed. The worker limits input to 96 KiB for large previews and 32 KiB for fallback images. It checks dimensions before decoding, with a maximum side of 640 pixels and a total limit of 230,400 pixels. Metadata and image requests share a 7.5-second lookup budget. Only validated pairs of image and attribution URLs are accepted. The larger photo QR uses version 8-L to preserve links up to 192 bytes.
 
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
 
 ## v1.3.0 verification record
+
+### Larger aircraft photos and Home labels
+
+Maker Workshop installed build `442fc9197` on COM8 and the running build ID matched the compiled ELF. The USB image occupies 2,927,792 bytes, leaving 1,004,368 bytes free. All ten serial tests passed. The board decoded the baseline and progressive fixtures, completed 266 flight card checks and 1,099 touch checks, and maintained live traffic. The online test decoded a 53,966-byte, 420 × 280 Planespotters preview. The previous Airport-Data test fixture measured 199 × 133. The two fixtures use different aircraft.
+
+The simulator matched 74 screens and decoded 12 QR codes, including the long photo link. AddressSanitizer and UndefinedBehaviorSanitizer passed the photo tests and QR length checks. Chrome tests at 360, 412 and 1,024 pixels used simulated responses to verify photo links, credit, direct image loading, the fallback and coordinate edits. The saved Home on the device was left untouched.
 
 ### Repeated dashboard saves
 

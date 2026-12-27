@@ -83,11 +83,12 @@ size_t detailSnapshot(const View& v,const Aircraft& a,const Route& route,
     if (m==Movement::Departure) d["movement"]="Likely YUL departure";
   }
   d["pending"]=pending;
-  bool image=photo && photo->size && photo->size<=sizeof(photo->jpeg) && !strcmp(photo->hex,a.hex);
+  bool image=photo && photo->validSize() && !strcmp(photo->hex,a.hex);
   d["photo"]=image;
   if (image) {
     label("credit",photo->credit);
     label("photoLink",photo->link);
+    label("photoSource",photo->source);
   }
   if (*route.from && *route.to) {
     label("from",route.from);

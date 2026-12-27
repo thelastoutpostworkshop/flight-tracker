@@ -30,6 +30,8 @@ inline char mediaId[37]{};
 struct MediaResult {
   bool complete=false,route=false;
   size_t photoBytes=0;
+  uint16_t width=0,height=0;
+  bool large=false;
 };
 inline MediaResult probeServices() {
   MediaResult r;
@@ -39,11 +41,16 @@ inline MediaResult probeServices() {
   Route route;
   RouteMap map;
   r.route=fetchRoute(fixture,route) && routeMap(route,fixture,map);
-  // Use the public example aircraft address from Airport-Data's API guide.
-  strcpy(fixture.hex,"400A0B");
+  // Fixed aircraft only. No aircraft or location can be supplied over USB.
+  strcpy(fixture.hex,"3C6444");
   if (void* memory=ps_malloc(sizeof(Photo))) {
     auto* p=new(memory) Photo;
-    if (fetchPhoto(fixture,*p) && *p->credit && *p->link) r.photoBytes=p->size;
+    if (fetchPhoto(fixture,*p) && *p->credit && *p->link) {
+      r.photoBytes=p->size;
+      r.width=p->width;
+      r.height=p->height;
+      r.large=*p->source;
+    }
     p->~Photo();
     free(memory);
   }
@@ -57,6 +64,9 @@ inline void reportMedia(const MediaResult& r) {
   reply["status"]=r.route && r.photoBytes?"passed":"failed";
   reply["metrics"]["route"]=r.route;
   reply["metrics"]["photo_bytes"]=r.photoBytes;
+  reply["metrics"]["width"]=r.width;
+  reply["metrics"]["height"]=r.height;
+  reply["metrics"]["provider"]=!r.photoBytes?"none":r.large?"Planespotters":"Airport-Data";
   if (!r.route || !r.photoBytes) reply["message"]="Online route or photo unavailable";
   String line;
   serializeJson(reply,line);
@@ -179,8 +189,14 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
       return; // The network worker will return both results in one reply.
     }
   } else if (r.kind==Command::Media) {
-    passed=photos::selfTest();
+    if (void* memory=ps_malloc(sizeof(Photo))) {
+      auto* scratch=new(memory) Photo;
+      passed=photos::selfTest(*scratch);
+      scratch->~Photo();
+      free(memory);
+    }
     response["metrics"]["jpeg"]=passed;
+    response["metrics"]["progressive"]=passed;
     if (!passed) response["message"]="JPEG decoder check failed";
   } else if (r.kind==Command::Health) {
     // Inspect the running tracker without disclosing the station or credentials.

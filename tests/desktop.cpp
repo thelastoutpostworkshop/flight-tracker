@@ -427,6 +427,14 @@ int main(int argc, char** argv) {
     picker.tap(22,11);
     assert(picker.page==Page::Airports);
     render(argv[1],"airports",picker);
+    // A stale airport label on custom coordinates must not claim an airport.
+    {
+      View custom=picker;
+      custom.homeCenter={51.5,-0.1};
+      render(argv[1],"home-coordinates",custom);
+      assert(custom.tap(306,245)==Action::TrackHome);
+      assert(custom.homeCenter.lat==51.5 && custom.homeCenter.lon==-0.1);
+    }
     picker.tap(421,22);
     render(argv[1],"airport-az",picker);
     picker.tap(28,112);
@@ -532,6 +540,15 @@ int main(int argc, char** argv) {
     render(argv[1],"photo-tile",card);
     assert(card.tap(photoX,photoY)==Action::Repaint && card.page==Page::Photo);
     render(argv[1],"photo-full",card);
+      strcpy(image.source,"https://t.plnspttrs.net/12345/1234567_a1b2c3d4e5_280.jpg");
+      strcpy(image.link,"https://www.planespotters.net/photo/1234567/aircraft-example?utm_source=api");
+      strcpy(image.credit,"Example Photographer");
+      image.size=54000;
+      assert(card.hasPhoto());
+      render(argv[1],"photo-large",card);
+      assert(card.tap(408,257)==Action::Repaint && card.photoLink);
+      render(argv[1],"photo-source",card);
+      assert(card.tap(97,233)==Action::Repaint && !card.photoLink && card.page==Page::Photo);
     card.options.french=true;
     render(argv[1],"photo-full-fr",card);
     card.clear();

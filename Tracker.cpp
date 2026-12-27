@@ -434,6 +434,7 @@ void applyDashboard() {
              strcmp(next.label,settings.label);
   bool watchChanged=strcmp(options.watch,ui.options.watch)!=0;
   settings=next;
+  ui.homeCenter=settings.center;
   if (ui.options.zoom!=options.zoom || ui.options.autoZoom!=options.autoZoom) {
     ui.home();
     ui.preciseNM=ui.zoomFrom=0;
@@ -524,7 +525,7 @@ void begin() {
   loadAirportLists(ui.airportLists);
   appliedRetention=ui.options.retention;
   loadBook();
-  ui.origin=settings.center;
+  ui.origin=ui.homeCenter=settings.center;
   ui.demo = !configured;
   ui.label = ui.homeLabel = settings.label;
   if (configured) {

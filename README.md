@@ -19,7 +19,7 @@ On **Radar**, tap **Details** or tap the selected plane again. Swipe left or rig
 | Overview | Flight |
 | --- | --- |
 | ![Overview with airline, model and registration](docs/detail.png) | ![Sample flight from Montréal to Québec City](docs/flight.png) |
-| Identify the airline, model, registration and approximate age. When a photo appears, tap it to see it full screen. Tap again to return to the same flight. | See the possible airport pair, progress, distance remaining and estimated arrival. The gold marker shows the reported position. |
+| Identify the airline, model, registration and approximate age. Tap the photo to see it full screen. Tap **Photo QR** to open the photographer's page on your phone, or tap the image again to return to the flight. | See the possible airport pair, progress, distance remaining and estimated arrival. The gold marker shows the reported position. |
 | **Telemetry** | **Technical** |
 | ![Reported speeds, headings and altitudes](docs/telemetry.png) | ![Aircraft identification, signal and weather readings](docs/technical.png) |
 | Compare ground speed with airspeed, check the climb or descent rate and see the selected altitude and heading. | Check the owner, aircraft address, transponder code, wind, temperature and signal strength. |
@@ -53,7 +53,13 @@ Tap the location at the top left of **Radar** or open **More → Airports**. To 
 
 Search by country, city, airport name or code. You can leave out accents. **Results** shows all matches within the current tab or country. Switching tabs clears the touchscreen search. **Reset** returns to the full [offline directory](docs/development.md#airport-directory).
 
-The tracker remembers your airport, favorites and recent list across restarts. **Home** returns to your saved location. [Change Home or manage favorites on your phone](docs/web.md#choose-a-home-airport). Switching airports starts fresh trails and keeps your clock settings and spotting totals.
+The tracker remembers your airport, favorites and recent list across restarts. **Track airport** changes the area you watch and keeps your saved **Home**. Tap **Home** to return there. Switching airports starts fresh trails and keeps your clock settings and spotting totals.
+
+### What does Home mean?
+
+**Home** is your saved starting point. The tracker starts with **Airport YUL** as an example. It has no automatic way to locate your house. If you see **Coordinates**, Home is a custom point.
+
+To set your own Home, open **More → Wi-Fi**, scan the QR and open **Tracking location**. Check both coordinates, enter a display name such as `HOME`, then tap **Save settings → Done**. Selecting an airport in this form and saving replaces Home. [How to check or change Home](docs/web.md#choose-a-home-airport)
 
 ## Offline maps
 
@@ -192,6 +198,8 @@ Open **More → About → Volume** or **More → Spotting → Speaker**. The tra
 - **Wi-Fi offline** means the tracker is trying to reconnect. Open **More → Wi-Fi** if the network or password changed. If the tracker is still connected, select **Change Wi-Fi** and follow the two setup scans.
 - **NTP unavailable** means the tracker needs network time. Check that the Wi-Fi network has internet access and allows clock synchronization.
 
-Flight coverage varies. Opening live details can send the callsign to [ADSBDB](https://www.adsbdb.com/) for a route and the aircraft address and registration to [Airport-Data](https://airport-data.com/api/doc/) for a photo. Matches can be missing or outdated. YUL arrival and departure labels are estimates. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.
+Flight coverage varies. Opening live details can send the callsign to [ADSBDB](https://www.adsbdb.com/) for a route and the aircraft address to [Planespotters.net](https://www.planespotters.net/photo/api) for a larger preview. If needed, the tracker asks [Airport-Data](https://airport-data.com/api/doc/) for a smaller photo using the aircraft address and available registration. [Photo sources and privacy](docs/info.md#aircraft-photos)
+
+Matches can be missing or outdated. YUL arrival and departure labels are estimates. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.
 
 [Installation and developer guide](docs/development.md) · [Aircraft and route data](docs/info.md) · [Map credits](docs/map.md) · [Font license](FONT-LICENSE.txt)

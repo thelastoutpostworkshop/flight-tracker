@@ -64,7 +64,18 @@ Only one phone can join the temporary WPA2 network. It has a new password each t
 | --- | --- |
 | ![Home location and four airport tabs](dashboard.png) | ![Worldwide filtered to the Netherlands](phone-airports.png) |
 
-Open **Tracking location**. Your phone gets the directory from the tracker, so you can search without internet access.
+Open **Tracking location** to see your saved Home, even if you're currently watching a different airport. Your phone gets the directory from the tracker, so you can search without internet access.
+
+On the tracker, open **More → Airports** and look at the **Home** button along the bottom.
+
+| Home at an airport | Home at custom coordinates |
+| --- | --- |
+| ![Home button shows Airport YUL](airports.png) | ![Home button shows Coordinates](home-coordinates.png) |
+| The airport code and coordinates match a directory entry. | The tracker shows **Coordinates** or your custom display name. |
+
+**If you see an unexpected airport code**, check the latitude and longitude on your phone. An older version could leave an airport code in **Display name** after you entered your own coordinates. If the numbers are correct, change just the name to `HOME` and tap **Save settings**. The factory example for YUL is `45.470600, -73.740800`.
+
+To track flights above your house, enter your latitude and longitude in decimal degrees. Use a minus sign for south or west. Editing the numbers clears the previous airport code. Choose a name or leave it blank for `LOCAL`. The tracker sends the selected coordinates to [adsb.fi](https://adsb.fi/) for live traffic.
 
 - **Worldwide** lets you browse by country or territory. Leave **All countries** selected to search the entire directory by country, city, airport name or code. Try `Amsterdam`, `Schiphol`, `AMS` or `EHAM`.
 - **Favorites** shows up to 32 airports in the order you added them. Tap the star beside any result to add or remove it, then **Save settings**. Starring an airport leaves Home unchanged.

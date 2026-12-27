@@ -185,6 +185,7 @@ void show() {
   currentLists.favorites.format(stars);
   currentLists.recent.format(history);
   String fields(config);
+  if (airports::byCode(prior.label)>=0) fields+="airportLabel:true,";
   fields+="remaining:";
   fields+=String(session.remaining(millis()));
   fields+=",";
@@ -340,7 +341,7 @@ void privateHeaders() {
   viewer.sendHeader("X-Content-Type-Options","nosniff");
   viewer.sendHeader("Content-Security-Policy",
                     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                    "connect-src 'self'; img-src blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+                    "connect-src 'self'; img-src blob: https://t.plnspttrs.net; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
 }
 
 void landing() {
@@ -367,7 +368,10 @@ void details(bool image) {
   if (!plane) return viewer.send(404,"text/plain","Flight unavailable");
   auto extra=lookupDetails(*plane,!image);
   if (image) {
-    if (!extra.photo) return viewer.send(404,"text/plain","No thumbnail");
+    // Only the local fallback uses this buffer. Planespotters previews are
+    // fetched from their original URL by the browser, never proxied here.
+    if (!extra.photo || *extra.photo->source || !extra.photo->validSize())
+      return viewer.send(404,"text/plain","No thumbnail");
     return viewer.send_P(200,"image/jpeg",reinterpret_cast<const char*>(extra.photo->jpeg),extra.photo->size);
   }
   constexpr size_t capacity=4096;

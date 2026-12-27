@@ -97,6 +97,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visi
 </div></details>
 <details open id="location">
 <summary>Tracking location</summary>
+<p id="homeHint">This sets your saved Home. If you select an airport here, it replaces Home when you save.</p>
 <div class="row" id="zones">
 <button type="button" id="favorites" aria-pressed="false">Favorites</button>
 <button type="button" id="recent" aria-pressed="false">Recent</button>
@@ -120,7 +121,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visi
 <label>Longitude<input name="lon" type="number" step="any" min="-180" max="180" value="@lon" required></label>
 </div>
 <label>Display name<input name="label" maxlength="8" pattern="[A-Za-z0-9 \-]*" value="@label" placeholder="LOCAL"></label>
-<small>Up to 8 letters, digits, spaces or hyphens. Live tracking sends these coordinates to <a href="https://adsb.fi/">adsb.fi</a>.</small>
+<small>Up to 8 letters, digits, spaces or hyphens. Leave blank for LOCAL. Live tracking sends these coordinates to <a href="https://adsb.fi/">adsb.fi</a>.</small>
 </details>
 <details><summary>Radar &amp; flights</summary>
 <label>Units<select name="metric"></select></label>
@@ -226,7 +227,8 @@ let initial=favorites.join(' ');
 const recent=codes(cfg.airRecent).slice(0,10), mapped=new Set(codes(cfg.airMaps));
 const locale=say('en','fr'), compare=new Intl.Collator(locale,{sensitivity:'base'}).compare;
 const pageSize=6;
-let zone='world', catalog, pending=false, opened=false, hits=[], offset=0, autoCode='';
+const savedCode=cfg.airportLabel?f.label.value:'';
+let zone='world', catalog, pending, opened=false, hits=[], offset=0, autoCode=savedCode;
 function decode(text){
   const rows=new Map(), countries=new Map();
   const names=Intl.DisplayNames && new Intl.DisplayNames([locale],{type:'region'});
@@ -332,23 +334,37 @@ function renderHits(){
   $('nextAir').disabled=end>=hits.length;
   $('prevAir').hidden=$('nextAir').hidden=hits.length<=pageSize;
 }
+function loadDirectory(){
+  if(!pending)pending=fetch('/airports.tsv').then(async res=>{
+    if(!res.ok)throw Error();
+    catalog=decode(await res.text());
+  }).finally(()=>pending=null);
+  return pending;
+}
+async function restoredCode(label){
+  const code=label.trim().toUpperCase();
+  if(!/^[A-Z0-9]{3,4}$/.test(code))return '';
+  if(code===savedCode)return label;
+  // Backups contain a display name, not a flag indicating its origin.
+  // Preserve custom labels unless the actual directory confirms the code.
+  if(!catalog)try{await loadDirectory()}catch{return ''}
+  if(catalog.has(code))return label;
+  for(const a of catalog.values())if(a.icao===code)return label;
+  return '';
+}
 async function searchAirports(){
   opened=true;
   query.setCustomValidity(query.value.trim()?say('Select an airport or clear the search.','Choisissez un aéroport ou effacez la recherche.'):'');
   found.hidden=$('pages').hidden=false;
   if(!catalog){
-    if(pending)return;
-    pending=true;
     $('prevAir').disabled=$('nextAir').disabled=true;
     found.value=say('Loading airports…','Chargement des aéroports…');
     try{
-      const res=await fetch('/airports.tsv');
-      if(!res.ok)throw Error();
-      catalog=decode(await res.text());
+      await loadDirectory();
     }catch{
       if(opened)found.value=say('Directory unavailable. Try again or enter coordinates.','Liste indisponible. Réessayez ou entrez les coordonnées.');
       return;
-    }finally{pending=false}
+    }
   }
   if(!opened)return;
   country.hidden=zone!=='world';
@@ -427,11 +443,14 @@ $('restore').onchange=async e=>{
   e.target.value='';
   if(!file)return;
   try {
+    const revision=changes;
     if(file.size>4096)throw Error(invalid);
     const b=JSON.parse(await file.text());
     verify(b);
+    const code=await restoredCode(b.label);
+    if(revision!==changes || busy || expired)return;
     edited();
-    closeSearch(); autoCode='';
+    closeSearch(); autoCode=code;
     for(const k of ['label','watch',...fields]) f[k].value=b[k];
     for(const k of ['lat','lon']) f[k].value=b[k].toFixed(6);
     for(const k of flags) f[k].checked=b[k];
@@ -446,6 +465,7 @@ function edited(){
   ++changes;
   if(!busy && !expired && cfg.lan){done.hidden=true;saved.value=''}
 }
+setup.addEventListener('input',e=>{if(e.target.name)edited()});
 function expire(){
   expired=true;
   if(busy)return;
@@ -459,7 +479,6 @@ if(cfg.lan){
   $('lanNote').textContent=say('To switch networks, tap Change Wi-Fi on the tracker.','Pour changer de réseau, touchez « Changer de Wi-Fi » sur l’appareil.');
   saveButton.textContent=say('Save settings','Enregistrer les réglages');
   done.textContent=say('Done','Terminé');
-  setup.addEventListener('input',e=>{if(e.target.name)edited()});
   if(Number.isFinite(cfg.remaining))expireTimer=setTimeout(expire,cfg.remaining);
 }
 async function sendSettings(finish){
@@ -517,9 +536,10 @@ if(cfg.french){
     'Stay in demo mode':'Garder le mode démo','Network name':'Nom du réseau','Password':'Mot de passe',
     'Use a secured 2.4 GHz network.':'Utilisez un réseau sécurisé à 2,4 GHz.',
     'Tracking location':'Point de suivi','Favorites':'Favoris','Recent':'Récents','Maps':'Cartes',
+    'This sets your saved Home. If you select an airport here, it replaces Home when you save.':'Modifiez votre point de base ici. Si vous choisissez un aéroport, il devient votre base à l’enregistrement.',
     'Worldwide':'Monde','Previous':'Précédent','Next':'Suivant','Close':'Fermer',
     'Or enter decimal degrees. Use a minus sign for south or west.':'Ou entrez les coordonnées en degrés décimaux. Les valeurs sud et ouest sont négatives.',
-    'Display name':'Nom affiché','Up to 8 letters, digits, spaces or hyphens. Live tracking sends these coordinates to':'8 caractères, chiffres, espaces ou traits d’union. Le suivi envoie ces coordonnées à',
+    'Display name':'Nom affiché','Up to 8 letters, digits, spaces or hyphens. Leave blank for LOCAL. Live tracking sends these coordinates to':'8 caractères, chiffres, espaces ou traits d’union. Laissez vide pour utiliser LOCAL. Le suivi envoie ces coordonnées à',
     'Radar & flights':'Radar et vols','Start range':'Portée initiale','Auto cycle':'Défilement','Off':'Désactivé',
     'Altitude filter':'Filtre d’altitude','All aircraft':'Tous les appareils',
     'Aircraft category':'Catégorie','General aviation':'Aviation générale','Cargo':'Fret','Helicopters':'Hélicoptères','Other':'Autres',
@@ -580,6 +600,9 @@ svg text{fill:var(--mute);font-size:12px;text-anchor:middle}#blips g{cursor:poin
 #hero div{flex:1;min-width:0}
 #hero img{display:block;width:100%;border-radius:.5rem}
 #hero a{color:var(--mute);font-size:.73rem;display:block}
+#hero a.site,#preview a.site{color:var(--mint);text-decoration:none}
+#hero a.site{padding-top:.3rem;min-height:44px}
+a.site b{display:block;text-decoration:underline;text-underline-offset:.14em}
 #enlarge{display:block;position:relative;padding:0;border:none;cursor:zoom-in}
 #enlarge:after{content:"+";position:absolute;right:.35rem;bottom:.35rem;background:#061523dc;border:1px solid;border-radius:50%;width:1.4rem;line-height:1.4rem}
 #flight{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.25rem}
@@ -689,7 +712,7 @@ const metric=()=>+data.metric===1,imperial=()=>+data.metric===2;
 const altitude=n=>!Number.isFinite(n)?'—':metric()?Math.round(n*.3048)+' m':Math.round(n)+(fr?' pi':' ft');
 const scaled=n=>n*(metric()?1.852:imperial()?1.150779:1);
 const distance=n=>!Number.isFinite(n)?'—':scaled(n).toFixed(1)+(metric()?' km':imperial()?' mi':' NM');
-let opened='',tab=0,extra=null,photo='',detailReq;
+let opened='',tab=0,extra=null,photo=null,detailReq;
 const tabs=$('tabs'),sheet=$('sheet'),hero=$('hero'),grid=$('values');
 const preview=$('preview');
 function viewPhoto(name,img,credit){
@@ -715,8 +738,21 @@ function closeDetails(){
 }
 function photoReset(){
   closePhoto();
-  if(photo)URL.revokeObjectURL(photo);
-  photo='';
+  if(photo?.src.startsWith('blob:'))URL.revokeObjectURL(photo.src);
+  photo=null;
+}
+function directPhoto(d){
+  if(typeof d.credit!=='string'||!d.credit.trim()||typeof d.photoSource!=='string'||typeof d.photoLink!=='string')return false;
+  const jpg=/^https:\/\/t\.plnspttrs\.net\/\d{1,9}\/(\d{1,9})_[a-zA-Z0-9]{1,32}_280\.jpg$/.exec(d.photoSource);
+  const page=/^https:\/\/www\.planespotters\.net\/photo\/(\d{1,9})\/[a-zA-Z0-9_-]+\?utm_source=api$/.exec(d.photoLink);
+  return jpg && page && jpg[1]===page[1];
+}
+function usePhoto(src){
+  // Reuse the same image on each traffic refresh. The tracker session
+  // header is reserved for local fetches and never attached to an image.
+  photo=new Image();
+  photo.referrerPolicy='no-referrer';
+  photo.src=src;
 }
 let start;
 const card=$('detail');
@@ -779,11 +815,14 @@ async function load(){
     const d=await (await get('/detail')).json();
     if(req!==detailReq)return;
     if(d.hex!==opened||d.callsign!==$('callsign').textContent)throw Error();
+    if(d.photoSource && !directPhoto(d))d.photo=false;
+    if(!d.photo || d.photoLink!==extra?.photoLink || d.photoSource!==extra?.photoSource)photoReset();
+    if(d.photo && d.photoSource && !photo)usePhoto(d.photoSource);
     received=true;extra=d;panel();
-    if(d.photo && !photo){
+    if(d.photo && !d.photoSource && !photo){
       const blob=await (await get('/photo')).blob();
       if(req!==detailReq||blob.type!=='image/jpeg')return;
-      photo=URL.createObjectURL(blob);panel();
+      usePhoto(URL.createObjectURL(blob));panel();
     }
   }catch{
     if(!received&&req===detailReq){extra={};photoReset();panel()}
@@ -891,15 +930,22 @@ function panel(){
   if(!opened)return basic();
   if(tab===0){
     if(d.photo&&photo){
-      const block=el('div',''),img=el('img','');img.alt=reg||call;img.onerror=()=>block.remove();img.src=photo;
+      const block=el('div',''),img=photo;
+      img.alt=reg||call;
       const a=el('a','© '+(d.credit||'Airport-Data.com'));
-      if(/^https:\/\/(?:www\.)?airport-data\.com\/aircraft\/photo\//i.test(d.photoLink)){
+      if(d.photoSource){
+        a.className='site';
+        a.append(el('b','Planespotters.net ↗'));
+      }
+      if(d.photoSource || /^https:\/\/(?:www\.)?airport-data\.com\/aircraft\/photo\//i.test(d.photoLink)){
         a.href=d.photoLink;a.target='_blank';a.rel='noopener noreferrer';
       }
       const zoom=el('button','');zoom.id='enlarge';zoom.setAttribute('aria-haspopup','dialog');
       zoom.setAttribute('aria-label',say('Enlarge photo','Agrandir la photo')+' · '+img.alt);
       zoom.onclick=()=>viewPhoto([call,reg].filter(Boolean).join(' · '),img,a);
       zoom.append(img);block.append(zoom,a);hero.append(block);
+      img.onerror=()=>d.photoSource?zoom.remove():block.remove();
+      if(img.complete&&!img.naturalWidth)img.onerror();
     }
     const info=el('div','');
     info.append(el('b',d.airline||reg||call),el('p',d.model||type||'—'));

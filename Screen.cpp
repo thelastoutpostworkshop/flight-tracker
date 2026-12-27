@@ -573,6 +573,12 @@ void vitals(const Aircraft& a,const Options& o) {
   measure(3,2,trend,a.rate*(m?.00508f:1.f),m?"m/s":"ft/min",m);
 }
 
+void photoCredit(int x,int y,int w,const char* name,Color color) {
+  ring(x+6,y-5,6.5f,color);
+  center(x+6,y,caption,"C",color);
+  fit(x+18,y,w-18,caption,name,color);
+}
+
 void overview(const View& v) {
   const auto& a=v.detail;
   if (!drawLogo(frame,10,88,a)) {
@@ -599,8 +605,11 @@ void overview(const View& v) {
       box(451+i*8,90+j*11,5,2,0xffff);
       box(451+i*11,90+j*8,2,5,0xffff);
     }
-    snprintf(line1,sizeof line1,"Airport-Data.com / %.48s",v.photo->credit);
-    fit(206,171,265,caption,line1,dim);
+    if (*v.photo->source) photoCredit(206,171,265,v.photo->credit,dim);
+    else {
+      snprintf(line1,sizeof line1,"Airport-Data.com / %.48s",v.photo->credit);
+      fit(206,171,265,caption,line1,dim);
+    }
   } else {
     silhouette(shape(a),402,123,blue);
     const char* label=v.history?tr("History","Historique"):v.lost?tr("Last seen","Dernier vol"):
@@ -612,16 +621,31 @@ void overview(const View& v) {
 }
 
 void photoPage(const View& v) {
+  const char* provider=*v.photo->source?"Planespotters.net":"Airport-Data.com";
+  if (v.photoLink) {
+    box(0,0,width,height,background);
+    text(14,44,metric,tr("Original photo","Photo originale"),ink);
+    text(14,82,body,provider,aqua);
+    photoCredit(14,108,219,v.photo->credit,dim);
+    text(14,153,body,tr("Scan to open","Scanner pour ouvrir"),ink);
+    text(14,175,caption,tr("View on your phone","Voir sur le téléphone"),dim);
+    button(12,211,215,43,tr("< Back to photo","< Retour à la photo"),aqua);
+    if (!drawPhotoQr(frame,241,22,v.photo->link))
+      center(355,140,body,tr("Link unavailable","Lien indisponible"),gold);
+    return;
+  }
   static_assert(sizeof(v.photo->full)==width*height*sizeof(Color));
   memcpy(frame,v.photo->full,sizeof(v.photo->full));
   // Keep the aircraft unobstructed and the credit legible on any photo.
   char credit[110];
-  snprintf(credit,sizeof credit,"Airport-Data.com / %s",v.photo->credit);
+  snprintf(credit,sizeof credit,"%s  /  %s",v.photo->credit,provider);
   for (int y=248;y<height;++y)
     for (int x=0;x<width;++x) pixel(x,y,0,11);
-  fit(9,265,309,caption,credit,0xffff);
-  const char* close=tr("Tap to close","Toucher pour fermer");
-  text(471-sizeOf(caption,close),265,caption,close,rgb(0x61e7d3));
+  photoCredit(9,265,320,credit,0xffff);
+  if (*v.photo->link) {
+    box(337,247,143,25,rgb(0x102337));
+    center(409,265,caption,tr("Photo QR  >","QR de la photo  >"),rgb(0x61e7d3));
+  }
 }
 
 void routeView(const View& v) {
@@ -1076,9 +1100,16 @@ void airportList(const View& v) {
   box(100,226,134,46,bar);
   center(167,244,caption,s,ink);
   center(167,262,caption,tr("Reset","Effacer"),aqua);
-  snprintf(s,sizeof s,tr("Home  %s","Base  %s"),v.homeLabel);
+  const auto home=airports::get(airports::byCode(v.homeLabel));
+  const bool airport=*home.code() && fabs(home.lat-v.homeCenter.lat)<=.000001 &&
+                     fabs(home.lon-v.homeCenter.lon)<=.000001;
+  if (airport) snprintf(s,sizeof s,tr("Airport %s","Aéroport %s"),home.code());
+  else if (*home.code() || !strcmp(v.homeLabel,"LOCAL") || !strcmp(v.homeLabel,"HOME"))
+    strcpy(s,tr("Coordinates","Coordonnées"));
+  else snprintf(s,sizeof s,"%s",v.homeLabel);
   box(236,226,142,46,bar);
-  center(307,254,sizeOf(body,s)>136?caption:body,s,blue);
+  center(307,245,body,tr("Home","Base"),blue);
+  center(307,262,caption,s,dim);
   button(380,226,100,46,tr("Next >","Suiv. >"),p.offset+pageSize<p.total?aqua:line);
 }
 

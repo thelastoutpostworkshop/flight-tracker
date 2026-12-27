@@ -14,8 +14,8 @@ const fs=require('node:fs');
   const opts={theme:0,brightness:3,sleep:0,altitude:0,zoom:1,cycle:0,metric:0,labels:1,trails:1,estimate:1,alerts:1,sound:0,volume:5,introSound:1,confirmSound:1,autoDim:1,utcOffset:-5,nightStart:22,nightEnd:7,map:0,category:0,retention:1,watch:'',autoZoom:0,french:0,eastern:1};
   Object.assign(opts,{airFavorites:'AMS NRT',airRecent:'NRT JFK YYZ AMS',airMaps:'AMS YYZ YQB JFK YVR YUL YHU'});
   const tokens={options:JSON.stringify(opts),token:'mock-test',paired:'true',keep:'Keep saved Wi-Fi',label:'YUL',lat:'45.470600',lon:'-73.740800'};
-  function setupPage(french,lan,remaining){
-    const values={...tokens,options:JSON.stringify({...opts,french:+french,...(lan?{lan:1,remaining}:{})})};
+  function setupPage(french,lan,remaining,label){
+    const values={...tokens,label,options:JSON.stringify({...opts,french:+french,...(label==='YUL'?{airportLabel:true}:{}),...(lan?{lan:1,remaining}:{})})};
     if(lan)values.token=token;
     return source.replace(/@(\w+)/g,(m,key)=>key in values?values[key]:m);
   }
@@ -44,9 +44,10 @@ const fs=require('node:fs');
   const policies=[...portal.matchAll(/sendHeader\("Content-Security-Policy",\s*((?:"[^"]+"\s*)+)\);/g)]
     .map(([,strings])=>[...strings.matchAll(/"([^"]+)"/g)].map(m=>m[1]).join(''));
   const setupPolicy=policies.find(value=>value.includes("form-action 'self'"));
-  const livePolicy=policies.find(value=>value.includes("img-src blob:;"));
+  const livePolicy=policies.find(value=>value.includes("img-src blob:"));
   assert.match(setupPolicy,/connect-src 'self'/);
-  assert.match(livePolicy,/img-src blob:;/);
+  assert.match(livePolicy,/connect-src 'self'; img-src blob: https:\/\/t\.plnspttrs\.net;/);
+  assert(!setupPolicy.includes('plnspttrs'));
   assert.match(livePolicy,/form-action 'none'/);
   const traffic={label:'YUL',age:4,expires:582,stale:false,range:25,metric:0,fr:false,planes:[
     ['DE0000','ACA418','C-GITU','A321',5,6,7063,254,52,1150,7.81],
@@ -67,7 +68,10 @@ const fs=require('node:fs');
     fraction:.69,remainingNM:88.2,seconds:1250,plane:[.71,.31],
     path:Array.from({length:17},(_,i)=>[i/16,1-i/16-.12*Math.sin(i*Math.PI/16)])
   };
-  const aircraft=(id,call)=>({hex:id,callsign:call,...(id==='DE0000'?airframe:
+  const large={model:'Airbus A220',photo:true,credit:'Test Photographer',
+    photoSource:'https://t.plnspttrs.net/12345/1234567_a1b2c3d4e5_280.jpg',
+    photoLink:'https://www.planespotters.net/photo/1234567/aircraft-example?utm_source=api'};
+  const aircraft=(id,call)=>({hex:id,callsign:call,...(id==='DE0000'?airframe:id==='DE0003'?large:
     id==='DE0002'?{model:'Airbus A330',airline:'Air Transat',photo:true,credit:'Test Photo',photoLink:'https://airport-data.com/aircraft/photo/demo.html'}:
     {owner:'<img src=x>',airline:'<img src=x>',photo:true,credit:'<script>',photoLink:'javascript:alert(1)'})});
   const browser=await chromium.launch({headless:true});
@@ -79,14 +83,26 @@ const fs=require('node:fs');
         const c=document.createElement('canvas'); c.width=480;c.height=240;
         return c.toDataURL('image/jpeg').split(',')[1];
       }),'base64');
-      let photos=0,details=0;
+      const largeJpeg=Buffer.from(await page.evaluate(()=>{
+        const c=document.createElement('canvas'); c.width=420;c.height=280;
+        return c.toDataURL('image/jpeg').split(',')[1];
+      }),'base64');
+      let photos=0,details=0,cdn=0;
       const sent=[];
       let airportStatus=202;
       let saved,showLive=false,requests=0,mode='normal',frSetup=false,lan=false,directory=0;
-      let saves=0,finishes=0,saveStatus=200,holdSave,remaining=300000;
+      let saves=0,finishes=0,saveStatus=200,holdSave,remaining=300000,home='YUL';
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/*',async r=>{
         const req=r.request(), path=new URL(req.url()).pathname;
+        if(req.url()===large.photoSource){
+          assert.equal(req.resourceType(),'image');
+          assert.equal(req.method(),'GET');
+          assert(!req.headers()['x-view-code'] && !req.headers().referer);
+          assert(!JSON.stringify(await req.allHeaders()).includes(token));
+          ++cdn;
+          return r.fulfill({contentType:'image/jpeg',body:largeJpeg});
+        }
         if(path==='/'||path==='/settings'){
           if(path==='/settings'){
             assert(lan);
@@ -94,7 +110,7 @@ const fs=require('node:fs');
             assert.equal(req.method(),'POST');
             assert.deepEqual(Object.fromEntries(new URLSearchParams(req.postData())),{token});
           }else assert.equal(req.method(),'GET');
-          const body=showLive?live:lan&&path==='/'?entry:setupPage(frSetup,lan,remaining);
+          const body=showLive?live:lan&&path==='/'?entry:setupPage(frSetup,lan,remaining,home);
           return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body,headers:{'Content-Security-Policy':showLive?livePolicy:setupPolicy}});
         }
         if(path==='/airports.tsv'){
@@ -129,6 +145,7 @@ const fs=require('node:fs');
           if(mode==='missing')return r.fulfill({status:404,body:'Unavailable'});
           const p=traffic.planes.find(p=>p[0]===id);
           const json=aircraft(id,p?p[1]:'<img src=x>');
+          if(mode==='wrongCredit')json.photoLink=large.photoLink.replace('1234567','7654321');
           if(mode==='rerouted')json.to='YQB';
           return r.fulfill({json});
         }
@@ -175,6 +192,18 @@ const fs=require('node:fs');
       const country=page.locator('#country'), stars=page.locator('#matches .star');
       const codes=async()=> (await matches.allInnerTexts()).map(s=>s.split(/\s/)[0]);
       const field=name=>page.locator('[name='+name+']');
+      assert.match(await page.locator('#homeHint').textContent(),/replaces Home when you save/);
+      await field('lat').fill('45.101');
+      assert.equal(await field('label').inputValue(),'');
+      assert.equal(await field('label').getAttribute('placeholder'),'LOCAL');
+      assert.equal(directory,0);
+      home='LOFT';
+      await page.reload();
+      await field('lon').fill('-71.111');
+      assert.equal(await field('label').inputValue(),'LOFT');
+      assert.equal(saved,undefined);
+      home='YUL';
+      await page.reload();
       const checkQuebec=async()=>{
         assert.equal(await field('label').inputValue(),'YQB');
         assert.equal(await field('lat').inputValue(),'46.79110');
@@ -315,6 +344,14 @@ const fs=require('node:fs');
         await page.waitForFunction(()=>document.querySelector('#result').value.includes('Invalid'));
         assert.equal(await page.locator('[name=label]').inputValue(),'YUL');
       }
+      for(const [label,expected] of [['JFK',''],['KJFK',''],['LOFT','LOFT'],['MY HOME','MY HOME']]){
+        await page.locator('#result').evaluate(el=>el.value='');
+        await restore({...backup,label});
+        await page.waitForFunction(()=>document.getElementById('result').value.includes('Review'));
+        assert.equal(await field('label').inputValue(),label);
+        await field('lon').fill('10.2');
+        assert.equal(await field('label').inputValue(),expected);
+      }
       for(const [value,expected] of [[true,1],[false,0],[1,1],[0,0],[2,2],[undefined,2]]){
         await page.locator('#result').evaluate(el=>el.value='');
         await restore({...backup,metric:value});
@@ -360,6 +397,7 @@ const fs=require('node:fs');
       frSetup=true;mode='unavailable';
       await page.reload();
       assert.equal(await page.locator('#location summary').textContent(),'Point de suivi');
+      assert.match(await page.locator('#homeHint').textContent(),/devient votre base/);
       assert.equal(await page.locator('#audio summary').textContent(),'Son');
       await page.locator('#audio summary').tap();
       assert.equal(await page.getByLabel('Volume du haut-parleur').inputValue(),'5');
@@ -437,10 +475,15 @@ const fs=require('node:fs');
         assert(await save.isVisible());
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         if(w===412&&!french)await page.screenshot({path:'out/phone-lan.png'});
+        await field('lon').fill('-71.123');
+        assert.equal(await field('label').inputValue(),'');
         await page.locator('details:has(#restore) summary').tap();
         await restore(backup);
         await page.locator('#result').filter({hasText:french?'Vérifiez':'Review'}).waitFor();
         assert.doesNotMatch(await page.locator('#result').textContent(),/restart|redémarr/i);
+        assert.equal(await field('label').inputValue(),'JFK');
+        await field('lat').fill('50.1');
+        assert.equal(await field('label').inputValue(),'');
         await input.fill('cyqb');
         await stars.first().tap();
         await matches.first().tap();await checkQuebec();
@@ -695,6 +738,45 @@ const fs=require('node:fs');
       assert.equal(await preview.locator('img,a').count(),0);
       await swipe('left',zoom);await active(1);
       assert(await preview.isHidden());
+      assert.equal(photos,1);
+      // The larger thumbnail uses the provider's own URL. It never passes
+      // through the tracker's authenticated /photo request.
+      await page.locator('#rows button').nth(3).press('Enter');
+      await active(0);
+      await page.waitForFunction(()=>document.querySelector('#hero img')?.naturalWidth===420);
+      assert(cdn>0);
+      const checkLarge=async part=>{
+        const image=part.locator('img'), source=part.locator('a');
+        assert.equal(await image.getAttribute('src'),large.photoSource);
+        assert.equal(await image.getAttribute('referrerpolicy'),'no-referrer');
+        assert.equal(await source.getAttribute('href'),large.photoLink);
+        assert.equal(await source.getAttribute('rel'),'noopener noreferrer');
+        assert.equal(await source.getAttribute('target'),'_blank');
+        assert.match(await source.textContent(),/© Test Photographer/);
+        assert.match(await source.textContent(),/Planespotters\.net/);
+      };
+      await checkLarge(page.locator('#hero'));
+      await zoom.tap();
+      await preview.waitFor();
+      await fullSize();
+      await checkLarge(preview);
+      await preview.locator('img').tap();
+      const rendered=cdn;
+      await page.evaluate(()=>load());
+      await checkLarge(page.locator('#hero'));
+      assert.equal(cdn,rendered);
+      assert(await page.evaluate(d=>[
+        {photoSource:d.photoSource.replace('.net/','.net.invalid/')},
+        {photoSource:d.photoSource+'?x=1'},
+        {photoSource:d.photoSource.replace('12345/','../')},
+        {photoLink:d.photoLink.replace('www.','')},
+        {photoLink:'javascript:alert(1)'}, {credit:''}
+      ].every(fields=>!directPhoto({...d,...fields})),large));
+      mode='wrongCredit';
+      await page.locator('#rows button').nth(3).press('Enter');
+      await page.waitForFunction(()=>document.querySelector('#hero').textContent.includes('Airbus A220'));
+      assert.equal(await page.locator('#hero img,#hero a').count(),0);
+      assert.equal(cdn,rendered);
       assert.equal(photos,1);
       await page.locator('#search').fill('WJA');
       assert.equal(await page.locator('#hero img').count(),0);

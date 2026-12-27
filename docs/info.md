@@ -18,9 +18,11 @@ The build year comes from the flight report when available. The displayed age is
 
 ## Aircraft photos
 
-On **Overview**, tap the aircraft photo to see it full screen on the tracker or your phone. Tap the photo again to return to the flight. The viewer enlarges the available thumbnail without cropping it or downloading a larger image. Fine details may look soft.
+On **Overview**, tap the aircraft photo to see it full screen on the tracker or your phone. Tap the image again to return to the flight. To view the photographer's original page, tap **Photo QR** on the enlarged photo and scan the code, or tap the credit on your phone.
 
-When you open a live aircraft on the touchscreen or phone, the tracker can send the six-digit aircraft address and, if available, registration to the [Airport-Data thumbnail service](https://airport-data.com/api/doc/). The lookup uses HTTPS and leaves out the tracking coordinates. A silhouette appears on the touchscreen while waiting, or when no usable photo comes back. Silhouettes stay on the card. A photo can show an older paint scheme. The phone links the photographer credit to the original listing.
+When you open a live aircraft, the tracker asks [Planespotters.net](https://www.planespotters.net/photo/api) for a large preview using the aircraft's six-digit address. Your phone loads that preview directly from the provider over the internet. The tracker keeps the photographer's credit and fits the entire image on screen. Depending on the aspect ratio, you may see black bars.
+
+If a large preview is unavailable, the tracker tries the [Airport-Data thumbnail service](https://airport-data.com/api/doc/) using the aircraft address and available registration. These smaller photos may look soft when enlarged. The tracker sends neither photo service your tracking coordinates. A silhouette appears on the touchscreen while waiting or when no usable photo comes back. A photo can show an older paint scheme.
 
 The tracker keeps up to three photo results and twelve route results in RAM for up to 15 minutes, including unsuccessful lookups. The spotting log and settings backups exclude photos and routes. No live photos ship with the firmware. Photographs belong to their respective owners.
 

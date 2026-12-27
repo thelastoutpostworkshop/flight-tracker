@@ -17,6 +17,7 @@ expected = {
     "setup-lan-fr": base + key,
     "setup-saved": base + key,
     "setup-saved-fr": base + key,
+    "photo-source": "https://www.planespotters.net/photo/1234567/aircraft-example?utm_source=api",
     "sharing": base + key,
     "sharing-ip": "http://192.0.2.42/" + key,
 }

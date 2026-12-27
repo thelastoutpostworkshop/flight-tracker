@@ -1,13 +1,12 @@
 #include "Qr.h"
 #include <algorithm>
 #include <cstring>
+#include <memory>
+#include <new>
 
 namespace tracker {
 namespace {
-constexpr int side=29, quiet=4, scale=5, width=(side+2*quiet)*scale;
-constexpr int dataSize=55, parity=15, total=dataSize+parity;
-
-// Version 3-L has one Reed-Solomon block in GF(256), primitive polynomial 0x11D.
+// Reed-Solomon arithmetic in GF(256), primitive polynomial 0x11D.
 uint8_t multiply(int a,int b) {
   int value=0;
   while (b) {
@@ -18,8 +17,11 @@ uint8_t multiply(int a,int b) {
   return uint8_t(value);
 }
 
-void encode(uint8_t* bytes,const char* payload,int n) {
+// Both supported versions use equal-length blocks.
+template<int dataSize,int blocks,int parity>
+void encode(uint8_t* output,const char* payload,int n) {
   // Four mode bits, eight count bits, data bytes and a four-bit terminator.
+  uint8_t bytes[dataSize];
   bytes[0]=0x40|(n>>4);
   bytes[1]=uint8_t(n<<4);
   for (int i=0;i<n;++i) {
@@ -38,11 +40,18 @@ void encode(uint8_t* bytes,const char* payload,int n) {
       poly[j]=multiply(poly[j],root)^(j+1<parity?poly[j+1]:0);
     root=multiply(root,2);
   }
-  auto* check=bytes+dataSize;
-  for (int i=0;i<dataSize;++i) {
-    uint8_t factor=bytes[i]^check[0];
-    for (int j=0;j<parity;++j)
-      check[j]=multiply(factor,poly[j])^(j+1<parity?check[j+1]:0);
+  // Interleave the data first, then the parity of each independent block.
+  constexpr int perBlock=dataSize/blocks;
+  for (int b=0;b<blocks;++b) {
+    uint8_t check[parity]{};
+    for (int i=0;i<perBlock;++i) {
+      uint8_t value=bytes[b*perBlock+i];
+      output[i*blocks+b]=value;
+      uint8_t factor=value^check[0];
+      for (int j=0;j<parity;++j)
+        check[j]=multiply(factor,poly[j])^(j+1<parity?check[j+1]:0);
+    }
+    for (int i=0;i<parity;++i) output[dataSize+i*blocks+b]=check[i];
   }
 }
 
@@ -60,7 +69,13 @@ bool invert(int m,int x,int y) {
   }
 }
 
+template<int version>
 struct Symbol {
+  static_assert(version==3 || version==8);
+  static constexpr int side=17+4*version, quiet=4, scale=version==3?5:4;
+  static constexpr int width=(side+2*quiet)*scale;
+  static constexpr int dataSize=version==3?55:194, blocks=version==3?1:2, parity=version==3?15:24;
+  static constexpr int total=dataSize+blocks*parity;
   // Bit 0 is ink. Bit 1 excludes structural modules from data placement.
   uint8_t cells[side][side]{};
 
@@ -93,6 +108,22 @@ struct Symbol {
     target(side-4,3,4);
     target(3,side-4,4);
     target(side-7,side-7,2);
+    if constexpr (version==8) {
+      // Alignment centers at 6, 24, 42, omitting the three finder corners.
+      target(6,24,2);
+      target(24,6,2);
+      target(24,24,2);
+      target(24,42,2);
+      target(42,24,2);
+      // Two copies of the 18-bit version code, BCH generator 0x1F25.
+      int rem=version;
+      for (int i=0;i<12;++i) rem=(rem<<1)^((rem&0x800)?0x1f25:0);
+      int bits=(version<<12)|rem;
+      for (int i=0;i<18;++i) {
+        int x=side-11+i%3,y=i/3;
+        cells[y][x]=cells[x][y]=2|((bits>>i)&1);
+      }
+    }
     format(0);
     int bit=0;
     bool up=true;
@@ -102,7 +133,7 @@ struct Symbol {
         int y=up?side-1-row:row;
         for (int x=right;x>=right-1;--x) {
           if (cells[y][x]&2) continue;
-          // The final seven remainder bits are zero before masking.
+          // Any remainder bits are zero before masking.
           if (bit<8*total) cells[y][x]=(bytes[bit/8]>>(7-bit%8))&1;
           ++bit;
         }
@@ -138,34 +169,46 @@ struct Symbol {
     int excess=20*dark-10*side*side;
     return score+10*((excess<0?-excess:excess)/(side*side));
   }
+  bool draw(uint16_t* frame,int x,int y,const char* payload);
 };
-} // namespace
 
-bool drawQr(uint16_t* frame,int x,int y,const char* payload) {
+template<int version>
+bool Symbol<version>::draw(uint16_t* frame,int x,int y,const char* payload) {
   if (!frame || !payload || x<0 || y<0 || x>480-width || y>272-width) return false;
   size_t length=strnlen(payload,dataSize-1);
   if (!length || length>dataSize-2) return false;
-  uint8_t bytes[total]{};
-  encode(bytes,payload,int(length));
-  Symbol qr;
-  qr.place(bytes);
+  uint8_t bytes[total];
+  encode<dataSize,blocks,parity>(bytes,payload,int(length));
+  place(bytes);
   int best=0,lowest=100000;
   for (int m=0;m<8;++m) {
-    qr.mask(m);
-    int score=qr.penalty();
+    mask(m);
+    int score=penalty();
     if (score<lowest) { lowest=score; best=m; }
-    qr.mask(m);
+    mask(m);
   }
-  qr.mask(best);
+  mask(best);
   for (int r=0;r<side+2*quiet;++r) {
     auto* line=frame+(y+r*scale)*480+x;
     std::fill_n(line,width,uint16_t(0xffff));
     if (r>=quiet && r<quiet+side) {
       for (int c=0;c<side;++c)
-        if (qr.cells[r-quiet][c]&1) std::fill_n(line+(quiet+c)*scale,scale,uint16_t(0));
+        if (cells[r-quiet][c]&1) std::fill_n(line+(quiet+c)*scale,scale,uint16_t(0));
     }
     for (int j=1;j<scale;++j) memcpy(line+j*480,line,width*sizeof(uint16_t));
   }
   return true;
+}
+} // namespace
+
+bool drawQr(uint16_t* frame,int x,int y,const char* payload) {
+  Symbol<3> qr;
+  return qr.draw(frame,x,y,payload);
+}
+
+bool drawPhotoQr(uint16_t* frame,int x,int y,const char* payload) {
+  // Keep the larger 49 x 49 module grid off the ESP32 loop stack.
+  std::unique_ptr<Symbol<8>> qr(new(std::nothrow) Symbol<8>);
+  return qr && qr->draw(frame,x,y,payload);
 }
 } // namespace tracker

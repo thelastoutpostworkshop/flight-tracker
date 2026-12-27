@@ -97,6 +97,13 @@ void TouchTest::cards(uint16_t* frame) {
     expect(v.page==Page::Photo && v.detail.altitude==8300);
     expect(tap(423,247)==Action::Repaint && v.page==Page::Detail && !v.detailTab &&
            v.back==back && !book.watches(a) && !strcmp(v.detail.hex,a.hex));
+    strcpy(photo->source,"https://t.plnspttrs.net/12345/1234567_a1b2c3d4e5_280.jpg");
+    strcpy(photo->link,"https://www.planespotters.net/photo/1234567/aircraft-example?utm_source=api");
+    photo->size=54000;
+    expect(tap(398,120)==Action::Repaint && v.page==Page::Photo);
+    expect(tap(414,260)==Action::Repaint && v.photoLink && v.page==Page::Photo);
+    expect(tap(45,226)==Action::Repaint && !v.photoLink && v.page==Page::Photo);
+    expect(tap(230,132)==Action::Repaint && v.page==Page::Detail);
     v.photo=nullptr;
     photo->~Photo();
     free(memory);

@@ -64,6 +64,7 @@ struct View {
   airports::AirportLists airportLists{};
   void refreshAirports(int first=0);
   const char* homeLabel="YUL";
+  Center homeCenter{45.4706,-73.7408};
   Action airportTap(int x,int y);
   bool confirmRouteAirport(const Route& pair,const char* code);
   bool phoneRequest() const {
@@ -102,6 +103,7 @@ struct View {
   Route route{};
   uint8_t detailTab=0;
   const Photo* photo=nullptr;
+  bool photoLink=false;
   bool hasPhoto() const;
   int aircraftAge(const Aircraft& a) const;
   int overhead() const;

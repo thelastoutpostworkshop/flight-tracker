@@ -207,7 +207,20 @@ void testWeb() {
     }
     assert(!strstr(body,"45.43061") && !strstr(body,"-73.79082") && !strstr(body,"43.6777"));
     assert(data["photo"]==true && data["photoLink"]==image.link && data["credit"]==image.credit);
+    assert(data["photoSource"].isNull());
     assert(!snapshot(count) && snapshot(count+1)==count);
+    image.size=sizeof(image.jpeg)+1;
+    assert(snapshot(sizeof body) && !deserializeJson(data,body) && data["photo"]==false);
+    strcpy(image.link,"https://www.planespotters.net/photo/1234567/aircraft-example?utm_source=api");
+    strcpy(image.source,"https://t.plnspttrs.net/12345/1234567_a1b2c3d4e5_280.jpg");
+    image.size=photos::maxBytes;
+    assert(snapshot(sizeof body) && !deserializeJson(data,body));
+    assert(data["photo"]==true && data["photoSource"]==image.source);
+    assert(data["photoLink"]==image.link && data["credit"]==image.credit && data["source"]=="ADS-B");
+    ++image.size;
+    assert(snapshot(sizeof body) && !deserializeJson(data,body) && data["photo"]==false);
+    assert(data["photoSource"].isNull() && data["photoLink"].isNull());
+    image.size=123;
     // An authenticated phone can only propose an endpoint of the selected
     // live flight. The same physical confirmation handles both screens.
     v.now=0xffffe000u;
@@ -241,7 +254,7 @@ void testWeb() {
     strcpy(image.hex,"C01235");
     v.age=29;
     assert(snapshot(sizeof body) && !deserializeJson(data,body));
-    assert(data["photo"]==false && data["credit"].isNull() && data["photoLink"].isNull());
+    assert(data["photo"]==false && data["credit"].isNull() && data["photoLink"].isNull() && data["photoSource"].isNull());
     assert(data["passSeconds"].isNull() && data["seconds"].isNull() && data["movement"].isNull());
     v.age=30;
     assert(!visibleAircraft(v,a.hex) && !snapshot(sizeof body));

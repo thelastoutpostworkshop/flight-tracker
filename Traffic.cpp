@@ -344,6 +344,7 @@ void View::open(const Aircraft& a,bool archived) {
   history=archived;
   detailTab=0;
   photo=nullptr;
+  photoLink=false;
   route=Route{};
   lost=false;
   routeLabel[0]=0;
@@ -539,7 +540,7 @@ const char* View::labelAt(int x,int y) const {
 }
 
 bool View::hasPhoto() const {
-  return photo && photo->size && photo->size<=sizeof(photo->jpeg) && *detail.hex &&
+  return photo && photo->validSize() && *detail.hex &&
          !strcmp(photo->hex,detail.hex) && !history && !demo && !lost && !status;
 }
 
@@ -547,7 +548,12 @@ Action View::tap(int x,int y,const char* pressedLabel) {
   if (x<0 || x>=480 || y<0 || y>=272) return Action::None;
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
-  if (page==Page::Photo) { page=Page::Detail; return Action::Repaint; }
+  if (page==Page::Photo) {
+    if (photoLink) photoLink=false;
+    else if (photo && *photo->link && x>=337 && y>=225) photoLink=true;
+    else page=Page::Detail;
+    return Action::Repaint;
+  }
   if (page==Page::Intro) { page=afterIntro; return Action::Repaint; }
   if (page==Page::About) {
     if (y<navTop) return Action::None;
