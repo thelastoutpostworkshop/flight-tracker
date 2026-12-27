@@ -396,7 +396,8 @@ bool View::loadingFeed() const {
 }
 
 bool View::setStation(Center center,const char* name) {
-  page=Page::Radar;
+  // A Home change from the dashboard must leave its QR session open.
+  if (page!=Page::Setup) page=Page::Radar;
   label=name;
   if (!demo) airportLists.remember(name,center.lat,center.lon);
   if (origin.lat==center.lat && origin.lon==center.lon) return false;

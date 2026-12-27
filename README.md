@@ -164,7 +164,7 @@ The clock follows Montréal daylight saving time by default. Set a fixed UTC off
 Connect your phone to the same trusted Wi-Fi as the tracker. Choose a screen and scan its QR code. The link opens `flight-tracker.local` and signs you in automatically. If your phone can't find that name, tap **Use IP address** and scan the new QR.
 
 - **More → Live** shares the radar for ten minutes. On **Flight**, tap an airport, send it to the tracker and confirm on the touchscreen within 30 seconds. Tap **Stop sharing** on the tracker to end access.
-- **More → Wi-Fi** opens settings for five minutes. While you're connected, live tracking continues. **Save settings** applies changes without restarting. Use **Change Wi-Fi** only to pair with another network.
+- **More → Wi-Fi** opens settings for five minutes. On your usual Wi-Fi, tap **Save settings** as often as you need while the timer runs. Each save takes effect immediately and live tracking continues. Tap **Done** on the phone or tracker to return to Radar. Use **Change Wi-Fi** to pair with another network.
 
 Both links use local HTTP. Keep your screen and QR codes private. [Phone dashboard, network setup and backups](docs/web.md)
 

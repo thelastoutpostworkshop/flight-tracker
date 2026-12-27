@@ -104,7 +104,8 @@ Settings prior;
 Options currentOptions;
 airports::AirportLists currentLists;
 char network[16]{}, passcode[13]{}, token[web::keySize+1]{};
-bool active,saved,lan,keepStation,hasName;
+bool lan,keepStation,hasName;
+web::SetupSession session;
 uint32_t setupIP;
 void randomKey(char* key) {
   snprintf(key,web::keySize+1,"%08x%08x%08x",unsigned(esp_random()),unsigned(esp_random()),unsigned(esp_random()));
@@ -117,7 +118,6 @@ void stopName() {
   if (hasName) MDNS.end();
   hasName=false;
 }
-uint32_t savedAt;
 
 void reply(int code, const String& body, bool page=false) {
   server.sendHeader("Cache-Control","no-store");
@@ -129,12 +129,12 @@ void reply(int code, const String& body, bool page=false) {
 }
 
 bool accessPointClient() {
-  return active && !lan && server.client().localIP()==ip &&
+  return !lan && server.client().localIP()==ip &&
          web::hostMatches(server.hostHeader().c_str(),"192.168.4.1");
 }
 
 bool localHost() {
-  if (saved || !active) return false;
+  if (!session.accepts(millis())) return false;
   if (!lan) return accessPointClient();
   uint32_t peer=server.client().remoteIP(), local=WiFi.localIP(), mask=WiFi.subnetMask();
   return mask && (peer&mask)==(local&mask) && web::hostMatches(server.hostHeader().c_str(),network);
@@ -185,6 +185,9 @@ void show() {
   currentLists.favorites.format(stars);
   currentLists.recent.format(history);
   String fields(config);
+  fields+="remaining:";
+  fields+=String(session.remaining(millis()));
+  fields+=",";
   fields+="airFavorites:'";
   fields+=stars;
   fields+="',airRecent:'";
@@ -293,10 +296,24 @@ void submit() {
   }
   // A new home selected on the phone replaces the previous airport override.
   if (moved) saveStation(s,"");
-  if (lan) { prior=s; currentOptions=o; currentLists=lists; }
+  if (lan) {
+    prior=s;
+    currentOptions=o;
+    currentLists=lists;
+    char history[50];
+    currentLists.recent.format(history);
+    server.sendHeader("X-Recent-Airports",history);
+  }
   reply(200,lan?"Saved. The tracker is still connected.":"Saved. The tracker will restart. You can reconnect to your usual Wi-Fi.");
-  savedAt = millis();
-  saved = true;
+  session.saved(lan,millis());
+}
+
+void finishSetup() {
+  if (!lan || !localHost() || session.state!=web::SetupSession::Applied ||
+      !web::sessionMatches(token,server.arg("token").c_str()))
+    return reply(403,"Scan the current dashboard QR.");
+  reply(200,"OK");
+  session.finish(millis());
 }
 } // namespace
 
@@ -389,7 +406,7 @@ void dispatch() {
 } // namespace
 
 bool startLive(const View& v) {
-  if (active || v.demo || WiFi.status()!=WL_CONNECTED) return false;
+  if (session.active() || v.demo || WiFi.status()!=WL_CONNECTED) return false;
   if (running) stopLive();
   station=WiFi.localIP();
   mask=WiFi.subnetMask();
@@ -433,7 +450,7 @@ void stopLive() {
 
 void tickLive(View& v) {
   if (!running) return;
-  if (!liveOpen() || active || v.demo || WiFi.status()!=WL_CONNECTED ||
+  if (!liveOpen() || session.active() || v.demo || WiFi.status()!=WL_CONNECTED ||
       uint32_t(WiFi.localIP())!=station || uint32_t(WiFi.subnetMask())!=mask) {
     stopLive();
     return;
@@ -476,7 +493,6 @@ bool begin(const Settings& current,const Options& options,int airport,bool useLa
     prior.center={selected.lat,selected.lon};
     snprintf(prior.label,sizeof prior.label,"%s",selected.code());
   }
-  saved = false;
   static bool routes = false;
   if (!routes) {
     server.on("/", HTTP_GET, show);
@@ -489,22 +505,24 @@ bool begin(const Settings& current,const Options& options,int airport,bool useLa
                     reinterpret_cast<const char*>(airports::gzipData()),airports::gzipSize());
     });
     server.on("/save", HTTP_POST, submit);
+    server.on("/done", HTTP_POST, finishSetup);
     server.onNotFound([] { reply(404, "Open setup on the tracker."); });
     routes = true;
   }
   server.begin();
-  active = true;
+  session.open(millis());
   return true;
 }
 
 const char* name() { return network; }
 const char* password() { return passcode; }
-bool restarting() { return active && saved; }
-bool onLan() { return active && lan; }
+bool closing() { return session.state==web::SetupSession::Closing; }
+bool onLan() { return session.active() && lan; }
+uint32_t remaining(uint32_t now) { return session.remaining(now); }
 bool named() { return hasName; }
 const char* setupKey() { return token; }
 bool takeSettings(Settings& home,Options& options,airports::AirportLists& lists) {
-  if (!onLan() || !saved || millis()-savedAt<600) return false;
+  if (!onLan() || !session.take()) return false;
   home=prior;
   options=currentOptions;
   lists=currentLists;
@@ -512,8 +530,8 @@ bool takeSettings(Settings& home,Options& options,airports::AirportLists& lists)
 }
 
 bool tick() {
-  if (!active) return false;
-  if (lan && !saved) {
+  if (!session.accepts(millis())) return false;
+  if (lan) {
     if (WiFi.status()!=WL_CONNECTED || !uint32_t(WiFi.localIP())) return false;
     if (uint32_t(WiFi.localIP())!=setupIP) {
       setupIP=WiFi.localIP();
@@ -521,12 +539,14 @@ bool tick() {
       randomKey(token);
     }
   }
-  if (!saved) server.handleClient();
-  return saved && millis()-savedAt>=600;
+  server.handleClient();
+  return session.state==web::SetupSession::Pending;
 }
 
+bool replySent() { return session.canClose(millis()); }
+
 void end() {
-  active = false;
+  session={};
   server.client().stop();
   server.stop();
   stopName();

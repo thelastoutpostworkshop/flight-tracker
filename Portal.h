@@ -42,8 +42,10 @@ const char* setupKey();
 bool takeSettings(Settings& home,Options& options,airports::AirportLists& lists);
 const char* name();
 const char* password();
-bool tick();  // True once the settings are saved and the phone has had time to receive the reply.
-bool restarting();
+bool tick();  // True when a connected save is ready for takeSettings().
+uint32_t remaining(uint32_t now);
+bool closing();
+bool replySent();  // Allow the phone to receive the final response before shutdown.
 void end();
 }
 }

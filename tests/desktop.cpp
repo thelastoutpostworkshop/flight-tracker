@@ -460,6 +460,15 @@ int main(int argc, char** argv) {
     assert(!strcmp(airports::get(picker.picker.choice).code(),"LHR"));
     auto yqb=airports::get(airports::byCode("YQB"));
     assert(!strcmp(yqb.code(),"YQB") && fabs(yqb.lat-46.7911)<.00001 && fabs(yqb.lon+71.3933)<.00001);
+    {
+      View setup;
+      setup.page=Page::Setup;
+      setup.setupLan=true;
+      assert(setup.setStation({yqb.lat,yqb.lon},yqb.code()));
+      assert(setup.page==Page::Setup && !strcmp(setup.label,"YQB"));
+      assert(setup.setStation({45.111,-73.555},"HOME"));
+      assert(setup.page==Page::Setup && setup.origin.lat==45.111 && !strcmp(setup.label,"HOME"));
+    }
     Book scratch=book;
     picker.book=&scratch;
     auto active=picker.traffic;
@@ -608,7 +617,11 @@ int main(int argc, char** argv) {
   render(argv[1],"setup-link",v);
   v.setupLan=true;
   render(argv[1],"setup-lan",v);
+  v.setupSaved=true;
+  render(argv[1],"setup-saved",v);
   v.options.french=true;
+  render(argv[1],"setup-saved-fr",v);
+  v.setupSaved=false;
   render(argv[1],"setup-lan-fr",v);
   v.setupLan=v.setupLink=v.options.french=false;
   v.page=Page::Settings;

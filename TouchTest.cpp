@@ -2,6 +2,7 @@
 #include "Screen.h"
 #include "Airports.h"
 #include "Map.h"
+#include "WebGuard.h"
 #include <cstring>
 #include <initializer_list>
 #ifdef ARDUINO_ARCH_ESP32
@@ -540,5 +541,21 @@ void TouchTest::run(uint16_t* frame) {
   ++renders;
   press[0]=0x80;
   expect(!*v.labelAt(x,y) && input.report(press,v)==Action::Repaint && v.selected==1 && v.page==Page::Full);
+
+  // Repeat Home changes through the same QR session without writing settings.
+  v.page=Page::Setup;
+  v.setupLan=true;
+  v.demo=false;
+  web::SetupSession setup;
+  setup.open(100);
+  for (uint32_t t:{200u,300u}) {
+    expect(setup.accepts(t));
+    setup.saved(true,t);
+    expect(setup.take() && !setup.take());
+    v.setupSaved=true;
+    expect(v.setStation({51.5,-0.001*t},"HOME") && v.page==Page::Setup);
+  }
+  expect(setup.accepts(300099) && !setup.accepts(300100));
+  expect(tap(50,245)==Action::Cancel);
 }
 } // namespace tracker

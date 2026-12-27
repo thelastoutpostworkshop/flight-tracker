@@ -64,6 +64,7 @@ summary{cursor:pointer;font-weight:700}details[open] summary{margin-bottom:.75re
 input[type=checkbox]{margin:0 .35rem 0 0;width:1.1rem;height:1.1rem;vertical-align:text-bottom;accent-color:var(--mint)}
 .check{padding:.4rem 0}.go{background:var(--mint);border:0;color:#052432}.go:disabled{opacity:.55}
 footer{position:sticky;bottom:0;background:var(--bg);padding:.5rem 0}output{display:block;color:#ffd083;padding:.35rem 0}
+#done{flex:0 0 auto;width:auto;min-width:5rem;color:var(--mint)}
 [hidden]{display:none!important}a{color:var(--mint)}
 button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #ffbe60}
 #backupHelp{font-size:.85rem}#watch{text-transform:uppercase}summary{min-height:1.8rem}
@@ -151,7 +152,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visi
 <label>Restore from backup<input id="restore" type="file" accept=".json,application/json"></label>
 <output role="status" id="result"></output>
 </details>
-<footer><output role="status" id="saved"></output><button class="go">Save and restart</button></footer></form>
+<footer><output role="status" id="saved"></output><div class="row">
+<button class="go">Save and restart</button><button id="done" type="button" hidden>Done</button>
+</div></footer></form>
 <script>
 const $=id=>document.getElementById(id), setup=$('setup'), f=setup.elements;
 const cfg=@options, paired=@paired;
@@ -218,7 +221,8 @@ query.setAttribute('aria-label',query.placeholder);
 country.setAttribute('aria-label',say('Country or territory','Pays ou territoire'));
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 const codes=s=>(s||'').split(' ').filter(Boolean);
-const favorites=codes(cfg.airFavorites), initial=favorites.join(' ');
+const favorites=codes(cfg.airFavorites);
+let initial=favorites.join(' ');
 const recent=codes(cfg.airRecent).slice(0,10), mapped=new Set(codes(cfg.airMaps));
 const locale=say('en','fr'), compare=new Intl.Collator(locale,{sensitivity:'base'}).compare;
 const pageSize=6;
@@ -260,6 +264,7 @@ function closeSearch(){
   country.hidden=$('pages').hidden=found.hidden=true;
 }
 function choose(a){
+  edited();
   closeSearch();
   f.lat.value=a.lat; f.lon.value=a.lon;
   autoCode=f.label.value=a.code;
@@ -272,6 +277,13 @@ function mark(star,code){
   star.setAttribute('aria-label',say('Favorite airport ','Aéroport favori ')+code);
   star.setAttribute('aria-pressed',String(active));
 }
+function updateStars(){
+  f.airFavorites.value=favorites.join(' ');
+  f.airFavorites.disabled=f.airFavorites.value===initial;
+  const note=$('airChange');
+  note.hidden=f.airFavorites.disabled;
+  note.value=say('Save settings to update favorites. Home stays the same.','Enregistrez les réglages pour modifier les favoris. La base reste inchangée.');
+}
 function toggleStar(star,code){
   const index=favorites.indexOf(code), note=$('airChange');
   note.hidden=false;
@@ -281,10 +293,8 @@ function toggleStar(star,code){
     note.value=say('Remove a favorite first. The limit is 32.','Retirez un favori pour en ajouter un autre. Limite de 32.');
     return;
   }
-  f.airFavorites.value=favorites.join(' ');
-  f.airFavorites.disabled=f.airFavorites.value===initial;
-  note.hidden=f.airFavorites.disabled;
-  note.value=say('Save settings to update favorites. Home stays the same.','Enregistrez les réglages pour modifier les favoris. La base reste inchangée.');
+  edited();
+  updateStars();
   // Starring an airport never selects it as Home. Allow saving just the stars.
   query.setCustomValidity('');
   if(zone==='favorites'){
@@ -420,6 +430,7 @@ $('restore').onchange=async e=>{
     if(file.size>4096)throw Error(invalid);
     const b=JSON.parse(await file.text());
     verify(b);
+    edited();
     closeSearch(); autoCode='';
     for(const k of ['label','watch',...fields]) f[k].value=b[k];
     for(const k of ['lat','lon']) f[k].value=b[k].toFixed(6);
@@ -429,25 +440,76 @@ $('restore').onchange=async e=>{
   }catch{$('result').value=invalid}
 };
 setup.addEventListener('invalid',e=>{const section=e.target.closest('details');if(section)section.open=true},true);
+const saveButton=setup.querySelector('.go'), done=$('done'), saved=$('saved');
+let expireTimer, expired=false, busy=false, changes=0;
+function edited(){
+  ++changes;
+  if(!busy && !expired && cfg.lan){done.hidden=true;saved.value=''}
+}
+function expire(){
+  expired=true;
+  if(busy)return;
+  done.hidden=saveButton.disabled=true;
+  saved.value=say('Session ended. Open More → Wi-Fi and scan the QR again.','Session terminée. Ouvrez Plus → Wi-Fi et scannez le QR à nouveau.');
+}
 if(cfg.lan){
   f.keep.hidden=true;setup.prepend(f.keep);
   $('network').remove();
   $('lanNote').hidden=false;
   $('lanNote').textContent=say('To switch networks, tap Change Wi-Fi on the tracker.','Pour changer de réseau, touchez « Changer de Wi-Fi » sur l’appareil.');
-  setup.querySelector('.go').textContent=say('Save settings','Enregistrer les réglages');
+  saveButton.textContent=say('Save settings','Enregistrer les réglages');
+  done.textContent=say('Done','Terminé');
+  setup.addEventListener('input',e=>{if(e.target.name)edited()});
+  if(Number.isFinite(cfg.remaining))expireTimer=setTimeout(expire,cfg.remaining);
 }
-setup.onsubmit=async e=>{
-  e.preventDefault();
-  const button=setup.querySelector('.go');
-  button.disabled=true; $('saved').value=say('Saving…','Enregistrement…');
+async function sendSettings(finish){
+  if(busy || expired || saveButton.disabled || (finish && done.hidden))return;
+  const revision=changes, controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  busy=saveButton.disabled=done.disabled=true;
+  if(!finish)done.hidden=true;
+  saved.value=finish?say('Closing…','Fermeture…'):say('Saving…','Enregistrement…');
+  let closed=false;
   try{
     if(cfg.lan)f.keep.checked=true;
-    const res=await fetch('/save',{method:'POST',body:new URLSearchParams(new FormData(setup))});
+    const body=new URLSearchParams(finish?{token:f.token.value}:new FormData(setup));
+    setup.inert=true;
+    const res=await fetch(finish?'/done':'/save',{method:'POST',body,signal:controller.signal});
     const result=await res.text();
-    $('saved').value=res.ok?say(result,cfg.lan?'Réglages enregistrés. L’appareil reste connecté.':'Enregistré. Redémarrage… Reconnectez votre téléphone au réseau habituel.'):result;
-    button.disabled=res.ok;
-  }catch{$('saved').value=say('Connection lost. Check the tracker.','Connexion perdue. Vérifiez l’appareil.');button.disabled=false}
-};
+    if(!res.ok){
+      if(cfg.lan && res.status===403)expired=true;
+      saved.value=result;
+    }else if(finish){
+      clearTimeout(expireTimer);
+      closed=setup.hidden=true;
+      f.token.value='';
+      $('lanNote').textContent=say('Dashboard closed. Your settings are saved.','Tableau de bord fermé. Réglages enregistrés.');
+    }else if(cfg.lan){
+      if(body.has('airFavorites'))initial=body.get('airFavorites');
+      updateStars();
+      const history=res.headers.get('X-Recent-Airports');
+      if(history!==null){
+        recent.splice(0,recent.length,...codes(history));
+        if(opened && zone==='recent')searchAirports();
+      }
+      done.hidden=revision!==changes;
+      saved.value=done.hidden?say('New changes need saving.','Enregistrez les nouvelles modifications.'):
+        say('Saved. Keep editing or tap Done to return to Radar.','Réglages enregistrés. Modifiez-les ou touchez Terminé pour revenir au radar.');
+    }else{
+      closed=true;
+      saved.value=say(result,'Enregistré. Redémarrage… Reconnectez votre téléphone au réseau habituel.');
+    }
+  }catch{
+    saved.value=say('No reply. Check the tracker. If setup closed, scan the QR again.','Aucune réponse. Vérifiez le radar. Si la session est fermée, scannez le QR à nouveau.');
+  }finally{
+    clearTimeout(timeout);
+    busy=setup.inert=false;
+    saveButton.disabled=done.disabled=closed;
+    if(expired && !closed)expire();
+  }
+}
+setup.onsubmit=e=>{e.preventDefault();return sendSettings(false)};
+done.onclick=()=>sendSettings(true);
 if(cfg.french){
   document.documentElement.lang='fr-CA';
   const fr={

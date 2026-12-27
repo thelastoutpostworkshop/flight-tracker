@@ -67,6 +67,27 @@ void testWeb() {
     assert(drawQr(pixels,295,87,"http://flight-tracker.local/#0123456789abcdef01234567"));
     assert(frame.front()==0xace0 && frame.back()==0xace0 && pixels[480*272-1]==0xffff);
   }
+  // QR expiry is fixed from opening, including across the millis() wrap.
+  SetupSession setup;
+  const uint32_t start=UINT32_MAX-200;
+  assert(!setup.active() && !setup.accepts(start));
+  setup.open(start);
+  assert(setup.remaining(start)==300000);
+  for (uint32_t t:{start+50u,start+400u,start+299999u}) {
+    assert(setup.accepts(t));
+    setup.saved(true,t);
+    assert(!setup.accepts(t) && setup.take() && !setup.take());
+    assert(setup.accepts(t) && !setup.canClose(t+601));
+  }
+  assert(!setup.accepts(start+300000) && !setup.remaining(start+300000));
+  setup.open(100);
+  setup.saved(true,200);
+  assert(setup.take());
+  setup.finish(400);
+  assert(!setup.accepts(410) && !setup.take() && !setup.canClose(999) && setup.canClose(1000));
+  setup.open(start);
+  setup.saved(false,start);
+  assert(!setup.take() && !setup.accepts(start) && !setup.canClose(start+599) && setup.canClose(start+600));
   LiveGate gate;
   assert(hostMatches("flight-tracker.local","192.0.2.1"));
   assert(hostMatches("flight-tracker.local:80","192.168.4.1"));

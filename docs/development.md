@@ -124,6 +124,12 @@ Leave the tracker powered and connected. Start a serial monitor before timing th
 
 ## v1.3.0 verification record
 
+### Repeated dashboard saves
+
+Arduino Maker Workshop installed build `f87f2b555` on COM8 with full erase disabled. The running ID matched the compiled ELF. The USB image occupies 2,912,336 bytes, leaving 1,019,824 bytes free. All eight serial tests passed. The tracker stayed connected during the Wi-Fi test and had a live feed before and after the suite. The 1,099 automated touch checks included two simulated Home changes in one setup session and the Done control.
+
+Chrome reproduced the disabled Save button on the previous version. Browser tests with simulated tracker responses then passed in English and French at 360, 412 and 1,024 pixels. They covered repeat saves, changing coordinates, undoing a favorite, duplicate submission, a failed save and retry, Done, QR expiry and the separate hotspot restart. The desktop suite matched 71 screens and decoded 11 QR codes. The device tests used isolated state and did not submit the user's form.
+
 ### International airport directory
 
 Arduino Maker Workshop installed build `daf90c4ba` on COM8 with full erase disabled. The running build ID matched the compiled ELF. The application occupies 2,908,320 bytes, leaving 1,023,840 bytes in the factory partition. The tracker restored 10 sightings and returned to live traffic.

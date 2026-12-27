@@ -15,6 +15,8 @@ expected = {
     "setup-link": base,
     "setup-lan": base + key,
     "setup-lan-fr": base + key,
+    "setup-saved": base + key,
+    "setup-saved-fr": base + key,
     "sharing": base + key,
     "sharing-ip": "http://192.0.2.42/" + key,
 }

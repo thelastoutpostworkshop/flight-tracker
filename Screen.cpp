@@ -942,9 +942,10 @@ void linkPanel(const View& v,int seconds,bool setup) {
   snprintf(timer,sizeof timer,"%d:%02d",seconds/60,seconds%60);
   fit(15,34,185,metric,setup?tr("Dashboard","Tableau de bord"):tr("Phone radar","Radar mobile"),ink);
   text(206,34,body,timer,aqua);
-  text(15,69,body,hotspot?tr("2   Open dashboard","2   Ouvrir le tableau"):
+  const bool saved=setup && v.setupLan && v.setupSaved;
+  text(15,69,body,saved?tr("Settings saved","Réglages enregistrés"):hotspot?tr("2   Open dashboard","2   Ouvrir le tableau"):
        tr("Scan to open","Scanner pour ouvrir"),ink);
-  fit(15,92,246,caption,hotspot?tr("Stay on the Flight network","Rester sur le réseau Flight"):
+  fit(15,92,246,caption,saved?tr("Save again or tap Done","Modifiez ou touchez Terminé"):hotspot?tr("Stay on the Flight network","Rester sur le réseau Flight"):
       tr("Use the same Wi-Fi as the tracker","Utiliser le même Wi-Fi que le radar"),dim);
   fit(15,130,248,body,host,aqua);
   text(15,148,caption,tr("Keep this QR private","Garder ce QR privé"),dim);
@@ -1273,7 +1274,7 @@ void drawSetup(uint16_t* pixels,const char* network,const char* key,int seconds,
     text(15,193,metric,key,gold);
     drawQr(frame,279,19,payload);
   }
-  button(0,navTop,209,47,tr("Cancel","Annuler"),ink);
+  button(0,navTop,209,47,v.setupSaved?tr("Done","Terminé"):tr("Cancel","Annuler"),ink);
   const char* next=v.setupLan?tr("Change Wi-Fi","Changer de Wi-Fi"):
                    v.setupLink?tr("< Join Wi-Fi","< Connexion Wi-Fi"):tr("Open dashboard >","Tableau de bord >");
   button(210,navTop,270,47,next,aqua);

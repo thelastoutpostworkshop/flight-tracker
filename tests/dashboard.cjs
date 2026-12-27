@@ -14,8 +14,8 @@ const fs=require('node:fs');
   const opts={theme:0,brightness:3,sleep:0,altitude:0,zoom:1,cycle:0,metric:0,labels:1,trails:1,estimate:1,alerts:1,sound:0,volume:5,introSound:1,confirmSound:1,autoDim:1,utcOffset:-5,nightStart:22,nightEnd:7,map:0,category:0,retention:1,watch:'',autoZoom:0,french:0,eastern:1};
   Object.assign(opts,{airFavorites:'AMS NRT',airRecent:'NRT JFK YYZ AMS',airMaps:'AMS YYZ YQB JFK YVR YUL YHU'});
   const tokens={options:JSON.stringify(opts),token:'mock-test',paired:'true',keep:'Keep saved Wi-Fi',label:'YUL',lat:'45.470600',lon:'-73.740800'};
-  function setupPage(french,lan){
-    const values={...tokens,options:JSON.stringify({...opts,french:+french,...(lan?{lan:1}:{})})};
+  function setupPage(french,lan,remaining){
+    const values={...tokens,options:JSON.stringify({...opts,french:+french,...(lan?{lan:1,remaining}:{})})};
     if(lan)values.token=token;
     return source.replace(/@(\w+)/g,(m,key)=>key in values?values[key]:m);
   }
@@ -83,6 +83,7 @@ const fs=require('node:fs');
       const sent=[];
       let airportStatus=202;
       let saved,showLive=false,requests=0,mode='normal',frSetup=false,lan=false,directory=0;
+      let saves=0,finishes=0,saveStatus=200,holdSave,remaining=300000;
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/*',async r=>{
         const req=r.request(), path=new URL(req.url()).pathname;
@@ -93,7 +94,7 @@ const fs=require('node:fs');
             assert.equal(req.method(),'POST');
             assert.deepEqual(Object.fromEntries(new URLSearchParams(req.postData())),{token});
           }else assert.equal(req.method(),'GET');
-          const body=showLive?live:lan&&path==='/'?entry:setupPage(frSetup,lan);
+          const body=showLive?live:lan&&path==='/'?entry:setupPage(frSetup,lan,remaining);
           return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body,headers:{'Content-Security-Policy':showLive?livePolicy:setupPolicy}});
         }
         if(path==='/airports.tsv'){
@@ -147,7 +148,21 @@ const fs=require('node:fs');
           assert.equal(req.method(),'POST');
           if(lan)assert.equal(req.url(),local+'save');
           saved=new URLSearchParams(req.postData());
-          return r.fulfill({body:lan?'Saved. The tracker is still connected.':'Saved settings.'});
+          if(!lan)return r.fulfill({body:'Saved settings.'});
+          ++saves;
+          assert.equal(saved.get('token'),token);
+          assert(saved.has('keep')&&!saved.has('ssid')&&!saved.has('pass'));
+          if(holdSave)await holdSave;
+          if(saveStatus!==200)return r.fulfill({status:saveStatus,body:saveStatus===400?'Check the coordinates.':'Denied'});
+          return r.fulfill({body:'Saved. The tracker is still connected.',headers:{'X-Recent-Airports':'YQB NRT'}});
+        }
+        if(path==='/done'){
+          assert(lan);
+          assert.equal(req.url(),local+'done');
+          assert.equal(req.method(),'POST');
+          assert.deepEqual([...new URLSearchParams(req.postData())],[['token',token]]);
+          ++finishes;
+          return r.fulfill({body:'OK'});
         }
         return r.abort();
       });
@@ -328,6 +343,8 @@ const fs=require('node:fs');
       assert.equal(saved,undefined);
       await page.getByText('Save and restart',{exact:true}).tap();
       await page.waitForFunction(()=>document.getElementById('saved').value.includes('Saved'));
+      assert(await page.locator('#setup .go').isDisabled());
+      assert(await page.locator('#done').isHidden());
       assert.equal(saved.get('metric'),'2');
       assert.equal(saved.get('volume'),'8');
       assert(!saved.has('introSound') && !saved.has('confirmSound') && saved.has('sound'));
@@ -404,6 +421,7 @@ const fs=require('node:fs');
       mode='normal';lan=true;
       for(const french of [false,true]){
         frSetup=french;saved=undefined;
+        saves=finishes=0;saveStatus=200;remaining=300000;
         await page.goto(local+'#bad');
         assert.equal(page.url(),local);
         assert.equal(await page.locator('#setup').count(),0);
@@ -424,17 +442,76 @@ const fs=require('node:fs');
         await page.locator('#result').filter({hasText:french?'Vérifiez':'Review'}).waitFor();
         assert.doesNotMatch(await page.locator('#result').textContent(),/restart|redémarr/i);
         await input.fill('cyqb');
+        await stars.first().tap();
         await matches.first().tap();await checkQuebec();
         // The saved network must survive a form reset or browser state restoration.
         await field('keep').evaluate(n=>{n.checked=false});
+        const done=page.locator('#done'), status=page.locator('#saved');
+        assert(await done.isHidden());
+        // Hold the first reply so a second submit cannot race the first.
+        let release;
+        holdSave=new Promise(resolve=>{release=resolve});
+        const posting=page.waitForRequest(local+'save');
         await save.tap();
-        await page.locator('#saved').filter({hasText:french?'reste connecté':'still connected'}).waitFor();
+        await posting;
         assert(await save.isDisabled());
+        await page.locator('#setup').evaluate(form=>form.requestSubmit());
+        release();holdSave=undefined;
+        await status.filter({hasText:french?/enregistré/i:/saved/i}).waitFor();
+        assert(await save.isEnabled());
+        assert.equal(saves,1);
+        assert(await done.isVisible());
+        assert.equal(await done.innerText(),french?'Terminé':'Done');
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        assert.equal(saved.get('airFavorites'),'AMS NRT YQB');
+        assert(await field('airFavorites').isDisabled());
+        assert(await page.locator('#airChange').isHidden());
         assert.equal(saved.get('token'),token);assert.equal(saved.get('label'),'YQB');
         assert.equal(saved.get('metric'),'2');
         assert.equal(saved.get('volume'),'8');
         assert(!saved.has('introSound') && !saved.has('confirmSound') && saved.has('sound'));
-        assert(saved.has('keep')&&!saved.has('ssid')&&!saved.has('pass'));
+        // Undo the star relative to the newly saved list, not the page-load list.
+        await page.locator('#recent').tap();
+        assert.deepEqual(await codes(),['YQB','NRT']);
+        await stars.first().tap();
+        assert(await done.isHidden());
+        assert(!await field('airFavorites').isDisabled());
+        await field('lat').fill('45.111');
+        await field('lon').fill('-73.555');
+        await field('label').fill('HOME');
+        saveStatus=400;
+        await save.tap();
+        await status.filter({hasText:'Check the coordinates.'}).waitFor();
+        assert(await save.isEnabled() && await done.isHidden());
+        assert.equal(saves,2);
+        assert.equal(saved.get('airFavorites'),'AMS NRT');
+        assert(!await field('airFavorites').isDisabled());
+        saveStatus=200;
+        await save.tap();
+        await done.waitFor();
+        assert(await save.isEnabled());
+        assert.equal(saves,3);
+        assert.equal(saved.get('airFavorites'),'AMS NRT');
+        assert.equal(saved.get('label'),'HOME');
+        assert.equal(saved.get('lat'),'45.111');
+        assert.equal(saved.get('lon'),'-73.555');
+        assert(await field('airFavorites').isDisabled());
+        await done.tap();
+        await page.locator('#setup').waitFor({state:'hidden'});
+        assert.equal(finishes,1);
+        assert.equal(saves,3);
+        assert.match(await page.locator('#lanNote').innerText(),french?/fermé/i:/closed/i);
+        // A new scan must respect the remaining time on the tracker. Test both
+        // a rejected key and local expiry, with a visible way to recover.
+        remaining=french?250:300000;
+        saveStatus=403;
+        await page.goto(local+'#'+token);
+        await page.waitForURL(local+'settings',{timeout:5000});
+        if(!french)await save.tap();
+        await status.filter({hasText:/QR/}).waitFor({timeout:5000});
+        assert(await save.isDisabled() && await done.isHidden());
+        assert.equal(saves,french?3:4);
+        assert.deepEqual(errors,[]);
       }
       lan=frSetup=false;showLive=true;
       await page.addInitScript(()=>{
@@ -709,7 +786,7 @@ const fs=require('node:fs');
       mode='offline';await rescan();
       await page.waitForFunction(()=>document.getElementById('warning').textContent.includes('hors ligne'));
       assert.deepEqual(errors,[]);
-      console.log('PASS',w,'country selection, airport search, stars, recent, maps, offline fallback, localized controls, backup/restore, LAN setup, three unit systems, automatic QR session, clean URLs, lock, filters, four details, airport requests, touch swipes, fullscreen photos, attribution and stale data');
+      console.log('PASS',w,'country selection, airport search, stars, recent, maps, offline fallback, localized controls, backup/restore, repeated LAN saves, retries, Done, three unit systems, automatic QR session, clean URLs, lock, filters, four details, airport requests, touch swipes, fullscreen photos, attribution and stale data');
       await page.close();
     }
   }finally{await browser.close();}

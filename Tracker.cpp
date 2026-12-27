@@ -2,6 +2,7 @@
 #include "Version.h"
 #include "Feed.h"
 #include "Portal.h"
+#include "WebGuard.h"
 #include "Screen.h"
 #include "Book.h"
 #include "Journal.h"
@@ -27,7 +28,6 @@
 
 namespace tracker {
 namespace {
-constexpr uint32_t setupMs = 300000;
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
 Arduino_NV3041A lcd(&bus, GFX_NOT_DEFINED, 0, true);
@@ -395,7 +395,7 @@ void display(uint32_t now) {
     const char* wait = setupFailed ? "Could not start Wi-Fi" : "Starting setup...";
     ui.setupCancelOnly=!setupOpen;
     drawSetup(pixels,setupOpen ? portal::name() : nullptr,setupOpen ? portal::password() : wait,
-              now-setupStart<setupMs ? int((setupMs-(now-setupStart)+999)/1000) : 0,ui);
+              int((portal::remaining(now)+999)/1000),ui);
   } else draw(pixels,ui);
   lcd.draw16bitRGBBitmap(0,0,pixels,width,height);
   ++frames;
@@ -406,7 +406,7 @@ void display(uint32_t now) {
 void cancelSetup() {
   if (setupOpen || setupFailed) portal::end();
   setupOpen=setupFailed=false;
-  ui.setupLan=ui.setupLink=ui.directIP=false;
+  ui.setupLan=ui.setupLink=ui.setupSaved=ui.directIP=false;
   ui.liveIP=ui.liveKey="";
   ui.page=Page::Radar;
   needsDraw=true;
@@ -449,9 +449,9 @@ void applyDashboard() {
     }
   }
   ui.filter();
-  cancelSetup();
   if (moved) relocate(settings.center,settings.label,millis());
-  ui.announce(ui.options.french?"Réglages enregistrés":"Settings saved");
+  ui.setupSaved=true;
+  needsDraw=true;
   if (moved || watchChanged || starsChanged) confirmChange();
 }
 
@@ -555,9 +555,9 @@ void begin() {
 
 void tick() {
   if (!pixels) { Serial.println("[boot] Check LCD and PSRAM profile"); delay(3000); return; }
-  if (portal::restarting()) {
-    if (portal::tick()) {
-      if (portal::onLan()) applyDashboard();
+  if (portal::closing()) {
+    if (portal::replySent()) {
+      if (portal::onLan()) cancelSetup();
       else {
         if (configured && ui.book) journal::flush(*ui.book);
         ESP.restart();
@@ -664,14 +664,17 @@ void tick() {
       journal::poll();
     }
     if (setupOpen) {
-      portal::tick();
-      if (portal::restarting()) { display(millis()); return; }
+      if (portal::tick()) applyDashboard();
+      if (portal::closing()) return;
     }
     if (setupOpen && !ui.setupLan && !setupPaired && WiFi.softAPgetStationNum()) {
       setupPaired=ui.setupLink=true;
       needsDraw=true;
     }
-    if (now-setupStart>=setupMs) { cancelSetup(); now=millis(); }
+    if (setupOpen ? !portal::remaining(millis()) : now-setupStart>=web::SetupSession::duration) {
+      cancelSetup();
+      now=millis();
+    }
   } else if (ui.demo) {
     if (now-lastDemo>=500) {
       makeDemo(*spare,now);

@@ -141,7 +141,7 @@ struct View {
   bool storage=false, shortLog=false;
   const char* liveIP="";
   const char* liveKey="";
-  bool setupLan=false,setupLink=false,directIP=false,setupCancelOnly=false;
+  bool setupLan=false,setupLink=false,directIP=false,setupCancelOnly=false,setupSaved=false;
   int liveLeft=0;
   int count() const { return total; }
   int cx() const { return page==Page::Full ? 240 : radarX; }

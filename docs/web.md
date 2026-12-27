@@ -36,7 +36,13 @@ Live closes after ten minutes, five invalid keys, disconnection, a change of loc
 
 ### When the tracker is connected
 
-Open **More → Wi-Fi** and scan the dashboard QR. The tracker keeps its current connection and continues fetching traffic. Change settings, then tap **Save settings**. The tracker applies your changes and returns to Radar. **Cancel** closes the dashboard without saving. An unused link expires after five minutes.
+Open **More → Wi-Fi** and scan the dashboard QR. The tracker keeps its current connection and continues fetching traffic.
+
+1. Edit your settings and tap **Save settings**. The changes take effect immediately.
+2. Keep editing and save again as often as you need. The five-minute timer on the tracker starts when you open setup. Saving doesn't reset it.
+3. Tap **Done** on the phone or tracker to return to Radar. If you make another edit, save it to bring back **Done** on the phone. To discard unsaved edits, tap **Done** on the tracker, or **Cancel** before the first save.
+
+Once the timer runs out, the tracker returns to Radar with your last saved settings. Open **More → Wi-Fi** and scan the new QR to make more changes.
 
 ![Dashboard settings on the same Wi-Fi network](phone-lan.png)
 
@@ -87,7 +93,7 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 
 Open **Backup & restore** and tap **Download backup**. This exports the current form, including unsaved settings, as `flight-tracker.json`. Keep the file private because it contains your Home coordinates. Wi-Fi names, passwords, access codes, the last touchscreen airport selection, all favorites, recent airports and sightings are excluded.
 
-Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. If an older backup lacks the volume, intro or confirmation controls, the form keeps their current values. Review the location, alerts, volume, retention and display before saving. To discard imported changes, cancel on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
+Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. If an older backup lacks the volume, intro or confirmation controls, the form keeps their current values. Review the location, alerts, volume, retention and display before saving. To discard unsaved changes, close setup on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
 
 ## Firmware
 

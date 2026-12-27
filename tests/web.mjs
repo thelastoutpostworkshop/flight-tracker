@@ -26,7 +26,7 @@ for (const paired of [false,true]) {
   const context = {
     document:{getElementById:id=>ids[id],createElement:element},
     Option:class {constructor(text,value){this.text=text;this.value=value}},
-    FormData:class {},URLSearchParams, setTimeout:fn=>fn(),
+    FormData:class {},URLSearchParams,AbortController,setTimeout,clearTimeout,
     fetch:async (url,request)=>{
       calls.push([url,request]);
       if(url==='/airports.tsv')return {ok:true,text:async()=>[

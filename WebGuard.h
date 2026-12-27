@@ -46,6 +46,34 @@ inline bool sessionMatches(const char* key,const char* supplied) {
   return key && supplied && strlen(key)==keySize && !strcmp(key,supplied);
 }
 
+// A LAN save is delivered once to the UI. Only Done or a hotspot save
+// closes the server after the HTTP reply. Edits never extend the QR timer.
+struct SetupSession {
+  static constexpr uint32_t duration=5*60*1000;
+  enum State { Closed, Editing, Pending, Applied, Closing } state=Closed;
+  uint32_t start=0, closeAt=0;
+  void open(uint32_t now) { start=now; state=Editing; }
+  bool active() const { return state!=Closed; }
+  uint32_t remaining(uint32_t now) const {
+    uint32_t elapsed=now-start;
+    return active() && elapsed<duration ? duration-elapsed : 0;
+  }
+  bool accepts(uint32_t now) const {
+    return (state==Editing || state==Applied) && remaining(now);
+  }
+  void finish(uint32_t now) { state=Closing; closeAt=now; }
+  void saved(bool lan,uint32_t now) {
+    if (lan) state=Pending;
+    else finish(now);
+  }
+  bool take() {
+    if (state!=Pending) return false;
+    state=Applied;
+    return true;
+  }
+  bool canClose(uint32_t now) const { return state==Closing && now-closeAt>=600; }
+};
+
 // A closed or expired session must be reopened on the touchscreen. Reject all
 // nonlocal clients even on routers that forward the device's HTTP port.
 struct LiveGate {
