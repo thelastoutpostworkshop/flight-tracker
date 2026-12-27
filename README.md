@@ -12,6 +12,16 @@ See which aircraft just flew over your neighborhood. Flight Tracker shows nearby
 
 If the screen says **Next pass**, **Nearest** or **Last contact**, see [How Nearby works](#how-nearby-works).
 
+### Already gone? Replay the pass
+
+Open **Spotter → Replay**. Choose **15**, **30** or **60 min** and tap **All flights** to show only **Overhead** passes. Find the time you heard the aircraft, then tap the row. Drag the slider, change the playback speed or tap **Closest** to see where it came nearest to your tracking point.
+
+| Recent passes | Replay on the map |
+| --- | --- |
+| ![Flight timeline with sample aircraft](docs/timeline.png) | ![A pass paused halfway through playback](docs/replay.png) |
+
+The timeline records up to an hour in memory, starting when reports arrive. A single report gives you a still position. Changing the tracking coordinates or restarting clears the timeline. Your saved spotting journal is separate. On the phone, open **Live → History**. [How replay works](docs/replay.md)
+
 ## Explore a flight
 
 On **Radar**, tap **Details** or tap the selected plane again. Swipe left or right across the card, or tap a tab. The page stays open as the readings refresh.
@@ -28,7 +38,7 @@ On **Radar**, tap **Details** or tap the selected plane again. Swipe left or rig
 
 A dash means the reading is unavailable. The route line connects the airports directly. Arrival time assumes the aircraft keeps its current ground speed and flies directly to the destination. The tracker shows UTC and the phone shows local time. [How to read flight details](docs/info.md)
 
-**Upgrading to v1.3?** Use [USB installation](docs/development.md#install-over-usb). The extra maps use the flash space previously reserved for wireless updates.
+**Upgrading?** Use [USB installation](docs/development.md#install-over-usb). The extra maps use the flash space previously reserved for wireless updates.
 
 ## Connect for the first time
 
@@ -95,8 +105,28 @@ The **55 built-in maps** cover the airports below and nearby airfields. The maps
 | **Radar** | The selected aircraft in gold, live flight details and arrows to switch aircraft. |
 | [**Nearby**](#how-nearby-works) | Browse flights by distance or tap **Overhead** to find the next close pass. |
 | **Spotter** | Recent sightings, matching favorites and a curated selection of distinctive aircraft. |
-| **Stats** | Today's totals, 7-day and 30-day summaries, most common airlines and your collection of aircraft types. |
+| **Explore** | Flight replay, arrivals and departures, airport conditions, your collection, achievements and statistics. |
 | **More** | Airports, display, filters, units, clock, language, phone views and Wi-Fi setup. Tap **About** for [volume, intro replay and Maker Tools](#about-and-sound). |
+
+### Explore an airport
+
+![Explore menu showing the six main activities](docs/explore.png)
+
+Select an airport using the location at the top left of Radar. If you're tracking your own coordinates, **Explore → Flight board** offers an airport shortcut. Choosing one here keeps your saved Home.
+
+| Arrivals | Departures |
+| --- | --- |
+| ![Estimated arrivals in demonstration mode](docs/arrivals.png) | ![Estimated departures in demonstration mode](docs/departures.png) |
+
+**Flight board** looks for nearby aircraft descending toward the field or climbing away. Tap a row for the aircraft and possible route. Arrivals show an approximate local time near the airport. Departures show the rate of climb. Only observed airborne traffic appears, so a flight can be missing even when an airline lists it. [How estimates work](docs/movements.md)
+
+| Weather and local time | Runways |
+| --- | --- |
+| ![Sample airport weather with sunrise and sunset](docs/weather.png) | ![Runway lengths, bearings and wind estimates](docs/runways.png) |
+
+Open **Explore → Airport** for local time, sunrise, sunset and the latest available airport weather observation (METAR). Check its age before using it. **Runways** shows runway pairs, lengths and true bearings. **Into wind** suggests which end would have a headwind. Only the airport can confirm the runway in use.
+
+The offline directory includes 10,421 runway pairs at 7,751 airports and local clocks at 9,262 airports. Airport time follows local daylight saving rules without changing the tracker's own clock. Weather requires Wi-Fi and a reporting station. [Coverage, weather and data credits](docs/airfields.md)
 
 ### Read the radar
 
@@ -145,6 +175,16 @@ Open **More → Spotting → Units** and tap the arrows to switch. On the phone 
 
 Changing units keeps your tracking location and the same area in view. For example, the 25 NM preset spans about 29 miles or 46 km from the center.
 
+### Build your collection
+
+| Aircraft collection | Achievements |
+| --- | --- |
+| ![Browsing recent aircraft registrations](docs/collection.png) | ![Spotting goals and progress](docs/awards.png) |
+
+In **Explore → Collection**, select an aircraft for its registration, visits, closest distance and photo when available. Tap a photo to enlarge it. Select **Types** or **Airlines** for daily counts. A gold 1 marks a single aircraft-day in your retained history. **Places** compares the busiest scan, overhead passes and closest approach at each of your last 12 tracking points since startup.
+
+Open **Explore → Achievements** for 12 goals, including your first overhead pass and spotting 50 aircraft types. Progress follows the dates you keep. A goal can reopen as older days drop out. **Explore → Statistics** shows totals and personal records.
+
 ### Keep a spotting journal
 
 | Today's sightings | Aircraft collection |
@@ -155,7 +195,7 @@ Tap **+ Aircraft** or **+ Airline** at the bottom of any flight page to add a fa
 
 In **More → Extras → Keep sightings**, choose **Session**, **1 day** (the default), **7 days** or **30 days**. Choose 30 days to build a monthly history. Shortening the period removes older entries from the log. The 7-day and 30-day views add up daily counts, so a plane seen on three dates counts three times.
 
-The tracker keeps up to 128 recent aircraft while running and saves about once an hour. Check the bottom of **Stats** to see what survives a restart. **Short log** keeps the latest 10 sightings, daily totals and leading types and airlines when the larger storage area is unavailable. **RAM only** or **Session** means the current sightings are temporary. [How the log is saved](docs/journal.md)
+The tracker keeps up to 128 recent aircraft while running and saves about once an hour. Check the bottom of **Explore → Statistics** to see what survives a restart. **Short log** keeps the latest 10 sightings, daily totals and leading types and airlines when the larger storage area is unavailable. **RAM only** or **Session** means the current sightings are temporary. [How the log is saved](docs/journal.md)
 
 ### Leave it on your desk
 
@@ -171,7 +211,7 @@ Connect your phone or computer to the same trusted Wi-Fi as the tracker. Choose 
 
 If the name doesn't work, tap **Use IP address** on the tracker and open the address it shows.
 
-- **More → Live** shares the radar for ten minutes. On **Flight**, tap an airport, send it to the tracker and confirm on the touchscreen within 30 seconds. Tap **Stop sharing** on the tracker to end access.
+- **More → Live** shares the radar for ten minutes. **History** also shares up to the last hour of passes at this location, including aircraft outside the current filters and reports recorded before sharing started. On **Flight**, tap an airport, send it to the tracker and confirm on the touchscreen within 30 seconds. Tap **Stop sharing** on the tracker to end access.
 - **More → Wi-Fi** opens settings for five minutes. On your usual Wi-Fi, tap **Save settings** as often as you need while the timer runs. Each save takes effect immediately and live tracking continues. Tap **Done** on the phone or tracker to return to Radar. Use **Change Wi-Fi** to pair with another network.
 
 **Use a trusted network.** Anyone on the same local network can see the radar while Live is open or view and change settings, including Home, while setup is open. The dashboard never shows your saved Wi-Fi password. [Phone dashboard, network setup and backups](docs/web.md)
@@ -200,8 +240,8 @@ Open **More → About → Volume** or **More → Spotting → Speaker**. The tra
 - **Wi-Fi offline** means the tracker is trying to reconnect. Open **More → Wi-Fi** if the network or password changed. If the tracker is still connected, select **Change Wi-Fi** and follow the two setup scans.
 - **NTP unavailable** means the tracker needs network time. Check that the Wi-Fi network has internet access and allows clock synchronization.
 
-Flight coverage varies. Opening live details can send the callsign to [ADSBDB](https://www.adsbdb.com/) for a route and the aircraft address to [Planespotters.net](https://www.planespotters.net/photo/api) for a larger preview. If needed, the tracker asks [Airport-Data](https://airport-data.com/api/doc/) for a smaller photo using the aircraft address and available registration. [Photo sources and privacy](docs/info.md#aircraft-photos)
+Flight coverage varies. Opening **Explore → Airport** sends the airport code to the [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/) for a weather report. Opening an aircraft in Collection can request a photo. Opening live details can send the callsign to [ADSBDB](https://www.adsbdb.com/) for a route and the aircraft address to [Planespotters.net](https://www.planespotters.net/photo/api) for a larger preview. If needed, the tracker asks [Airport-Data](https://airport-data.com/api/doc/) for a smaller photo using the aircraft address and available registration. [Photo sources and privacy](docs/info.md#aircraft-photos)
 
-Matches can be missing or outdated. YUL arrival and departure labels are estimates. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.
+Matches can be missing or outdated. Arrivals, departures and wind estimates are for spotting only. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.
 
 [Installation and developer guide](docs/development.md) · [Aircraft and route data](docs/info.md) · [Map credits](docs/map.md) · [Font license](FONT-LICENSE.txt)

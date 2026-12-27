@@ -9,7 +9,7 @@ For first-time network setup and touchscreen controls, start with the [user guid
 3. Compile the sketch. Run `python tools/check_flash.py` to check the generated partition table and application size. Select the USB port for your ESP32-S3 and upload. This replaces the running firmware. Keep full flash erase disabled to preserve saved network settings.
 4. Watch the touchscreen or capture the startup log at 115200 baud. A normal start reports the firmware version, build ID, PSRAM, touch controller and self-test. A board with no Wi-Fi credentials enters demo mode.
 
-Version 1.3 uses USB for installation and recovery. The [partition table](../partitions.csv) combines the former app slots into one 3.75 MiB factory app. It keeps the v1.2 preferences, spotting log and crash dump offsets. Back up the board before changing the layout. Select **Custom** and use the normal sketch upload with the generated partition table. Flashing a padded merged image across the whole chip can erase saved data. Automatic rollback is unavailable. Keep a working USB build for recovery. [Phone setup](web.md) still handles Wi-Fi and display settings.
+Versions 1.3 and 1.4 use USB for installation and recovery. The [partition table](../partitions.csv) combines the former app slots into one 3.75 MiB factory app. It keeps the v1.2 preferences, spotting log and crash dump offsets. Back up the board before changing the layout. Select **Custom** and use the normal sketch upload with the generated partition table. Flashing a padded merged image across the whole chip can erase saved data. Automatic rollback is unavailable. Keep a working USB build for recovery. [Phone setup](web.md) still handles Wi-Fi and display settings.
 
 ## Hardware profile
 
@@ -83,6 +83,7 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | --- | --- | --- |
 | `touch` | `{}` | Touchscreen navigation, selecting YQB, aircraft label taps, both About shortcuts, volume, mute, independent sound switches, replay and skip |
 | `cards` | `{}` | Swipes, opening and closing a full-screen photo, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
+| `weather` | `{}` | Queries a fixed CYUL METAR over HTTPS on the network worker. Requires a live feed. Checks the station and observation age, limited to one request per minute. |
 | `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks the setup timer, mDNS startup, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
 | `station` | `{}` | Writes a station, airport favorites, recent airports, Imperial units and sound settings to temporary preference keys, reopens and verifies the records, then removes the keys |
 | `media` | `{}` | Checks the color of a baseline JPEG and fine stripes in a progressive JPEG, entirely offline |
@@ -103,6 +104,7 @@ Example input for the suite's `tests` field
   {"name":"station","params":{}},
   {"name":"media","params":{}},
   {"name":"wifi","params":{}},
+  {"name":"weather","params":{}},
   {"name":"airport","params":{"code":"CYQB","map":true}},
   {"name":"health","params":{}}
 ]
@@ -122,9 +124,23 @@ The network worker scales the decoded JPEG into a 128 × 72 tile and a 480 × 27
 
 The [JPEG decoder](../PhotoDecoder.cpp) builds the JPEG-only, memory-only subset of [stb_image 2.34](https://github.com/nothings/stb/blob/1da9ade1e66195252114f5da497f244704a6c58d/stb_image.h). The [vendored header](../src/third_party/stb_image.h) includes the MIT license and has trailing whitespace removed. The worker limits input to 96 KiB for large previews and 32 KiB for fallback images. It checks dimensions before decoding, with a maximum side of 640 pixels and a total limit of 230,400 pixels. Metadata and image requests share a 7.5-second lookup budget. Only validated pairs of image and attribution URLs are accepted. The larger photo QR uses version 8-L to preserve links up to 192 bytes.
 
+### Replay and the Explore screens
+
+The rolling timeline keeps 241 scans of up to 64 aircraft in PSRAM. The main loop appends observations at most once every 15 seconds. The demo, interpolated positions and replay controls never write a second observation into the live journal. Changing coordinates clears all tracks. The phone timeline and path endpoints share the Live gate. They send relative points and ages, with a four-row page limit and at most 241 points per track.
+
+The board uses the existing HTTPS worker for weather, behind traffic requests. It looks up a single airport ICAO code while the airport page is open. The network result is checked against the current station before publication. For generated tables and data licenses see [Airfields](airfields.md). Touch tests use their own PSRAM timeline and run through both audio-independent playback and the new screens without altering tracker settings.
+
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+
+## v1.4.0 development build
+
+Arduino Maker Workshop installed build `73368b369` on the JC4827W543C over USB on COM8. The running build ID matched the compiled ELF. The application uses 3,122,304 bytes, leaving 809,856 bytes free. The NVS and journal offsets are unchanged and full erase was disabled.
+
+All 13 serial requests passed. The board completed 1,220 touch checks with 373 simulated taps and 363 rendered frames, plus 266 flight card checks, 66 zoom checks and three airport probes (SYD, YQB and LHR). It received a live CYUL weather report, retained its Wi-Fi association during the dashboard test and returned live traffic afterward. The touch tests use synthetic GT911 reports. They include timeline playback and scrubbing, collection cards, achievements and paging through Denver runways.
+
+The desktop suite passed 90 screen comparisons and decoded 13 QR codes. A separate run with AddressSanitizer and UndefinedBehaviorSanitizer passed. Replay tests filled all 241 scans with 64 aircraft, exercised time rollover and checked repeated passes. Chrome tests used simulated responses in English and French at 360, 412 and 1,024 pixels. They tested filtering, history, path playback and session expiry.
 
 ## v1.3.0 verification record
 

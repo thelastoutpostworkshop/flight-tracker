@@ -4,11 +4,15 @@ Open **Spotter → Replay**. If you heard a plane a few minutes ago, choose **15
 
 ## Read the timeline
 
+![Flight history and time filters on the touchscreen](timeline.png)
+
 Each row shows the time, aircraft, altitude, speed and horizontal distance at the closest **reported** position in the selected window. The newest closest passes appear first. Gold marks overhead passes. Tap **Overhead** to show all flights again, choose **30 min** or **60 min** to look further back, and use **Prev** and **Next** for more results.
 
 The touchscreen uses the tracker's clock. A negative time shows minutes and seconds ago in Demo or while the clock is unavailable. The phone uses its own time zone.
 
 ## Replay a pass
+
+![Recorded flight paused on an offline map](replay.png)
 
 Tap a row. A flight with multiple reports starts playing automatically at 10× speed on first use.
 
@@ -21,6 +25,10 @@ Tap a row. A flight with multiple reports starts playing automatically at 10× s
 A single report shows a still position. The animation between reports estimates motion and instrument readings. A turn between two reports can bring a plane closer than the displayed minimum.
 
 ## Replay on a phone or computer
+
+| History | Recorded path |
+| --- | --- |
+| ![Timeline in the phone dashboard](phone-history.png) | ![Scrubbing a recorded pass](phone-replay.png) |
 
 Open **More → Live** on the tracker, then choose **History** at [http://flight-tracker.local/](http://flight-tracker.local/) on your local Wi-Fi. Select a window and a flight. Use **Play**, **Closest pass** or the slider to step through the recorded positions on a north-up plot. **Refresh** updates the list. Phone playback is independent of the touchscreen.
 

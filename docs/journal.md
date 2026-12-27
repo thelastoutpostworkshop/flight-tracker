@@ -17,6 +17,21 @@ Changing airports keeps one shared journal. The tracker clears old trails and st
 
 Statistics follow the tracker across location changes. The brief movement trail is kept only in memory. Restored sightings retain identification, position, observation time and flight measurements. Restored speeds are rounded to whole knots and distances use horizontal components rounded to 0.01 NM.
 
+## Collection and achievements
+
+Open **Explore → Collection** to browse the aircraft, types, airlines and places you have seen.
+
+| Choose an aircraft | Review your visits |
+| --- | --- |
+| ![Collection sorted by recent sightings](collection.png) | ![Example registration and visits](exhibit.png) |
+
+- **Aircraft** uses the most recent 128 records. Tap a registration to see the first and last observation times, visits and nearest horizontal distance. A new visit starts after a gap over 90 seconds or a station change. These extra measurements start with the first report in memory and reset after eviction or reboot. A restored record can show only its last observation until the aircraft returns. Opening a card can trigger an [aircraft photo lookup](info.md#aircraft-photos).
+- **Types** and **Airlines** use the saved tally. Tap a row for a chart with the most recent day on the right. A gold 1 means one aircraft-day during your retained period. A single observation here says nothing about how rare that model is worldwide.
+- **Places** compares peak traffic, the number of overhead passes and the closest report at the last 12 tracking points used since startup. These counters stay in memory.
+- **Explore → Achievements** has 12 goals based on your retained spotting statistics. They include single-scan peaks, overhead passes, different types, operators and aircraft-days. As the window rolls forward or you shorten retention, a goal can become available again.
+
+The [replay timeline](replay.md) runs independently of these counters. Playing a track never adds sightings, achievements or alerts.
+
 ## Storage and retention
 
 With saving enabled, the tracker keeps up to **1**, **7** or **30** local dates. In **Session** mode the tracker skips reading sightings into the log at startup and pauses checkpoint writes. The session can keep up to 30 days in memory. Selecting Session preserves earlier checkpoints on flash. Turning saving back on allows the current log to be saved again. Retention settings control displayed history and new saves. They are not a secure erase feature.

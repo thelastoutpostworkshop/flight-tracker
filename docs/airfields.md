@@ -4,6 +4,12 @@ Choose a tracking airport and open **Explore**. The airport information page has
 
 The time beside the airport code is the local time at that field. The tracker keeps its normal clock and journal settings when you switch airports. The gold rising sun and blue setting sun show approximate local sunrise and sunset. A dash means the corresponding time is unavailable, including dates when the sun stays above or below the horizon.
 
+## Read the weather
+
+**Explore → Airport → Weather** requests the current METAR from the [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/) using the selected four-letter airport code. The weather request omits saved Home coordinates. Reports are fetched only while the airport screen is open and the tracker is connected. The result is normally reused for 15 minutes. A missing report, an offline tracker or a service error leaves the local runway and clock tables available.
+
+The report header shows the station, flight category, sky and weather codes when available, and observation age. Check the units next to each reading. Wind is the direction it comes from relative to true north. **VRB** means variable. A plus sign after visibility is a lower bound. Sunrise and sunset use an approximate [solar calculation](https://gml.noaa.gov/grad/solcalc/) for the airport coordinates and date.
+
 ## Read the runway page
 
 The tracker lists up to three runway pairs per page, longest first. **Prev** and **Next** show the rest.
@@ -21,7 +27,7 @@ For aircraft spotting only. Do not use these estimates for navigation or flight 
 
 The firmware includes 10,421 runway pairs at 7,751 airports, 8,638 known true bearings and 8,928 airport elevations. Offline data uses the [OurAirports public-domain data](https://ourairports.com/data/) from [December 27, 2026](https://github.com/davidmegginson/ourairports-data/tree/6dfdbfb11daf271248891a6f43faa57bbe4d512d). The generator matches the installed airport directory by ICAO or IATA code, country and nearby coordinates. It keeps named pairs with published lengths of at least 500 feet, excludes closed surfaces, marked water surfaces and helipads, and uses the [runway data fields](https://ourairports.com/help/data-dictionary.html) for true bearings. When the bearing is missing, it tries the reverse end or computes a bearing from both endpoints if their separation agrees with the published length. Runway closures and renumberings can occur between data updates.
 
-The clock table covers 9,262 of the 9,264 directory entries. It uses UTC offsets and daylight saving transitions from the [IANA time zone database](https://www.iana.org/time-zones), version 2026f, for UTC dates from 2020 through 2050. Airport positions that resolve only to a general ocean zone have no clock assignment. Time is unavailable outside the table or before synchronization. Border locations and future daylight saving changes can produce differences from official local time.
+The clock table covers 9,262 of the 9,264 directory entries. It uses UTC offsets and daylight saving transitions from the [IANA time zone database](https://www.iana.org/time-zones), version 2026f, for UTC dates from 2020 through 2050. Union Glacier (UGL) and the North Pole entry (XXX) have no airport clock assignment. Time is unavailable outside the table or before synchronization. Border locations and future daylight saving changes can produce differences from official local time.
 
 The airport clock database in `AirfieldClocks.h` is available under the [Open Data Commons Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It uses geographic data from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [Timezone Boundary Builder](https://github.com/evansiroky/timezone-boundary-builder) and [tzfpy](https://github.com/ringsaturn/tzfpy). The generated database is included in full. The runway and elevation table is separate.
 

@@ -10,7 +10,7 @@ The dashboard follows the language selected on the tracker. Use **More → Extra
 
 If the name doesn't work, tap **Use IP address** on the tracker and open the displayed address. Guest Wi-Fi can block communication between devices. For a tracker without a Wi-Fi connection, see [first connection](#first-connection-or-a-different-network).
 
-**Who can connect?** Anyone on the same local network can open the active page without a code. Live shares flight data. Setup lets visitors see and change settings, including your Home coordinates. The tracker never sends your saved Wi-Fi password to the browser. Use a trusted network because local HTTP traffic is unencrypted.
+**Who can connect?** Anyone on the same local network can open the active page without a code. Live shares current flight data and the last hour of passes for this tracking point, including reports collected before sharing and outside your radar filters. Setup lets visitors see and change settings, including your Home coordinates. The tracker never sends your saved Wi-Fi password to the browser. Use a trusted network because local HTTP traffic is unencrypted.
 
 ## Live radar
 
@@ -29,6 +29,16 @@ If the name doesn't work, tap **Use IP address** on the tracker and open the dis
 These examples use simulated data. **Flight** estimates arrival in the phone's time zone. Opening a live card can trigger [route and photo lookups](info.md#aircraft-photos). Your phone selection is independent of the touchscreen.
 
 When **Overview** shows an aircraft photo, tap it to fill the screen. Tap again to return to the same flight. Tap the photographer's name for the source page.
+
+### Replay a flight on your phone
+
+In **Live**, tap **History**. Choose a time window and **All flights** or **Overhead**. Each time is the closest report, shown in your phone's time zone. Tap a flight and press **Play**. Drag the slider through individual reports or tap **Closest pass**. Use **History** to return to the list and **Live** to return to current traffic.
+
+| Select a pass | Replay its path |
+| --- | --- |
+| ![History timeline with sample passes](phone-history.png) | ![Recorded path on the phone](phone-replay.png) |
+
+Playback uses points relative to the tracker. The browser receives no saved Home coordinates from the replay endpoints. Restarting the device or changing the tracking coordinates clears its timeline. [More about replay](replay.md)
 
 ### Track a departure or arrival airport
 

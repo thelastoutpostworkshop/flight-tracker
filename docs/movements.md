@@ -1,5 +1,11 @@
 # Airport arrivals and departures
 
+Open **Explore → Flight board**. Switch between the two tabs or tap the airport clock below the list for weather and runways.
+
+| Arrivals | Departures |
+| --- | --- |
+| ![Demo arrival with estimated local time](arrivals.png) | ![Demo departure with climb rate](departures.png) |
+
 Choose an airport to see nearby aircraft that look like arrivals or departures. A custom Home location has no airport board, even if its name looks like an airport code. Choose the airport from the directory to use its coordinates and elevation.
 
 The board uses the latest public traffic reports, including aircraft outside the radar’s current zoom and display filters. It can consider at most 64 airborne contacts. Parked and taxiing aircraft, scheduled flights with no position, and aircraft outside the feed do not appear.

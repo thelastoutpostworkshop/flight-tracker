@@ -32,7 +32,7 @@ Bearing points from your tracking center to the reported aircraft position, cloc
 
 **Overhead** uses a circle of radius 2 NM. The countdown for an upcoming overhead pass ends at the estimated closest point within that circle. Choosing YUL as the tracking center shows passes near the airport. Choose your own coordinates for passes near you.
 
-**Likely YUL arrival** and **Likely YUL departure** use latitude and longitude relative to the airport, even when tracking from a custom center. They require low altitude, a trajectory near the [parallel runway axes](https://ourairports.com/airports/CYUL/runways.html) and a matching descent or climb. Flights turning away from those axes and aircraft missing vertical speed can go unclassified. The estimates do not establish a flight plan or landing clearance.
+**Likely arrival** and **Likely departure** use the selected airport’s position, elevation and available runway directions. Custom locations have no airport classification. [How the flight board makes estimates](movements.md)
 
 ## Route lookup
 
