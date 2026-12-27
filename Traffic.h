@@ -142,7 +142,6 @@ struct View {
   int statsTab=0, collectionStart=0;
   bool storage=false, shortLog=false;
   const char* liveIP="";
-  const char* liveKey="";
   bool setupLan=false,setupLink=false,directIP=false,setupCancelOnly=false,setupSaved=false;
   int liveLeft=0;
   int count() const { return total; }

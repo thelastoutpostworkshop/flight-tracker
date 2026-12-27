@@ -1,16 +1,24 @@
-# Use your phone with Flight Tracker
+# Use Flight Tracker on your phone or computer
 
-If the tracker already has Wi-Fi, join the same trusted network on your phone. Open **More → Live** for the radar or **More → Wi-Fi** for settings. Scan the QR on the touchscreen. The dashboard opens at `flight-tracker.local` with a temporary link. You don't need to type a code.
+Bookmark [http://flight-tracker.local/](http://flight-tracker.local/). The same address opens the radar or settings, depending on which screen you choose on the tracker.
 
-If the name fails to resolve, tap **Use IP address** and scan again. Guest Wi-Fi can block communication between devices. The local pages use HTTP, so use a network you trust and keep the QR link private. The sample screens below show simulated sessions. Use the QR on your own tracker.
+1. Join the same trusted Wi-Fi network as the tracker.
+2. On the touchscreen, open **More → Live** to share the radar for ten minutes or **More → Wi-Fi** to edit settings for five minutes.
+3. Open your bookmark, type the address in your browser or scan the QR code. If the page is already open, reload it.
+
+The dashboard follows the language selected on the tracker. Use **More → Extras → Language** to switch to French or **Plus → Options → Langue** to switch to English.
+
+If the name doesn't work, tap **Use IP address** on the tracker and open the displayed address. Guest Wi-Fi can block communication between devices. For a tracker without a Wi-Fi connection, see [first connection](#first-connection-or-a-different-network).
+
+**Who can connect?** Anyone on the same local network can open the active page without a code. Live shares flight data. Setup lets visitors see and change settings, including your Home coordinates. The tracker never sends your saved Wi-Fi password to the browser. Use a trusted network because local HTTP traffic is unencrypted.
 
 ## Live radar
 
 ![Phone radar with simulated traffic](phone-live.png)
 
-1. Open **More → Live** and scan the QR. Tap **< Radar** to keep sharing while using the tracker.
+1. Open **More → Live** on the tracker, then open [http://flight-tracker.local/](http://flight-tracker.local/). Tap **< Radar** on the tracker to keep sharing while using it.
 2. Tap an aircraft, a row or **Aircraft details**. Swipe inside the card or tap **Overview**, **Flight**, **Telemetry** or **Technical**. Tap **×** to collapse the card. Filter by callsign, aircraft identifier, registration or type. The list starts with the nearest aircraft.
-3. **Lock view** forgets the link and removes traffic from that browser tab. End the session on the tracker to turn off access for everyone.
+3. **Close view** clears the radar in that browser tab. Reload the page to reconnect while Live is active. Tap **Stop sharing** on the tracker to end access for everyone.
 
 | Identify the aircraft | Check its route |
 | --- | --- |
@@ -30,19 +38,19 @@ Open **Flight** and tap either airport. Review the airport and tap **Send**. Lea
 
 The tracker continues fetching traffic. Every five seconds the phone reads the latest observations that match the tracker's range and filters. The radar is centered on the tracking location with north up. It shows measured positions. Aircraft disappear when reports become stale or unavailable.
 
-Live closes after ten minutes, five invalid keys, disconnection, a change of local network address or opening setup. The browser removes the temporary key from the address bar and keeps it in memory while the viewer is open. Reloading may require a new scan. Traffic includes the display name and relative positions, which can reveal the tracking location. The phone cannot approve an airport change or access settings through Live.
+Live closes after ten minutes, when the tracker disconnects or changes IP address, or when you open setup. The display name and relative positions can reveal your tracking location. Visitors cannot approve an airport change or access settings through Live.
 
 ## Wi-Fi setup
 
 ### When the tracker is connected
 
-Open **More → Wi-Fi** and scan the dashboard QR. The tracker keeps its current connection and continues fetching traffic.
+Open **More → Wi-Fi** on the tracker, then open [http://flight-tracker.local/](http://flight-tracker.local/). The tracker keeps its current connection and continues fetching traffic.
 
 1. Edit your settings and tap **Save settings**. The changes take effect immediately.
 2. Keep editing and save again as often as you need. The five-minute timer on the tracker starts when you open setup. Saving doesn't reset it.
 3. Tap **Done** on the phone or tracker to return to Radar. If you make another edit, save it to bring back **Done** on the phone. To discard unsaved edits, tap **Done** on the tracker, or **Cancel** before the first save.
 
-Once the timer runs out, the tracker returns to Radar with your last saved settings. Open **More → Wi-Fi** and scan the new QR to make more changes.
+Once the timer runs out, the tracker returns to Radar with your last saved settings. To make more changes, open **More → Wi-Fi** again and reload the page.
 
 ![Dashboard settings on the same Wi-Fi network](phone-lan.png)
 
@@ -102,7 +110,7 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 
 ### Back up or restore settings
 
-Open **Backup & restore** and tap **Download backup**. This exports the current form, including unsaved settings, as `flight-tracker.json`. Keep the file private because it contains your Home coordinates. Wi-Fi names, passwords, access codes, the last touchscreen airport selection, all favorites, recent airports and sightings are excluded.
+Open **Backup & restore** and tap **Download backup**. This exports the current form, including unsaved settings, as `flight-tracker.json`. Keep the file private because it contains your Home coordinates. Wi-Fi names, passwords, the last touchscreen airport selection, all favorites, recent airports and sightings are excluded.
 
 Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. If an older backup lacks the volume, intro or confirmation controls, the form keeps their current values. Review the location, alerts, volume, retention and display before saving. To discard unsaved changes, close setup on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
 
@@ -112,6 +120,6 @@ Starting with v1.3, use [USB installation](development.md#install-over-usb) for 
 
 ## Developer checks
 
-Run `node tests/web.mjs` to exercise the embedded JavaScript with a simulated browser form. The `testWeb()` desktop checks cover option migration, session expiry and lockout, serialization of up to 64 contacts, flight details, filtered contacts and stale scans. They do not write to a device.
+Run `node tests/web.mjs` to exercise the embedded JavaScript with a simulated browser form. The `testWeb()` desktop checks cover option migration, session expiry, serialization of up to 64 contacts, flight details, filtered contacts and stale scans. They do not write to a device.
 
-For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. This loads the firmware's HTML with test values, intercepts network requests and verifies the embedded airport directory, a simulated YQB save, English and French setup controls, backup and restore, QR sign-in, connected settings changes, live selection, airport requests, all four pages, swipes, three unit modes, photo credits, expired link rejection, filtering, stale reports and connection loss at widths of 360, 412 and 1024 pixels. These checks use simulated network responses. The test saves screenshots as `out/phone*.png`.
+For an optional touch test in headless Chromium, run `node tests/dashboard.cjs` from the repository root with Playwright Core and its matching Chromium installed. You can supply an absolute path to the `playwright-core` module as the first argument. The test opens the embedded pages by URL and checks the tracker's English and French language settings, airport browsing, repeated saves, backup and restore, live selection, airport requests, all four flight pages, swipes, units, photo credits, session expiry, filtering, stale reports and connection loss. It uses simulated network responses at widths of 360, 412 and 1,024 pixels and saves screenshots as `out/phone*.png`.

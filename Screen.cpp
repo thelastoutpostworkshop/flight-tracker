@@ -961,18 +961,20 @@ void linkPanel(const View& v,int seconds,bool setup) {
   const bool hotspot=setup && !v.setupLan;
   const char* ip=hotspot?"192.168.4.1":v.liveIP;
   const char* host=v.directIP ? ip : web::dashboardHost;
-  char url[64],timer[16];
-  snprintf(url,sizeof url,"http://%s/%s%s",host,hotspot?"":"#",hotspot?"":v.liveKey);
+  char url[40],timer[16];
+  snprintf(url,sizeof url,"http://%s/",host);
   snprintf(timer,sizeof timer,"%d:%02d",seconds/60,seconds%60);
   fit(15,34,185,metric,setup?tr("Dashboard","Tableau de bord"):tr("Phone radar","Radar mobile"),ink);
   text(206,34,body,timer,aqua);
   const bool saved=setup && v.setupLan && v.setupSaved;
   text(15,69,body,saved?tr("Settings saved","Réglages enregistrés"):hotspot?tr("2   Open dashboard","2   Ouvrir le tableau"):
-       tr("Scan to open","Scanner pour ouvrir"),ink);
+       tr("Open URL or scan","Ouvrir le lien ou scanner"),ink);
   fit(15,92,246,caption,saved?tr("Save again or tap Done","Modifiez ou touchez Terminé"):hotspot?tr("Stay on the Flight network","Rester sur le réseau Flight"):
       tr("Use the same Wi-Fi as the tracker","Utiliser le même Wi-Fi que le radar"),dim);
-  fit(15,130,248,body,host,aqua);
-  text(15,148,caption,tr("Keep this QR private","Garder ce QR privé"),dim);
+  text(15,127,sizeOf(body,url)<=248?body:caption,url,aqua);
+  fit(15,148,248,caption,hotspot?tr("One phone at a time","Un téléphone à la fois"):
+      setup?tr("Anyone on this Wi-Fi can edit","Modifiable sur ce réseau Wi-Fi"):
+            tr("Anyone on this Wi-Fi can view","Visible sur ce réseau Wi-Fi"),gold);
   button(12,164,247,43,v.directIP?tr("Use .local","Utiliser .local"):tr("Use IP address","Utiliser l'adresse IP"),blue);
   if (!drawQr(frame,279,19,url)) center(370,110,caption,tr("Link unavailable","Lien indisponible"),gold);
 }

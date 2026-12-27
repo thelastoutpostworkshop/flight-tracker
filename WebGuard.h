@@ -31,9 +31,7 @@ inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n, bool save
 
 constexpr char dashboardHost[]="flight-tracker.local";
 constexpr char dashboardName[]="flight-tracker";
-constexpr size_t keySize=24;
-// The server validates the exact local host, optional default port and
-// interface. A session key lives in the QR fragment, never the HTTP URL.
+// Only the board's local name or current address, with optional port 80.
 inline bool hostMatches(const char* host,const char* numeric) {
   if (!host || !*host || !numeric || !*numeric) return false;
   auto matches=[&](const char* name) {
@@ -42,12 +40,16 @@ inline bool hostMatches(const char* host,const char* numeric) {
   };
   return matches(numeric) || matches(dashboardHost);
 }
-inline bool sessionMatches(const char* key,const char* supplied) {
-  return key && supplied && strlen(key)==keySize && !strcmp(key,supplied);
+// Public, constant marker. The board does not grant cross-origin preflight
+// requests, so forms on other sites cannot submit dashboard changes.
+constexpr char requestHeader[]="X-Flight-Tracker";
+constexpr char startHeader[]="X-Setup-Start";
+inline bool dashboardRequest(const char* marker) {
+  return marker && !strcmp(marker,"1");
 }
 
 // A LAN save is delivered once to the UI. Only Done or a hotspot save
-// closes the server after the HTTP reply. Edits never extend the QR timer.
+// closes the server after the HTTP reply. Edits never extend the timer.
 struct SetupSession {
   static constexpr uint32_t duration=5*60*1000;
   enum State { Closed, Editing, Pending, Applied, Closing } state=Closed;
@@ -74,22 +76,15 @@ struct SetupSession {
   bool canClose(uint32_t now) const { return state==Closing && now-closeAt>=600; }
 };
 
-// A closed or expired session must be reopened on the touchscreen. Reject all
-// nonlocal clients even on routers that forward the device's HTTP port.
+// Sharing starts on the touchscreen. Browsers may join while it is open.
 struct LiveGate {
   static constexpr uint32_t duration=10*60*1000;
   uint32_t start=0;
-  int tries=0;
-  void open(uint32_t now) { start=now; tries=5; }
+  bool active=false;
+  void open(uint32_t now) { start=now; active=true; }
   int seconds(uint32_t now) const {
     uint32_t elapsed=now-start;
-    return tries && elapsed<duration ? (duration-elapsed+999)/1000 : 0;
-  }
-  bool accept(uint32_t now, bool local, const char* pin, const char* supplied) {
-    if (!seconds(now) || !local) return false;
-    if (sessionMatches(pin,supplied)) return true;
-    --tries;
-    return false;
+    return active && elapsed<duration ? (duration-elapsed+999)/1000 : 0;
   }
 };
 } // namespace tracker::web

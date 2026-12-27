@@ -103,13 +103,14 @@ WebServer server(80);
 Settings prior;
 Options currentOptions;
 airports::AirportLists currentLists;
-char network[16]{}, passcode[13]{}, token[web::keySize+1]{};
+char network[16]{}, passcode[13]{};
 bool lan,keepStation,hasName;
 web::SetupSession session;
 uint32_t setupIP;
-void randomKey(char* key) {
-  snprintf(key,web::keySize+1,"%08x%08x%08x",unsigned(esp_random()),unsigned(esp_random()),unsigned(esp_random()));
+const char* message(const char* en,const char* fr) {
+  return currentOptions.french ? fr : en;
 }
+
 void startName() {
   hasName=MDNS.begin(web::dashboardName);
   if (hasName) MDNS.addService("http","tcp",80);
@@ -120,6 +121,7 @@ void stopName() {
 }
 
 void reply(int code, const String& body, bool page=false) {
+  server.sendHeader("Content-Language",currentOptions.french?"fr-CA":"en");
   server.sendHeader("Cache-Control","no-store");
   server.sendHeader("Referrer-Policy","no-referrer");
   server.sendHeader("Content-Security-Policy",
@@ -140,29 +142,20 @@ bool localHost() {
   return mask && (peer&mask)==(local&mask) && web::hostMatches(server.hostHeader().c_str(),network);
 }
 
-// The landing page contains no coordinates, preferences or credentials.
-// Strip the QR fragment from history and exchange it in the POST body.
-const char entry[] = R"ENTRY(<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Flight Tracker</title><style>body{color:#eef7fa;background:#071525;max-width:26rem;margin:10vh auto;padding:1rem;font:1rem/1.5 system-ui}h2{color:#68edd1}</style>
-<h2>Flight Tracker</h2><p id="hint">Scan the QR code under More → Wi-Fi on your tracker.</p>
-<form method="post" action="/settings"><input type="hidden" name="token"></form>
-<script>
-function openSettings(){
-  const k=location.hash.slice(1);
-  if(location.hash)history.replaceState(null,'','/');
-  if(!/^[0-9a-f]{24}$/.test(k))return;
-  const f=document.forms[0];f.elements.token.value=k;f.submit();
+// A non-secret opening time prevents an old tab from saving over a new setup.
+// Reading either dashboard only requires the local URL and an open session.
+bool currentForm() {
+  return localHost() && web::dashboardRequest(server.header(web::requestHeader).c_str()) &&
+         server.header(web::startHeader)==String(session.start);
 }
-if(navigator.language.startsWith('fr'))document.getElementById('hint').textContent='Scannez le code QR sous Plus → Wi-Fi sur le radar.';
-addEventListener('hashchange',openSettings);openSettings();
-</script></html>)ENTRY";
+
+void setupClosed() {
+  reply(403,message("Open More → Wi-Fi on the tracker and reload this page.",
+                    "Ouvrez Plus → Wi-Fi sur l’appareil et rechargez cette page."));
+}
 
 void show() {
-  if (!localHost()) return reply(403,"Open setup on the tracker.");
-  if (lan && server.method()==HTTP_GET) return reply(200,entry,true);
-  if (lan && (!*prior.ssid || !web::sessionMatches(token,server.arg("token").c_str())))
-    return reply(403,"Scan the current QR on the tracker.");
+  if (!localHost()) return setupClosed();
   const Options& o=currentOptions;
   char config[512];
   snprintf(config,sizeof config,
@@ -173,20 +166,23 @@ void show() {
            o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map,
            o.autoZoom,o.french,o.eastern,o.category,o.retention,o.volume,o.introSound,o.confirmSound,o.watch);
   String html(form);
-  html.replace("@token",token);
+  html.replace("@lang",o.french?"fr-CA":"en");
   html.replace("@paired",prior.ssid[0] ? "true" : "false");
   html.replace("@keep",prior.ssid[0] ? "Keep saved Wi-Fi" : "Stay in demo mode");
   html.replace("@label",prior.label);
   html.replace("@lat",String(prior.center.lat,6));
   html.replace("@lon",String(prior.center.lon,6));
-  // Keep private lists on the authorized settings form, outside the public
+  // Keep private lists on the settings form, outside the public
   // directory download and the read-only live viewer.
   char stars[160],history[50];
   currentLists.favorites.format(stars);
   currentLists.recent.format(history);
   String fields(config);
   if (airports::byCode(prior.label)>=0) fields+="airportLabel:true,";
-  fields+="remaining:";
+  if (session.state==web::SetupSession::Applied) fields+="applied:true,";
+  fields+="started:";
+  fields+=String(session.start);
+  fields+=",remaining:";
   fields+=String(session.remaining(millis()));
   fields+=",";
   fields+="airFavorites:'";
@@ -251,16 +247,16 @@ bool readOptions(Options& o) {
 }
 
 void submit() {
-  if (!localHost() || server.arg("token")!=token) return reply(403,"Scan the current dashboard QR.");
+  if (!currentForm()) return setupClosed();
   if (lan && (!*prior.ssid || !server.hasArg("keep") || server.hasArg("ssid") || server.hasArg("pass")))
-    return reply(403,"Use Change Wi-Fi on the tracker.");
+    return reply(403,message("Use Change Wi-Fi on the tracker.","Touchez Changer de Wi-Fi sur l’appareil."));
   Options o=currentOptions;
-  if (!readOptions(o)) return reply(400,"Check your display and tracking options.");
+  if (!readOptions(o)) return reply(400,message("Check your display and tracking options.","Vérifiez vos options d’affichage et de suivi."));
   Settings s;
   const bool keep = server.hasArg("keep");
   if (keep) s = prior;
   else if (!copyField(s.ssid,server.arg("ssid")) || !copyField(s.password,server.arg("pass")))
-    return reply(400,"Check the network name and password lengths.");
+    return reply(400,message("Check the network name and password lengths.","Vérifiez la longueur du nom du réseau et du mot de passe."));
 
   const bool demo = keep && !prior.ssid[0];
   if (!demo) {
@@ -270,7 +266,7 @@ void submit() {
     if (!label.length()) label = "LOCAL";
     if (!copyField(s.label,label) || !coordinate(server.arg("lat"),s.center.lat) ||
         !coordinate(server.arg("lon"),s.center.lon) || !valid(s))
-      return reply(400,"Check your Wi-Fi, coordinates and display name.");
+      return reply(400,message("Check your Wi-Fi, coordinates and display name.","Vérifiez le Wi-Fi, les coordonnées et le nom affiché."));
     // The setup form rounds to six decimals. An unchanged field must not
     // silently change a more precise Home and clear the last airport.
     if (s.center.lat==String(prior.center.lat,6).toDouble()) s.center.lat=prior.center.lat;
@@ -280,20 +276,20 @@ void submit() {
   if (server.hasArg("airFavorites")) {
     String stars=server.arg("airFavorites");
     if (stars.length()!=strlen(stars.c_str()) || !lists.favorites.parse(stars.c_str()))
-      return reply(400,"Check the favorite airport codes.");
+      return reply(400,message("Check the favorite airport codes.","Vérifiez les codes des aéroports favoris."));
   }
   const bool moved=!demo && (s.center.lat!=prior.center.lat || s.center.lon!=prior.center.lon || strcmp(s.label,prior.label));
   if (moved) lists.remember(s.label,s.center.lat,s.center.lon);
   const bool changed=memcmp(&lists,&currentLists,sizeof lists)!=0;
-  if (!saveOptions(o)) return reply(500,"Could not save display settings.");
+  if (!saveOptions(o)) return reply(500,message("Could not save display settings.","Impossible d’enregistrer les réglages d’affichage."));
   if (changed && !saveAirportLists(lists)) {
     saveOptions(currentOptions);
-    return reply(500,"Could not save the airport lists.");
+    return reply(500,message("Could not save the airport lists.","Impossible d’enregistrer les listes d’aéroports."));
   }
   if (!demo && !save(s)) {
     if (changed) saveAirportLists(currentLists);
     saveOptions(currentOptions);
-    return reply(500,"Could not save network settings.");
+    return reply(500,message("Could not save network settings.","Impossible d’enregistrer les réglages réseau."));
   }
   // A new home selected on the phone replaces the previous airport override.
   if (moved) saveStation(s,"");
@@ -310,22 +306,18 @@ void submit() {
 }
 
 void finishSetup() {
-  if (!lan || !localHost() || session.state!=web::SetupSession::Applied ||
-      !web::sessionMatches(token,server.arg("token").c_str()))
-    return reply(403,"Scan the current dashboard QR.");
+  if (!lan || !currentForm() || session.state!=web::SetupSession::Applied) return setupClosed();
   reply(200,"OK");
   session.finish(millis());
 }
 } // namespace
 
-// The viewer and setup server share no routes or authentication state. This
-// keeps live flight access separate from settings.
+// Live and setup share the same address, with only one server active at a time.
 namespace {
 WebServer viewer(80);
 web::LiveGate gate;
 uint32_t station, mask;
-char address[16]{}, code[web::keySize+1]{};
-bool running=false;
+char address[16]{};
 View* sample=nullptr;
 
 bool fromLocalPhone() {
@@ -347,6 +339,7 @@ void privateHeaders() {
 void landing() {
   privateHeaders();
   if (!fromLocalPhone()) return viewer.send(403,"text/plain","Access denied");
+  viewer.sendHeader("Content-Language",sample && sample->options.french?"fr-CA":"en");
   viewer.sendHeader("Content-Encoding","gzip");
   viewer.send_P(200,"text/html; charset=utf-8",
                 reinterpret_cast<const char*>(livePageGzip),sizeof livePageGzip);
@@ -354,8 +347,7 @@ void landing() {
 
 bool authorized() {
   privateHeaders();
-  const auto pin=viewer.header("X-View-Code");
-  if (sample && gate.accept(millis(),fromLocalPhone(),code,pin.c_str())) return true;
+  if (sample && fromLocalPhone() && web::dashboardRequest(viewer.header(web::requestHeader).c_str())) return true;
   viewer.send(403,"text/plain","Access denied");
   return false;
 }
@@ -411,16 +403,15 @@ void dispatch() {
 
 bool startLive(const View& v) {
   if (session.active() || v.demo || WiFi.status()!=WL_CONNECTED) return false;
-  if (running) stopLive();
+  if (gate.active) stopLive();
   station=WiFi.localIP();
   mask=WiFi.subnetMask();
   if (!station || !mask) return false;
   WiFi.localIP().toString().toCharArray(address,sizeof address);
-  randomKey(code);
   startName();
   static bool routes=false;
   if (!routes) {
-    static const char* headers[]={"X-View-Code"};
+    static const char* headers[]={web::requestHeader};
     viewer.collectHeaders(headers,1);
     viewer.on("/",HTTP_GET,landing);
     viewer.on("/traffic",HTTP_GET,dispatch);
@@ -432,28 +423,24 @@ bool startLive(const View& v) {
   }
   viewer.begin();
   gate.open(millis());
-  running=true;
   return true;
 }
 
 const char* liveHost() { return address; }
-const char* liveKey() { return code; }
-int liveSeconds() { return running ? gate.seconds(millis()) : 0; }
+int liveSeconds() { return gate.seconds(millis()); }
 bool liveOpen() { return liveSeconds()!=0; }
 
 void stopLive() {
-  if (!running) return;
+  if (!gate.active) return;
   viewer.client().stop();
   viewer.stop();
   stopName();
-  running=false;
   gate={};
-  memset(code,0,sizeof code);
   address[0]=0;
 }
 
 void tickLive(View& v) {
-  if (!running) return;
+  if (!gate.active) return;
   if (!liveOpen() || session.active() || v.demo || WiFi.status()!=WL_CONNECTED ||
       uint32_t(WiFi.localIP())!=station || uint32_t(WiFi.subnetMask())!=mask) {
     stopLive();
@@ -487,7 +474,6 @@ bool begin(const Settings& current,const Options& options,int airport,bool useLa
       return false;
     }
   }
-  randomKey(token);
   startName();
   currentOptions = validOptions(options) ? options : Options{};
   currentLists=lists;
@@ -499,10 +485,11 @@ bool begin(const Settings& current,const Options& options,int airport,bool useLa
   }
   static bool routes = false;
   if (!routes) {
+    static const char* headers[]={web::requestHeader,web::startHeader};
+    server.collectHeaders(headers,2);
     server.on("/", HTTP_GET, show);
-    server.on("/settings",HTTP_POST,show);
     server.on("/airports.tsv",HTTP_GET,[]{
-      if (!localHost()) return reply(403,"Open setup on the tracker.");
+      if (!localHost()) return setupClosed();
       server.sendHeader("Content-Encoding","gzip");
       server.sendHeader("Cache-Control","no-store");
       server.send_P(200,"text/tab-separated-values; charset=utf-8",
@@ -510,7 +497,7 @@ bool begin(const Settings& current,const Options& options,int airport,bool useLa
     });
     server.on("/save", HTTP_POST, submit);
     server.on("/done", HTTP_POST, finishSetup);
-    server.onNotFound([] { reply(404, "Open setup on the tracker."); });
+    server.onNotFound([] { reply(404,message("Open the dashboard at /","Ouvrez le tableau de bord à la racine /")); });
     routes = true;
   }
   server.begin();
@@ -524,7 +511,6 @@ bool closing() { return session.state==web::SetupSession::Closing; }
 bool onLan() { return session.active() && lan; }
 uint32_t remaining(uint32_t now) { return session.remaining(now); }
 bool named() { return hasName; }
-const char* setupKey() { return token; }
 bool takeSettings(Settings& home,Options& options,airports::AirportLists& lists) {
   if (!onLan() || !session.take()) return false;
   home=prior;
@@ -540,7 +526,6 @@ bool tick() {
     if (uint32_t(WiFi.localIP())!=setupIP) {
       setupIP=WiFi.localIP();
       WiFi.localIP().toString().toCharArray(network,sizeof network);
-      randomKey(token);
     }
   }
   server.handleClient();
@@ -559,7 +544,6 @@ void end() {
   memset(network,0,sizeof network);
   prior = Settings{};
   memset(passcode, 0, sizeof passcode);
-  memset(token, 0, sizeof token);
 }
 }
 }

@@ -62,12 +62,12 @@ void testWeb() {
     auto* pixels=frame.data()+1;
     assert(!drawQr(nullptr,0,0,"A") && !drawQr(pixels,0,0,nullptr));
     assert(!drawQr(pixels,296,0,"A") && !drawQr(pixels,0,88,"A"));
-    assert(!drawQr(pixels,0,0,"http://flight-tracker.local/#0123456789abcdef012345678"));
+    assert(!drawQr(pixels,0,0,"123456789012345678901234567890123456789012345678901234"));
     assert(pixels[0]==0xace0);
-    assert(drawQr(pixels,295,87,"http://flight-tracker.local/#0123456789abcdef01234567"));
+    assert(drawQr(pixels,295,87,"12345678901234567890123456789012345678901234567890123"));
     assert(frame.front()==0xace0 && frame.back()==0xace0 && pixels[480*272-1]==0xffff);
   }
-  // QR expiry is fixed from opening, including across the millis() wrap.
+  // Setup expiry is fixed from opening, including across the millis() wrap.
   SetupSession setup;
   const uint32_t start=UINT32_MAX-200;
   assert(!setup.active() && !setup.accepts(start));
@@ -94,20 +94,17 @@ void testWeb() {
   assert(hostMatches("192.0.2.1:80","192.0.2.1"));
   for (auto h:{"","flight-tracker.local.evil","flight-tracker.local:0","192.0.2.11","192.0.2.1:8080"})
     assert(!hostMatches(h,"192.0.2.1"));
-  const char* pin="0123456789abcdef01234567";
-  assert(!sessionMatches("01234567","01234567") && !sessionMatches(pin,"") && sessionMatches(pin,pin));
-  assert(!gate.accept(0,true,pin,pin));
+  assert(dashboardRequest("1") && !dashboardRequest(nullptr) && !dashboardRequest("") && !dashboardRequest("11"));
+  assert(!gate.active && !gate.seconds(0));
   uint32_t beginning=0xffff0000u;
   gate.open(beginning);
   assert(gate.seconds(beginning)==600);
-  assert(!gate.accept(beginning,false,pin,pin) && gate.tries==5);
-  assert(gate.accept(beginning+599999u,true,pin,pin));
-  assert(!gate.accept(beginning+600000u,true,pin,pin));
-  gate.open(1);
-  for (int i=0;i<5;i++) assert(!gate.accept(1,true,pin,""));
-  assert(!gate.accept(1,true,pin,pin));
+  assert(gate.seconds(beginning+599999u)==1);
+  assert(!gate.seconds(beginning+600000u));
+  gate={};
+  assert(!gate.active && !gate.seconds(0));
   gate.open(2);
-  assert(gate.accept(3,true,pin,pin));
+  assert(gate.active && gate.seconds(3)==600);
   o.theme=3; assert(!validOptions(o));
   o.theme=2; o.utcOffset=-13; assert(!validOptions(o));
   o.utcOffset=14; o.nightStart=24; assert(!validOptions(o));

@@ -132,9 +132,8 @@ inline bool stationRoundTrip(JsonDocument& response) {
   return airport && units && audio && directory && clean;
 }
 
-// Run only from an idle station and use a disposable setup record. Neither
-// the session key nor the local address is printed. Never process a save.
-inline bool checkWifi(JsonDocument& response) {
+// Use a disposable, read-only setup record on an idle station.
+inline bool checkWifi(JsonDocument& response,bool french) {
   if (WiFi.status()!=WL_CONNECTED || portal::liveOpen() || WiFi.getMode()!=WIFI_STA) {
     response["message"]="Needs a connected tracker with sharing closed";
     return false;
@@ -144,11 +143,12 @@ inline bool checkWifi(JsonDocument& response) {
     return WiFi.status()==WL_CONNECTED && WiFi.getMode()==WIFI_STA && WiFi.localIP()==ip;
   };
   bool connected=true;
-  bool opened=portal::begin(Settings{},Options{},-1,true);
+  Options options{};
+  options.french=french;
+  bool opened=portal::begin(Settings{},options,-1,true);
   bool named=portal::named();
-  bool gated=portal::onLan() && strlen(portal::setupKey())==web::keySize;
-  // Empty credentials allow the landing page only. No session key is
-  // disclosed. Allow time for the host to resolve the local name.
+  bool timed=portal::onLan() && portal::remaining(millis())>0;
+  // Empty credentials prevent writes. Allow time for local name resolution.
   for (int i=0;opened && i<250;++i) {
     portal::tick();
     delay(20);
@@ -157,11 +157,13 @@ inline bool checkWifi(JsonDocument& response) {
   portal::end();
   connected &= steady();
   auto m=response["metrics"].to<JsonObject>();
-  m["dashboard"]=opened && gated;
+  m["dashboard"]=opened && timed;
+  m["language"]=french?"fr-CA":"en";
   m["mdns"]=named;
   m["connected"]=connected;
-  m["closed"]=!portal::onLan() && !*portal::setupKey();
-  return connected && named && opened && gated && !portal::onLan() && !*portal::setupKey();
+  bool closed=!portal::onLan() && !portal::remaining(millis());
+  m["closed"]=closed;
+  return connected && named && opened && timed && closed;
 }
 
 inline void request(const char* line,bool sensor,bool selfCheck,const View& current) {
@@ -174,7 +176,7 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   if (r.kind==Command::Invalid) {
     response["message"]="Expected touch, zoom, cards, wifi or station with {}, airport {code, map?}, media or health {live?}";
   } else if (r.kind==Command::Wifi) {
-    passed=checkWifi(response);
+    passed=checkWifi(response,current.options.french);
   } else if (r.kind==Command::Station) {
     passed=stationRoundTrip(response);
   } else if (r.kind==Command::Media && r.live) {

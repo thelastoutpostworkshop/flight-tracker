@@ -27,7 +27,9 @@ The network worker fetches traffic over HTTPS. A valid clock is required for cer
 
 ## Phone sessions
 
-The live viewer and dashboard are separate, short-lived HTTP sessions. Their QR links include 24 random hex digits after `#`. The browser strips the fragment. Live sends its key in a request header. Settings exchanges its key in a form POST before the server includes any saved information. Both check the request host and local subnet. Use a trusted Wi-Fi network, as HTTP has no transport encryption.
+The touchscreen starts one local HTTP session at a time. **More → Live** serves the radar for ten minutes. **More → Wi-Fi** serves settings for five minutes. On a connected tracker, both use [http://flight-tracker.local/](http://flight-tracker.local/) or the displayed IP address. A browser can open the root URL directly or scan the same URL from the QR code. Both pages follow the language selected on the tracker.
+
+The server checks the request host and local subnet. Anyone on that network can access the active page without a key, including reading and changing Home coordinates during setup. The tracker never returns the stored Wi-Fi password. Use a trusted network because HTTP does not encrypt the traffic.
 
 Opening the connected dashboard leaves the ESP32 in station mode. The main loop keeps scheduling feed requests and uses the existing worker. Display settings apply in memory. A new Home goes through the same snapshot invalidation as a manual station change. The temporary setup network handles first-time pairing and network changes. Its handlers check which interface received the request. The Live session can only propose an airport from a current, visible flight. The physical screen must confirm changes.
 
@@ -61,7 +63,7 @@ The first command is offline. It checks airport search and switching, feed parsi
 
 The simulator renders the real RGB565 interface to 480 × 272 PNGs in `out/`. It compares the raw pixel hashes of deterministic screens against [the checked-in baselines](../tests/screens.json). Live network responses are excluded. If a layout change is intentional, inspect the PNGs first, then use `python tools/test.py --update-screens` and review the diff. Fonts are embedded. To rebuild them, run `python tools/fonts.py PATH_TO_DEJAVU_TTF_DIRECTORY` with DejaVu Sans and DejaVu Sans Bold.
 
-To test the QR screens independently, install the optional `opencv-python` package and run `python tools/check_qr.py` after `python tools/test.py`. The decoder reads the 480 × 272 previews and checks the access point credentials, local name, numeric fallback and session fragments against synthetic values, and confirms both About codes open the Maker Tools URL. The embedded renderer uses QR version 3-L with a four-module border and a maximum of 53 bytes.
+To test the QR screens independently, install the optional `opencv-python` package and run `python tools/check_qr.py` after `python tools/test.py`. The decoder reads the 480 × 272 previews and checks the access point credentials, plain local and numeric URLs, photo link and both Maker Tools codes. The dashboard uses QR version 3-L with a four-module border and a maximum of 53 bytes.
 
 For a preview with audio, install FFmpeg and run `python tools/test.py --intro`. It renders the startup sequence at 30 fps with Cabin welcome at source level and writes `out/intro.mp4`. The tracker applies the saved volume before sending samples to the optional P7 speaker. The preview does not measure the physical display's frame rate or speaker volume.
 
@@ -81,7 +83,7 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | --- | --- | --- |
 | `touch` | `{}` | Touchscreen navigation, selecting YQB, aircraft label taps, both About shortcuts, volume, mute, independent sound switches, replay and skip |
 | `cards` | `{}` | Swipes, opening and closing a full-screen photo, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
-| `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks mDNS startup, a fresh session key, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
+| `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks the setup timer, mDNS startup, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
 | `station` | `{}` | Writes a station, airport favorites, recent airports, Imperial units and sound settings to temporary preference keys, reopens and verifies the records, then removes the keys |
 | `media` | `{}` | Checks the color of a baseline JPEG and fine stripes in a progressive JPEG, entirely offline |
 | `media` | `{"live":true}` | Requests a fixed route and photo, checks route geometry, decoding and credit, and reports the provider, pixel dimensions and byte count. Requires the live feed. Limited to one request per minute |
@@ -125,6 +127,14 @@ The [JPEG decoder](../PhotoDecoder.cpp) builds the JPEG-only, memory-only subset
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
 
 ## v1.3.0 verification record
+
+### Direct dashboard access and language
+
+Maker Workshop installed build `bdcac22ed` on COM8. The board reported the same build ID as the compiled ELF. The USB image uses 2,927,664 bytes and leaves 1,004,496 bytes free. The initial connectivity checks ran before the first live feed was ready. Once the tracker was online, all nine serial tests passed, including 1,099 automated touch checks and live health checks before and after the suite.
+
+During a separate `wifi` test, Windows requested [http://flight-tracker.local/](http://flight-tracker.local/) and received the settings form directly with HTTP 200. The response header, HTML language and settings matched the board’s English selection. The test used empty settings and submitted no changes. The tracker kept its Wi-Fi connection and IP address, closed the server and continued receiving traffic.
+
+Chrome tests at 360, 412 and 1,024 pixels used simulated responses to verify both dashboard modes in English and French with the opposite browser language. They covered reloads, the IP fallback, a saved language change and expired sessions. The simulator matched 75 screens and decoded 13 QR codes.
 
 ### Larger aircraft photos and Home labels
 

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const html = readFileSync(new URL('../WebDashboard.h',import.meta.url),'utf8');
 const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const opts = {theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,volume:7,introSound:0,confirmSound:0,sound:1,
+const opts = {started:1234,theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,volume:7,introSound:0,confirmSound:0,sound:1,
               nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1,french:0,watch:'A320',retention:2,category:4,autoZoom:0,
               airFavorites:'YUL',airRecent:'NRT YHU',airMaps:'YUL YHU'};
 const event = {preventDefault(){}};
@@ -22,7 +22,7 @@ for (const paired of [false,true]) {
   const save = element();
   ids.setup.elements=fields;
   ids.setup.querySelector=()=>save;
-  fields.token.value='example-token';
+  assert(!fields.token);
   const context = {
     document:{getElementById:id=>ids[id],createElement:element},
     Option:class {constructor(text,value){this.text=text;this.value=value}},
@@ -69,7 +69,7 @@ for (const paired of [false,true]) {
   const bad={target:{files:[new Blob(['{"token":"x"}'])]}};
   await ids.restore.onchange(bad);
   assert.equal(ids.result.value,'Invalid tracker settings.');
-  assert.equal(fields.token.value,'example-token');
+  assert(!fields.token);
   assert.equal(calls.length,0);
   ids.airport.value='montREAL';
   await ids.airport.oninput();
@@ -114,7 +114,11 @@ for (const paired of [false,true]) {
   assert.equal(ids.matches.children.length,0);
   assert.equal(calls.length,0);
   await ids.setup.onsubmit(event);
-  assert.equal(calls.shift()[0],'/save');
+  const [path,req]=calls.shift();
+  assert.equal(path,'/save');
+  assert.equal(req.headers['X-Flight-Tracker'],'1');
+  assert.equal(req.headers['X-Setup-Start'],'1234');
+  assert(!req.body.has('token'));
   assert.equal(calls.length,0);
 }
 console.log('PASS dashboard controls, volume and sound switches, units, four airport tabs, stars, backup validation and settings submission');

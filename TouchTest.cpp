@@ -274,9 +274,7 @@ void TouchTest::run(uint16_t* frame) {
 
   // Changing the address on a QR screen keeps the current network and session.
   v.demo=false;
-  constexpr char key[]="0123456789abcdef01234567";
   v.liveIP="192.168.1.42";
-  v.liveKey=key;
   v.liveLeft=200;
   v.page=Page::Live;
   v.directIP=false;
@@ -286,10 +284,10 @@ void TouchTest::run(uint16_t* frame) {
     }
   };
   addresses(Page::Live);
-  expect(v.liveLeft==200 && !strcmp(v.liveKey,key) && !strcmp(v.liveIP,"192.168.1.42"));
+  expect(v.liveLeft==200 && !strcmp(v.liveIP,"192.168.1.42"));
   expect(tap(50,245)==Action::Repaint && v.page==Page::Radar);
   v.liveLeft=0;
-  v.liveKey=v.liveIP="";
+  v.liveIP="";
   v.page=Page::Setup;
   v.setupLan=true;
   v.directIP=false;

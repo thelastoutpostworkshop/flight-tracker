@@ -31,14 +31,12 @@ void stopLive();
 void tickLive(View& view);
 bool liveOpen();
 const char* liveHost(); // Numeric IPv4, no protocol or slash
-const char* liveKey();
 int liveSeconds();
 
 bool begin(const Settings& current,const Options& options,int airport,bool useLan,
            const airports::AirportLists& lists={});
 bool onLan();
 bool named();
-const char* setupKey();
 bool takeSettings(Settings& home,Options& options,airports::AirportLists& lists);
 const char* name();
 const char* password();

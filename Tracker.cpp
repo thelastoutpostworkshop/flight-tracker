@@ -407,7 +407,7 @@ void cancelSetup() {
   if (setupOpen || setupFailed) portal::end();
   setupOpen=setupFailed=false;
   ui.setupLan=ui.setupLink=ui.setupSaved=ui.directIP=false;
-  ui.liveIP=ui.liveKey="";
+  ui.liveIP="";
   ui.page=Page::Radar;
   needsDraw=true;
 }
@@ -622,7 +622,6 @@ void tick() {
     } else if (action==Action::StartLive) {
       if (portal::liveOpen() || portal::startLive(ui)) {
         ui.liveIP=portal::liveHost();
-        ui.liveKey=portal::liveKey();
         ui.directIP=!portal::named();
         ui.page=Page::Live;
       } else ui.announce(ui.options.french?"Connecter le Wi-Fi":"Connect to Wi-Fi first");
@@ -655,7 +654,6 @@ void tick() {
       setupOpen=portal::begin(settings,ui.options,setupAirport,ui.setupLan,ui.airportLists);
       ui.directIP=!portal::named();
       ui.liveIP=portal::name();
-      ui.liveKey=portal::setupKey();
       setupFailed=!setupOpen;
       needsDraw=true;
       setupStart=now=millis();

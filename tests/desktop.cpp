@@ -613,7 +613,6 @@ int main(int argc, char** argv) {
   render(argv[1],"retention",v);
   v.page=Page::Live;
   v.liveIP="192.0.2.42";
-  v.liveKey="0123456789abcdef01234567";
   v.liveLeft=596;
   render(argv[1],"sharing",v);
   v.directIP=true;
@@ -634,6 +633,9 @@ int main(int argc, char** argv) {
   render(argv[1],"setup-link",v);
   v.setupLan=true;
   render(argv[1],"setup-lan",v);
+    v.directIP=true;
+    render(argv[1],"setup-ip",v);
+    v.directIP=false;
   v.setupSaved=true;
   render(argv[1],"setup-saved",v);
   v.options.french=true;

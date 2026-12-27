@@ -35,7 +35,7 @@ A dash means the reading is unavailable. The route line connects the airports di
 A new tracker shows simulated flights marked **DEMO**. Use these flights to try the map, spotting log and flight cards. The clock, live phone radar, photos and route lookups need Wi-Fi. If your tracker already shows **LIVE**, your saved network is working.
 
 1. Open **More → Wi-Fi**. Scan the Wi-Fi QR with your phone to join the temporary `Flight-XXXX` network. Stay connected if your phone warns you there's no internet.
-2. Scan the second QR to open the dashboard. Tap **Open dashboard** on the tracker if the first QR is still showing. Enter the name and password of a secured 2.4 GHz Wi-Fi network.
+2. Open [http://192.168.4.1/](http://192.168.4.1/) or scan the second QR on the tracker. Enter the name and password of a secured 2.4 GHz Wi-Fi network.
 3. Open **Tracking location**. Choose an airport or keep Montréal–Trudeau (YUL), the default. For overhead alerts at home, enter your own latitude and longitude. In Montréal, longitude is negative. The tracker sends the selected coordinates to adsb.fi when it requests flights.
 4. Tap **Save and restart**. Reconnect your phone to your usual Wi-Fi. After the clock synchronizes, the tracker checks for flights about every 15 seconds.
 
@@ -59,7 +59,7 @@ The tracker remembers your airport, favorites and recent list across restarts. *
 
 **Home** is your saved starting point. The tracker starts with **Airport YUL** as an example. It has no automatic way to locate your house. If you see **Coordinates**, Home is a custom point.
 
-To set your own Home, open **More → Wi-Fi**, scan the QR and open **Tracking location**. Check both coordinates, enter a display name such as `HOME`, then tap **Save settings → Done**. Selecting an airport in this form and saving replaces Home. [How to check or change Home](docs/web.md#choose-a-home-airport)
+To set your own Home, open **More → Wi-Fi** on the tracker and choose **Tracking location** at [http://flight-tracker.local/](http://flight-tracker.local/). Check both coordinates, enter a display name such as `HOME`, then tap **Save settings → Done**. Selecting an airport in this form and saving replaces Home. [How to check or change Home](docs/web.md#choose-a-home-airport)
 
 ## Offline maps
 
@@ -167,12 +167,14 @@ The clock follows Montréal daylight saving time by default. Set a fixed UTC off
 
 ### Use your phone
 
-Connect your phone to the same trusted Wi-Fi as the tracker. Choose a screen and scan its QR code. The link opens `flight-tracker.local` and signs you in automatically. If your phone can't find that name, tap **Use IP address** and scan the new QR.
+Connect your phone or computer to the same trusted Wi-Fi as the tracker. Choose **More → Live** or **More → Wi-Fi** on the touchscreen, then open [http://flight-tracker.local/](http://flight-tracker.local/). You can bookmark that address or scan the QR code. Both pages use the language selected on the tracker.
+
+If the name doesn't work, tap **Use IP address** on the tracker and open the address it shows.
 
 - **More → Live** shares the radar for ten minutes. On **Flight**, tap an airport, send it to the tracker and confirm on the touchscreen within 30 seconds. Tap **Stop sharing** on the tracker to end access.
 - **More → Wi-Fi** opens settings for five minutes. On your usual Wi-Fi, tap **Save settings** as often as you need while the timer runs. Each save takes effect immediately and live tracking continues. Tap **Done** on the phone or tracker to return to Radar. Use **Change Wi-Fi** to pair with another network.
 
-Both links use local HTTP. Keep your screen and QR codes private. [Phone dashboard, network setup and backups](docs/web.md)
+**Use a trusted network.** Anyone on the same local network can see the radar while Live is open or view and change settings, including Home, while setup is open. The dashboard never shows your saved Wi-Fi password. [Phone dashboard, network setup and backups](docs/web.md)
 
 ## About and sound
 
