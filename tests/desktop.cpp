@@ -15,6 +15,8 @@
 
 using namespace tracker;
 void testFeed();
+void testClock();
+void testGeoClock();
 void testAirfield();
 void testMovements();
 void testReplay();
@@ -242,11 +244,11 @@ void motion() {
 void clockAndControls() {
   View v;
   // UTC timestamps immediately before and after the 2026 clock changes.
-  assert(v.localOffset(1772953199)==-5 && v.localOffset(1772953200)==-4);
-  assert(v.localOffset(1793512799)==-4 && v.localOffset(1793512800)==-5);
+  assert(v.offsetMinutes(1772953199)==-300 && v.offsetMinutes(1772953200)==-240);
+  assert(v.offsetMinutes(1793512799)==-240 && v.offsetMinutes(1793512800)==-300);
   v.options.theme=2;
   v.options.sleep=3;
-  v.utc=3*3600; // 22:00 local
+  v.utc=1768435200+3*3600; // 22:00 local
   assert(!v.dayMode() && !v.night());
   v.clockReady=true;
   assert(v.hour()==22 && v.night() && v.brightness()==20);
@@ -254,7 +256,7 @@ void clockAndControls() {
   assert(v.sleeping && !v.brightness());
   v.tap(437,245); // Wake only
   assert(!v.sleeping && v.page==Page::Radar);
-  v.utc=12*3600;
+  v.utc=1768435200+12*3600;
   assert(v.hour()==7 && !v.night() && v.dayMode() && v.brightness()==80);
   v.options.nightStart=6;
   v.options.nightEnd=8;
@@ -264,12 +266,19 @@ void clockAndControls() {
   v.tap(437,245);
   v.tap(445,23);
   v.options.utcOffset=-12;
-  v.tap(230,66);
+  v.tap(31,193);
+  assert(v.page==Page::TimeZone);
+  v.tap(315,194);
+  v.tap(100,244);
   assert(v.options.utcOffset==14);
-  v.tap(440,66);
+  v.tap(405,245);
   assert(v.options.utcOffset==-12);
-  v.tap(231,109);
-  v.tap(440,157);
+  v.tap(5,19);
+  v.tap(240,194);
+  assert(v.page==Page::NightHours);
+  v.tap(231,73);
+  v.tap(440,144);
+  v.tap(233,240);
   assert(v.options.nightStart==5 && v.options.nightEnd==7);
   v.tap(55,18);
   v.tap(430,155);
@@ -285,7 +294,7 @@ void sightings() {
   View v;
   v.book=&b;
   v.options.retention=3;
-  v.utc=86400*10+5*3600; // Local midnight
+  v.utc=1768435200+5*3600; // Local midnight
   Traffic scan;
   auto observe = [&](Aircraft a,uint32_t elapsed) {
     v.now+=elapsed;
@@ -315,7 +324,7 @@ void sightings() {
   assert(b.used==Book::capacity && b.unique==Book::capacity+1 && !b.find("000001"));
   assert(observe(contact(1,.1),16000) && b.listSize(1)==1 && strstr(v.notice,"Favorite"));
   assert(b.unique==Book::capacity+1); // Eviction from recent rows doesn't double count.
-  v.utc=86400*11+5*3600-1;
+  v.utc=1768435200+86400+5*3600-1;
   observe(contact(2,.1),1000);
   assert(b.unique==1 && b.passes==0 && b.unusual==0 && b.used==Book::capacity);
   v.tap(227,248);
@@ -392,6 +401,8 @@ int main(int argc, char** argv) {
   testFeed();
   testAirports();
   testAirfield();
+  testGeoClock();
+  testClock();
   testMovements();
   testReplay();
   testExplore();
@@ -709,6 +720,42 @@ int main(int argc, char** argv) {
     v.tab=tab;
     std::string name="settings-"+std::to_string(tab);
     render(argv[1],name.c_str(),v);
+  }
+  {
+    View c;
+    c.page=Page::Settings; c.tab=3; c.now=75000;
+    c.utc=1784073600+4200;
+    c.clockReady=true;
+    c.sync.confirm(65000,c.utc-10);
+    render(argv[1],"clock",c);
+    c.tap(62,201);
+    auto airport=airports::get(airports::byCode("LHR"));
+    c.origin={airport.lat,airport.lon}; c.label=airport.code();
+    render(argv[1],"zones",c);
+    c.tap(180,182); c.options.utcOffset=5; c.options.utcMinute=45;
+    render(argv[1],"zones-fixed",c);
+    c.tap(65,20); c.tap(216,203);
+    render(argv[1],"night",c);
+    c.tap(37,20);
+    c.options.clockMode=TrackTime;
+    auto ktm=airports::get(airports::byCode("KTM"));
+    c.origin={ktm.lat,ktm.lon}; c.label=ktm.code();
+    c.options.french=true; c.options.theme=1;
+    c.homeLabel="Home"; c.homeCenter={47.56,-52.71};
+    c.options.clockMode=HomeTime;
+    render(argv[1],"clock-home",c);
+    c.options.clockMode=TrackTime;
+    render(argv[1],"clock-fr",c);
+    c.tap(75,201);
+    render(argv[1],"zones-fr",c);
+    c.tap(33,17);
+    c.sync.poll(c.now,false);
+    render(argv[1],"clock-offline",c);
+    c.sync={}; c.utc=0; c.clockReady=false;
+    c.sync.poll(c.now,true);
+    c.now+=31000;
+    c.sync.poll(c.now,true);
+    render(argv[1],"clock-retry",c);
   }
   v.page=Page::Log;
   v.logTab=1;

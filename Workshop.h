@@ -106,6 +106,9 @@ inline bool stationRoundTrip(JsonDocument& response) {
   const Settings home{};
   Options options;
   options.metric=2;
+  options.clockMode=FixedTime;
+  options.utcOffset=-4;
+  options.utcMinute=30;
   options.volume=7;
   options.introSound=false;
   options.confirmSound=false;
@@ -115,7 +118,7 @@ inline bool stationRoundTrip(JsonDocument& response) {
              lists.save(prefs,listsKey) && station::save(prefs,airportKey,home,"YQB") &&
              prefs.putBytes(optionsKey,&options,sizeof options)==sizeof options;
   prefs.end();
-  bool airport=false,units=false,audio=false,directory=false;
+  bool airport=false,units=false,audio=false,directory=false,zone=false;
   if (wrote && prefs.begin(ns,true)) {
     auto site=station::recall(prefs,airportKey,home);
     airport=!strcmp(site.code(),"YQB") && !strcmp(site.icao,"CYQB") &&
@@ -124,6 +127,7 @@ inline bool stationRoundTrip(JsonDocument& response) {
     Options loaded;
     units=prefs.getBytes(optionsKey,raw,sizeof raw)==sizeof raw &&
           web::decodeOptions(loaded,raw,sizeof raw) && loaded.imperial();
+    zone=units && loaded.clockMode==FixedTime && loaded.fixedMinutes()==-210;
     audio=units && loaded.volume==7 && !loaded.introSound && !loaded.confirmSound;
     airports::AirportLists reopened;
     directory=reopened.load(prefs,listsKey) && reopened.favorite("HND") && reopened.favorite("LHR") &&
@@ -139,12 +143,13 @@ inline bool stationRoundTrip(JsonDocument& response) {
   m["written"]=wrote;
   m["airport"]=airport;
   m["imperial"]=units;
+  m["fixed_zone"]=zone;
   m["audio"]=audio;
   m["airport_lists"]=directory;
   m["cleanup"]=clean;
   if (!clean) response["message"]="Temporary key cleanup failed";
-  else if (!airport || !units || !audio || !directory) response["message"]="Preferences round trip failed";
-  return airport && units && audio && directory && clean;
+  else if (!airport || !units || !audio || !directory || !zone) response["message"]="Preferences round trip failed";
+  return airport && units && audio && directory && clean && zone;
 }
 
 // Use a disposable, read-only setup record on an idle station.
@@ -181,7 +186,40 @@ inline bool checkWifi(JsonDocument& response,bool french) {
   return connected && named && opened && timed && closed;
 }
 
-inline void request(const char* line,bool sensor,bool selfCheck,const View& current) {
+// USB can only request a sync using the same guard and servers as the UI.
+inline char clockId[37]{};
+inline uint32_t clockBegin,clockBefore;
+inline bool clockMetrics(JsonDocument& reply,const View& current) {
+  auto& sync=current.sync;
+  auto m=reply["metrics"].to<JsonObject>();
+  m["confirmed"]=sync.confirmations;
+  m["last_utc"]=sync.lastUtc;
+  m["next_utc"]=sync.nextUtc();
+  m["period_s"]=sync.intervalMs/1000;
+  m["connected"]=sync.online();
+  m["valid"]=current.clockReady;
+  return current.clockReady && sync.lastUtc && sync.confirmations &&
+         sync.state==ClockSync::State::Synced && sync.nextUtc()>sync.lastUtc;
+}
+inline void checkClockReply(const View& current) {
+  if (!clockId[0]) return;
+  bool confirmed=current.sync.confirmations!=clockBefore &&
+                 current.sync.state==ClockSync::State::Synced && !current.sync.manualQueued;
+  uint32_t elapsed=millis()-clockBegin;
+  if (!confirmed && elapsed<ClockSync::replyMs && current.sync.online()) return;
+  JsonDocument reply;
+  reply["amw"]=1;
+  reply["id"]=clockId;
+  bool passed=clockMetrics(reply,current) && confirmed;
+  reply["metrics"]["elapsed_ms"]=elapsed;
+  reply["status"]=passed?"passed":"failed";
+  if (!passed) reply["message"]="No new time confirmation";
+  String out;
+  serializeJson(reply,out);
+  Serial.println(out);
+  clockId[0]=0;
+}
+inline void request(const char* line,bool sensor,bool selfCheck,View& current) {
   const auto r=parseRequest(line);
   if (r.kind==Command::Ignore) return;
   JsonDocument response;
@@ -189,7 +227,20 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   response["id"]=r.id;
   bool passed=false;
   if (r.kind==Command::Invalid) {
-    response["message"]="Expected touch, zoom, cards, weather, wifi or station with {}, airport {code, map?}, media or health {live?}";
+    response["message"]="Expected touch, zoom, cards, weather, wifi or station with {}, airport {code, map?}, clock, media or health {live?}";
+  } else if (r.kind==Command::Clock) {
+    if (r.live) {
+      if (!clockId[0] && !current.demo && current.sync.request(millis())) {
+        strcpy(clockId,r.id);
+        clockBegin=millis();
+        clockBefore=current.sync.confirmations;
+        return;
+      }
+      response["message"]="Offline, busy or waiting for the sync cooldown";
+    } else {
+      passed=clockMetrics(response,current);
+      if (!passed) response["message"]="Awaiting a confirmed synchronization";
+    }
   } else if (r.kind==Command::WeatherTest) {
     static uint32_t last=0;
     if (!current.clockReady || current.demo || current.status || !current.traffic)
@@ -312,14 +363,15 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   Serial.println(payload);
 }
 
-inline void tick(const char* build,bool sensor,bool selfCheck,const View& current) {
+inline void tick(const char* build,bool sensor,bool selfCheck,View& current) {
   static uint32_t boot=esp_random(),last;
   static char line[512];
   static size_t used;
   static bool discard;
   if (!Serial) return;
+  checkClockReply(current);
   if (millis()-last>=1500 && Serial.availableForWrite()>=128) {
-    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","cards","airport","station","media","wifi","weather","health"]})" "\n",
+    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","cards","airport","station","media","wifi","weather","health","clock"]})" "\n",
                   build,(unsigned long)boot);
     last=millis();
   }

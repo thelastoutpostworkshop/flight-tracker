@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const html = readFileSync(new URL('../WebDashboard.h',import.meta.url),'utf8');
 const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const opts = {started:1234,theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,utcOffset:-5,volume:7,introSound:0,confirmSound:0,sound:1,
+const opts = {started:1234,theme:2,brightness:3,zoom:1,sleep:0,cycle:0,altitude:1,clockMode:0,utcOffset:-5,utcMinute:0,volume:7,introSound:0,confirmSound:0,sound:1,
               nightStart:22,nightEnd:7,metric:1,labels:1,alerts:1,trails:1,french:0,watch:'A320',retention:2,category:4,autoZoom:0,
               airFavorites:'YUL',airRecent:'NRT YHU',airMaps:'YUL YHU'};
 const event = {preventDefault(){}};
@@ -46,7 +46,22 @@ for (const paired of [false,true]) {
   fields.keep.checked=!paired; fields.keep.onchange();
   assert.equal(fields.pass.disabled,!paired);
   assert.equal(ids.location.hidden,!paired);
-  assert.equal(fields.utcOffset.children.length,27);
+  assert.equal(fields.clockMode.children.length,3);
+  assert.equal(fields.clockMode.value,0);
+  assert(ids.fixedOffset.hidden && !fields.eastern);
+  assert.equal(fields.utcOffset.children.length,105);
+  assert.equal(fields.utcOffset.value,-300);
+  fields.clockMode.value=2;fields.clockMode.onchange();
+  assert(!ids.fixedOffset.hidden);
+  for(const [i,o] of fields.utcOffset.options.entries()){
+    const m=i*15-720;
+    assert.equal(o.value,m);
+    fields.utcOffset.value=m;
+    const {utcOffset,utcMinute}=context.clockOffset();
+    assert.equal(utcOffset*60+utcMinute,m);
+    assert([0,15,30,45].includes(utcMinute));
+  }
+  fields.utcOffset.value=paired?-210:345;
   assert.equal(fields.metric.options.length,3);
   assert.equal(fields.metric.value,1);
   assert.equal(fields.zoom.options[1].text,'46.3 km');
@@ -119,6 +134,8 @@ for (const paired of [false,true]) {
   assert.equal(req.headers['X-Flight-Tracker'],'1');
   assert.equal(req.headers['X-Setup-Start'],'1234');
   assert(!req.body.has('token'));
+  assert.equal(req.body.get('utcOffset'),paired?'-4':'5');
+  assert.equal(req.body.get('utcMinute'),paired?'30':'45');
   assert.equal(calls.length,0);
 }
-console.log('PASS dashboard controls, volume and sound switches, units, four airport tabs, stars, backup validation and settings submission');
+console.log('PASS dashboard controls, all 105 fixed clock offsets, volume and sound switches, units, four airport tabs, stars, backup validation and settings submission');

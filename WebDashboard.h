@@ -83,7 +83,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visi
 #pages button:disabled{opacity:.45}#pages{gap:.25rem;margin:.4rem 0}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#69e6ce" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8"/><path d="M16 16L26 6"/></svg>
-<h1>Flight Tracker</h1><span>v1.4.0</span></header>
+<h1>Flight Tracker</h1><span>v1.5.0</span></header>
 <p id="lanNote" hidden></p>
 <form id="setup" method="post" action="/save" autocomplete="off">
 <details open id="network">
@@ -129,15 +129,16 @@ button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visi
 <label>Altitude filter<select name="altitude"></select></label>
 <label>Aircraft category<select name="category"></select></label>
 <div id="radar"></div></details>
-<details><summary>Display &amp; sleep</summary>
+<details><summary>Display, clock &amp; sleep</summary>
 <div class="row"><label>Theme<select name="theme"></select></label>
 <label>Brightness<select name="brightness"></select></label></div>
 <div id="display"></div>
 <label>Sleep<select name="sleep"></select></label>
-<label>UTC offset<select name="utcOffset"></select></label>
+<label>Main clock<select name="clockMode" aria-describedby="clockHint"></select></label>
+<label id="fixedOffset" hidden>UTC offset<select name="utcOffset"></select></label>
+<p id="clockHint" aria-live="polite"></p>
 <div class="row"><label>Night starts<select name="nightStart"></select></label>
 <label>Night ends<select name="nightEnd"></select></label></div>
-<p>Automatic Montréal time takes priority over the UTC offset.</p>
 </details>
 <details><summary>Spotting alerts</summary><div id="spotting"></div>
 <label>Watch aircraft type<input id="watch" maxlength="6" pattern="[A-Za-z0-9]{0,6}" name="watch" placeholder="A388" spellcheck="false"></label>
@@ -187,7 +188,33 @@ menu('theme',['Night','Day','Automatic']);
 menu('brightness',['20%','40%','60%','80%','100%']);
 menu('volume',Array.from({length:11},(_,i)=>i?i*10+'%':'0% · Muted'));
 menu('sleep',['Never','After 5 minutes','After 15 minutes','At night']);
-menu('utcOffset',Array.from({length:27},(_,i)=>'UTC'+(i>=12?'+':'')+(i-12)),-12);
+menu('clockMode',cfg.french?['Auto · point suivi','Heure du domicile','Décalage UTC fixe']:
+                            ['Auto · tracking location','Home time','Fixed UTC offset']);
+for(let m=-720;m<=840;m+=15){
+  const two=n=>String(n).padStart(2,'0'),a=Math.abs(m);
+  f.utcOffset.add(new Option('UTC'+(m<0?'-':'+')+two(Math.floor(a/60))+':'+two(a%60),m));
+}
+// A single signed picker avoids ambiguous negative fractions. The board
+// and backups use a floor hour plus positive minutes, e.g. -03:30 = -4 + 30m.
+function clockOffset(){
+  const m=+f.utcOffset.value,utcOffset=Math.floor(m/60);
+  return {utcOffset,utcMinute:m-utcOffset*60};
+}
+function clockHint(){
+  const mode=+f.clockMode.value;
+  $('fixedOffset').hidden=mode!==2;
+  $('clockHint').textContent=(cfg.french?[
+    'L’heure suit l’aéroport ou les coordonnées que vous suivez, y compris les changements d’heure.',
+    'L’heure suit votre domicile enregistré et ses changements d’heure, même si vous suivez un autre aéroport.',
+    'Ce décalage reste fixe quand vous changez d’aéroport ou lors du passage à l’heure d’été.'
+  ]:[
+    'The clock follows the airport or coordinates you track, including daylight saving changes.',
+    'The clock follows your saved Home and its daylight saving changes, even when you track another airport.',
+    'This offset stays the same when you switch airports or daylight saving time changes.'
+  ])[mode];
+}
+f.utcOffset.value=cfg.utcOffset*60+cfg.utcMinute;
+f.clockMode.onchange=clockHint;clockHint();
 for(const field of ['nightStart','nightEnd']) menu(field,Array.from({length:24},(_,i)=>String(i).padStart(2,'0')+':00'));
 check('radar','autoZoom','Automatic zoom');
 check('radar','map','Geographical map');
@@ -195,7 +222,6 @@ check('radar','labels','Flight labels');
 check('radar','trails','Flight trails');
 check('radar','estimate','Estimate motion between reports');
 check('display','french',cfg.french?'Interface en français':'French interface');
-check('display','eastern','Automatic Montréal time');
 check('display','autoDim','Dim automatically at night');
 check('spotting','alerts','Aircraft alerts');
 check('sounds','introSound','Intro sound');
@@ -209,9 +235,9 @@ function setNetwork(){
 }
 f.keep.checked=paired; f.keep.onchange=setNetwork; setNetwork();
 // Only transfer these specific controls. Never serialize the whole form.
-const fields=['metric','theme','brightness','sleep','altitude','zoom','cycle','utcOffset','nightStart','nightEnd','category','retention','volume'];
-const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','eastern','alerts','sound','introSound','confirmSound'];
-const keys=['version','label','lat','lon','watch',...fields,...flags];
+const fields=['metric','theme','brightness','sleep','altitude','zoom','cycle','clockMode','nightStart','nightEnd','category','retention','volume'];
+const flags=['map','autoZoom','labels','trails','estimate','autoDim','french','alerts','sound','introSound','confirmSound'];
+const keys=['version','label','lat','lon','watch','utcOffset','utcMinute',...fields,...flags];
 const say=(en,fr)=>cfg.french?fr:en;
 // The board serves the directory once. Filtering stays entirely on the phone.
 const query=$('airport'), matches=$('matches'), found=$('found'), country=$('country');
@@ -406,6 +432,12 @@ f.lat.oninput=f.lon.oninput=()=>{
 f.label.oninput=()=>{closeSearch();autoCode=''};
 const invalid=say('Invalid tracker settings.','Réglages non valides.');
 function verify(b){
+  // Old backups had a Montréal switch and a whole-hour manual offset.
+  if(typeof b.eastern==='boolean' && !('clockMode' in b) && !('utcMinute' in b)){
+    b.clockMode=b.eastern?0:2;
+    b.utcMinute=0;
+    delete b.eastern;
+  }
   // Backups made before volume controls used only the alerts switch.
   if(!Object.prototype.hasOwnProperty.call(b,'volume') && !Object.prototype.hasOwnProperty.call(b,'introSound')){
     b.volume=+f.volume.value;
@@ -420,12 +452,14 @@ function verify(b){
      typeof b.label!=='string' || !/^[A-Za-z0-9 \-]{0,8}$/.test(b.label) ||
      typeof b.watch!=='string' || !/^[A-Za-z0-9]{0,6}$/.test(b.watch) ||
      !bounded(b.lat,90) || !bounded(b.lon,180) ||
+     !Number.isInteger(b.utcOffset) || b.utcOffset< -12 || b.utcOffset>14 ||
+     ![0,15,30,45].includes(b.utcMinute) || (b.utcOffset===14 && b.utcMinute!==0) ||
      !fields.every(k=>Number.isInteger(b[k]) && Array.from(f[k].options).some(o=>Number(o.value)===b[k])) ||
      !flags.every(k=>typeof b[k]==='boolean')) throw Error(invalid);
 }
 $('export').onclick=()=>{
   try {
-    const b={version:'flight-tracker/1',label:f.label.value,lat:f.lat.valueAsNumber,lon:f.lon.valueAsNumber,watch:f.watch.value.toUpperCase()};
+    const b={version:'flight-tracker/1',label:f.label.value,lat:f.lat.valueAsNumber,lon:f.lon.valueAsNumber,watch:f.watch.value.toUpperCase(),...clockOffset()};
     for(const k of fields) b[k]=Number(f[k].value);
     for(const k of flags) b[k]=f[k].checked;
     verify(b);
@@ -451,6 +485,8 @@ $('restore').onchange=async e=>{
     edited();
     closeSearch(); autoCode=code;
     for(const k of ['label','watch',...fields]) f[k].value=b[k];
+    f.utcOffset.value=b.utcOffset*60+b.utcMinute;
+    clockHint();
     for(const k of ['lat','lon']) f[k].value=b[k].toFixed(6);
     for(const k of flags) f[k].checked=b[k];
     rangeLabels();
@@ -498,6 +534,7 @@ async function sendSettings(finish){
   try{
     if(cfg.lan)f.keep.checked=true;
     const body=new URLSearchParams(finish?undefined:new FormData(setup));
+    if(!finish)for(const [name,value] of Object.entries(clockOffset()))body.set(name,value);
     const headers={'X-Flight-Tracker':'1','X-Setup-Start':String(cfg.started)};
     setup.inert=true;
     const res=await fetch(finish?'/done':'/save',{method:'POST',headers,body,signal:controller.signal});
@@ -556,9 +593,8 @@ if(cfg.french){
     'Altitude filter':'Filtre d’altitude','All aircraft':'Tous les appareils',
     'Aircraft category':'Catégorie','General aviation':'Aviation générale','Cargo':'Fret','Helicopters':'Hélicoptères','Other':'Autres',
     'Automatic zoom':'Zoom automatique','Geographical map':'Carte géographique','Flight labels':'Étiquettes des vols','Flight trails':'Traces',
-    'Estimate motion between reports':'Estimer le mouvement entre les relevés','Display & sleep':'Écran et veille','Theme':'Thème','Brightness':'Luminosité',
-    'Night':'Nuit','Day':'Jour','Automatic':'Automatique','Automatic Montréal time':'Heure de Montréal automatique',
-    'Automatic Montréal time takes priority over the UTC offset.':'L’heure de Montréal automatique a priorité sur le décalage UTC.',
+    'Estimate motion between reports':'Estimer le mouvement entre les relevés','Display, clock & sleep':'Écran, horloge et veille','Theme':'Thème','Brightness':'Luminosité',
+    'Night':'Nuit','Day':'Jour','Automatic':'Automatique','Main clock':'Horloge principale',
     'Units':'Unités','Dim automatically at night':'Réduire la luminosité la nuit','Sleep':'Mise en veille',
     'Never':'Jamais','After 5 minutes':'Après 5 minutes','After 15 minutes':'Après 15 minutes','At night':'La nuit',
     'UTC offset':'Décalage UTC','Night starts':'Début de nuit','Night ends':'Fin de nuit','Spotting alerts':'Alertes',

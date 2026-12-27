@@ -10,7 +10,7 @@ const fs=require('node:fs');
   const live=require('node:zlib').gunzipSync(Buffer.from(packed.match(/\d+/g).map(Number))).toString('utf8');
   assert.equal(live,header.split('R"VIEW(')[1].split(')VIEW"')[0].replace(/\r\n/g,'\n'));
   const local='http://flight-tracker.local/',ip='http://192.168.1.42/';
-  const opts={theme:0,brightness:3,sleep:0,altitude:0,zoom:1,cycle:0,metric:0,labels:1,trails:1,estimate:1,alerts:1,sound:0,volume:5,introSound:1,confirmSound:1,autoDim:1,utcOffset:-5,nightStart:22,nightEnd:7,map:0,category:0,retention:1,watch:'',autoZoom:0,french:0,eastern:1};
+  const opts={theme:0,brightness:3,sleep:0,altitude:0,zoom:1,cycle:0,metric:0,labels:1,trails:1,estimate:1,alerts:1,sound:0,volume:5,introSound:1,confirmSound:1,autoDim:1,utcOffset:-5,utcMinute:0,nightStart:22,nightEnd:7,map:0,category:0,retention:1,watch:'',autoZoom:0,french:0,clockMode:0};
   Object.assign(opts,{airFavorites:'AMS NRT',airRecent:'NRT JFK YYZ AMS',airMaps:'AMS YYZ YQB JFK YVR YUL YHU'});
   const defaults={paired:'true',keep:'Keep saved Wi-Fi',lat:'45.470600',lon:'-73.740800'};
   const started=123456;
@@ -196,6 +196,12 @@ const fs=require('node:fs');
           if(lan)assert.equal(req.url(),local+'save');
           saved=new URLSearchParams(req.postData());
           assert(!saved.has('token'));
+          assert(!saved.has('eastern'));
+          for(const key of ['clockMode','utcOffset','utcMinute'])assert.equal(saved.getAll(key).length,1);
+          assert.match(saved.get('clockMode'),/^[012]$/);
+          assert.match(saved.get('utcMinute'),/^(0|15|30|45)$/);
+          const offset=Number(saved.get('utcOffset'))*60+Number(saved.get('utcMinute'));
+          assert(offset>=-720 && offset<=840);
           if(!lan)return r.fulfill({body:'Saved settings.'});
           ++saves;
           assert(saved.has('keep')&&!saved.has('ssid')&&!saved.has('pass'));
@@ -332,6 +338,22 @@ const fs=require('node:fs');
       await page.locator('[name=map]').check();
       await page.locator('[name=category]').selectOption('4');
       await page.locator('[name=autoZoom]').check();
+      const display=page.locator('details:has(#display)'),clock=field('clockMode'),utc=field('utcOffset');
+      await display.locator('summary').tap();
+      assert.equal(await clock.inputValue(),'0');
+      assert.match(await page.locator('#clockHint').innerText(),/airport .*daylight saving/);
+      assert(await utc.isHidden());
+      await clock.selectOption('1');
+      assert.match(await page.locator('#clockHint').innerText(),/saved Home/);
+      assert(await utc.isHidden());
+      await clock.selectOption('2');
+      assert(await utc.isVisible());
+      assert.equal(await utc.locator('option').count(),105);
+      for(const [value,text] of [[-720,'UTC-12:00'],[-15,'UTC-00:15'],[0,'UTC+00:00'],[345,'UTC+05:45'],[840,'UTC+14:00'],[-210,'UTC-03:30']]){
+        await utc.selectOption(String(value));
+        assert.equal(await utc.locator('option:checked').textContent(),text);
+      }
+      await display.locator('summary').tap();
       await page.locator('summary').nth(4).tap();
       await page.locator('[name=retention]').selectOption('2');
       await page.locator('[name=watch]').fill('a388');
@@ -358,6 +380,10 @@ const fs=require('node:fs');
       const raw=fs.readFileSync(await file.path(),'utf8');
       assert(!/test-only|token|ssid|pass|airFavorites|airRecent|airMaps|NRT/i.test(raw));
       const backup=JSON.parse(raw);
+      assert.equal(backup.clockMode,2);
+      assert.equal(backup.utcOffset,-4);
+      assert.equal(backup.utcMinute,30);
+      assert(!('eastern' in backup));
       assert.equal(backup.metric,2);
       assert.equal(backup.volume,8);
       assert.equal(backup.introSound,false);
@@ -371,12 +397,23 @@ const fs=require('node:fs');
       const restore=async doc=>page.locator('#restore').setInputFiles({name:'file.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
       for(const broken of [{...backup,metric:3},{...backup,metric:null},{...backup,metric:'2'},{...backup,category:42},{...backup,autoZoom:1},{...backup,token:'bogus'},{...backup,lat:91},{...backup,watch:'<html>'},
                            {...backup,volume:11},{...backup,volume:-1},{...backup,volume:1.5},{...backup,volume:'7'},
+                           {...backup,clockMode:-1},{...backup,clockMode:3},{...backup,clockMode:'2'},{...backup,eastern:true},
+                           {...backup,utcOffset:-13},{...backup,utcOffset:14},{...backup,utcOffset:5.5},
+                           {...backup,utcMinute:undefined},{...backup,utcMinute:1},{...backup,utcMinute:'30'},
                            {...backup,volume:undefined},{...backup,introSound:undefined},{...backup,introSound:1},
                            {...backup,confirmSound:1},{...backup,confirmSound:null}]){
         await page.locator('#result').evaluate(el=>el.value='');
         await restore(broken);
         await page.waitForFunction(()=>document.querySelector('#result').value.includes('Invalid'));
         assert.equal(await page.locator('[name=label]').inputValue(),'YUL');
+      }
+      for(const eastern of [false,true]){
+        await page.locator('#result').evaluate(el=>el.value='');
+        await restore({...backup,clockMode:undefined,utcMinute:undefined,eastern});
+        await page.waitForFunction(()=>document.getElementById('result').value.includes('Review'));
+        assert.equal(await clock.inputValue(),eastern?'0':'2');
+        assert.equal(await utc.inputValue(),'-240');
+        assert.equal(await page.locator('#fixedOffset').evaluate(el=>el.hidden),eastern);
       }
       for(const [label,expected] of [['JFK',''],['KJFK',''],['LOFT','LOFT'],['MY HOME','MY HOME']]){
         await page.locator('#result').evaluate(el=>el.value='');
@@ -417,6 +454,9 @@ const fs=require('node:fs');
       assert(await page.locator('#setup .go').isDisabled());
       assert(await page.locator('#done').isHidden());
       assert.equal(saved.get('metric'),'2');
+      assert.equal(saved.get('clockMode'),'2');
+      assert.equal(saved.get('utcOffset'),'-4');
+      assert.equal(saved.get('utcMinute'),'30');
       assert.equal(saved.get('volume'),'8');
       assert(!saved.has('introSound') && !saved.has('confirmSound') && saved.has('sound'));
       assert.equal(saved.get('zoom'),'2');assert.equal(saved.get('label'),'JFK');assert.equal(saved.has('map'),true);
@@ -432,6 +472,15 @@ const fs=require('node:fs');
       await page.reload();
       await language(true);
       assert.equal(await page.locator('#location summary').textContent(),'Point de suivi');
+      await display.locator('summary').tap();
+      assert.equal(await page.getByLabel('Horloge principale').inputValue(),'0');
+      assert.match(await page.locator('#clockHint').innerText(),/changements d’heure/);
+      await clock.selectOption('1');
+      assert.match(await page.locator('#clockHint').innerText(),/domicile/);
+      await clock.selectOption('2');
+      assert.equal(await page.getByLabel(/^Décalage UTC/).inputValue(),'-300');
+      await clock.selectOption('0');
+      await display.locator('summary').tap();
       assert.match(await page.locator('#homeHint').textContent(),/devient votre base/);
       assert.equal(await page.locator('#audio summary').textContent(),'Son');
       await page.locator('#audio summary').tap();
@@ -511,6 +560,12 @@ const fs=require('node:fs');
         assert(await save.isVisible());
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         if(w===412&&!french)await page.screenshot({path:'out/phone-lan.png'});
+        await display.locator('summary').tap();
+        if(w===412&&!french){
+          await display.evaluate(el=>el.scrollIntoView());
+          await page.screenshot({path:'out/phone-clock.png'});
+        }
+        await display.locator('summary').tap();
         await field('lon').fill('-71.123');
         assert.equal(await field('label').inputValue(),'');
         await page.locator('details:has(#restore) summary').tap();
@@ -518,6 +573,13 @@ const fs=require('node:fs');
         await page.locator('#result').filter({hasText:french?'Vérifiez':'Review'}).waitFor();
         assert.doesNotMatch(await page.locator('#result').textContent(),/restart|redémarr/i);
         assert.equal(await field('label').inputValue(),'JFK');
+        assert.equal(await clock.inputValue(),'2');
+        assert.equal(await utc.inputValue(),'-210');
+        await display.locator('summary').tap();
+        await utc.selectOption('345');
+        await clock.selectOption(french?'0':'1');
+        assert(await utc.isHidden());
+        await display.locator('summary').tap();
         await field('lat').fill('50.1');
         assert.equal(await field('label').inputValue(),'');
         await input.fill('cyqb');
@@ -546,6 +608,9 @@ const fs=require('node:fs');
         assert(await field('airFavorites').isDisabled());
         assert(await page.locator('#airChange').isHidden());
         assert.equal(saved.has('french'),french);
+        assert.equal(saved.get('clockMode'),french?'0':'1');
+        assert.equal(saved.get('utcOffset'),'5');
+        assert.equal(saved.get('utcMinute'),'45');
         assert.equal(saved.get('label'),'YQB');
         assert.equal(saved.get('metric'),'2');
         assert.equal(saved.get('volume'),'8');

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "ClockSync.h"
 
 namespace tracker {
 
@@ -53,8 +54,9 @@ class Connection {
   bool hasFeed() const { return snapshot; }
   uint32_t retryMs() const { return retry; }
 
-  Step tick(uint32_t now, bool wifi, bool utc, bool busy) {
+  Step tick(uint32_t now, bool wifi, bool utc, bool busy,ClockSync& clock) {
     Step s;
+    s.sync=clock.poll(now,wifi);
     if (snapshot) {
       s.age = (now - lastFeed) / 1000;
       if (s.age >= 90) {
@@ -84,18 +86,12 @@ class Connection {
       joined = true;
       firstJoin = false;
       attempts = 0;
-      lastSync = now;
-      s.sync = true;
       // Wait for the next successful report before displaying LIVE again.
       awaiting = true;
     }
     if (!utc) {
       awaiting = true;
-      s.status = now - lastSync >= 30000 ? "NTP unavailable" : "Syncing clock";
-      if (now - lastSync >= 120000) {
-        lastSync = now;
-        s.sync = true;
-      }
+      s.status = clock.state==ClockSync::State::Retry ? "NTP unavailable" : "Syncing clock";
       return s;
     }
 
@@ -111,7 +107,7 @@ class Connection {
 
  private:
   const char* problem = nullptr;
-  uint32_t lastFeed = 0, lastAttempt = 0, retry = 0, lastJoin = 0, lastSync = 0;
+  uint32_t lastFeed = 0, lastAttempt = 0, retry = 0, lastJoin = 0;
   bool joined = false, firstJoin = true, snapshot = false, awaiting = true;
   uint8_t attempts = 0;
 };

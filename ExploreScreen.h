@@ -192,7 +192,7 @@ void exhibitPage(const View& v) {
       }
       auto when=[&](int x,const char* label,uint32_t at) {
         if (!at) return;
-        int minutes=(at/60+1440+60*v.localOffset(at))%1440;
+        int minutes=v.localMinutes(at);
         snprintf(s,sizeof s,"%s  %02d:%02d",label,minutes/60,minutes%60);
         fit(x,210,225,body,s,ink);
       };

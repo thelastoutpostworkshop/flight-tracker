@@ -228,8 +228,21 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.options.altitude==1 && v.selected==selected && v.origin.lat==origin.lat && v.origin.lon==origin.lon);
   expect(tap(240,197)==Action::Save && v.options.meters());
   tap(440,21);
-  tap(400,71);
-  expect(v.options.utcOffset==-4);
+  expect(v.tab==3 && v.page==Page::Settings);
+  expect(tap(402,193)==Action::None && !v.sync.manualQueued); // demo
+  expect(tap(71,195)==Action::Repaint && v.page==Page::TimeZone);
+  expect(tap(182,130)==Action::Save && v.options.clockMode==HomeTime);
+  expect(tap(182,192)==Action::Save && v.options.clockMode==FixedTime);
+  expect(tap(420,249)==Action::Save && v.options.utcOffset==-4);
+  tap(278,248); tap(278,248);
+  expect(v.options.fixedMinutes()==-210);
+  tap(155,248); tap(155,248);
+  expect(tap(42,16)==Action::Repaint && v.page==Page::Settings);
+  expect(tap(240,194)==Action::Repaint && v.page==Page::NightHours);
+  const auto night=v.options.nightStart;
+  tap(452,79); expect(v.options.nightStart==(night+1)%24);
+  tap(207,79); expect(v.options.nightStart==night);
+  tap(245,245); expect(v.page==Page::Settings && v.tab==3);
   // Back follows the direct More > About > Volume path in reverse.
   expect(tap(360,248)==Action::Repaint && v.page==Page::About);
   expect(tap(231,247)==Action::Repaint && v.page==Page::Sound);
@@ -258,7 +271,9 @@ void TouchTest::run(uint16_t* frame) {
   expect(v.advance(v.introStart+View::introMs) && v.page==Page::About);
   expect(tap(60,246)==Action::Repaint && v.page==Page::Extras);
   expect(tap(89,22)==Action::Save && v.options.french);
-  expect(tap(340,23)==Action::Save && v.options.eastern);
+  expect(tap(340,23)==Action::Repaint && v.page==Page::TimeZone);
+  expect(tap(241,66)==Action::Save && v.options.clockMode==TrackTime);
+  expect(tap(67,21)==Action::Repaint && v.page==Page::Extras);
   expect(tap(72,111)==Action::Repaint && v.page==Page::Retention);
   expect(tap(350,183)==Action::Save && v.options.retention==3);
   tap(72,111);
@@ -345,11 +360,23 @@ void TouchTest::run(uint16_t* frame) {
   }
   // A left tap followed by a right tap must round-trip every setting.
   v.page=Page::Settings;
-  v.options.eastern=false;
+  v.options.clockMode=FixedTime;
   v.options.sound=false;
   for (int col=0;col<4;++col) {
     tap(60+120*col,10);
     expect(v.tab==col);
+    if (col==3) {
+      expect(tap(237,64)==Action::None);
+      expect(tap(242,195)==Action::Repaint && v.page==Page::NightHours);
+      for (int y:{73,122,200}) {
+        Options before=v.options;
+        expect(tap(237,y)==Action::Save && tap(452,y)==Action::Save);
+        expect(!memcmp(&before,&v.options,sizeof before));
+      }
+      tap(30,22);
+      expect(v.page==Page::Settings && v.tab==3);
+      continue;
+    }
     for (int row=0;row<4;++row) {
       Options before=v.options;
       int y=64+row*45;
@@ -646,6 +673,37 @@ void TouchTest::run(uint16_t* frame) {
   tap(454,251); expect(v.runwayStart==3);
   tap(454,251); expect(v.runwayStart==3);
   tap(36,251); expect(!v.runwayStart);
+  v.page=Page::Settings;
+  v.tab=3;
+  v.demo=false;
+  v.utc=1768435200;
+  v.clockReady=true;
+  v.options.clockMode=TrackTime;
+  expect(v.sync.poll(v.now,true));
+  expect(tap(368,199)==Action::None);
+  expect(v.sync.confirm(v.now,v.utc) && v.sync.nextUtc()==v.utc+10800);
+  expect(tap(380,192)==Action::Repaint && v.sync.manualQueued);
+  expect(v.sync.poll(v.now,true) && !v.sync.manualQueued);
+  expect(tap(346,205)==Action::None);
+  v.now+=2000; v.utc+=2;
+  expect(v.sync.confirm(v.now,v.utc) && !v.sync.canRequest(v.now));
+  v.now+=30000; v.utc+=30;
+  expect(!v.sync.poll(v.now,false) && tap(350,201)==Action::None);
+  expect(v.sync.lastUtc==v.utc-30 && !v.sync.nextUtc());
+  expect(v.sync.poll(v.now,true));
+  v.now+=30001;
+  expect(!v.sync.poll(v.now,true) && v.sync.state==ClockSync::State::Retry);
+  expect(tap(375,191)==Action::Repaint && v.sync.manualQueued);
+  auto ktm=airports::get(airports::byCode("KTM"));
+  v.setStation({ktm.lat,ktm.lon},ktm.code());
+  expect(v.offsetMinutes(v.utc)==345 && v.localMinutes(v.utc)==345);
+  v.page=Page::Settings;
+  tap(12,194);
+  expect(v.page==Page::TimeZone && tap(200,136)==Action::Save && v.offsetMinutes(v.utc)==-300);
+  tap(200,189); tap(367,247);
+  expect(v.options.clockMode==FixedTime && v.offsetMinutes(v.utc)==-240);
+  tap(186,88); tap(37,12);
+  expect(v.options.clockMode==TrackTime && v.localMinutes(v.utc)==345);
   v.replay=nullptr;
   r.~Replay();
   free(storage);

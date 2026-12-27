@@ -18,10 +18,30 @@ void testWeb() {
   memcpy(raw,&o,sizeof raw);
   Options restored;
   assert(restored.volume==5 && restored.introSound);
-  assert(decodeOptions(restored,raw,legacySize) && restored.eastern);
+  assert(decodeOptions(restored,raw,legacySize) && restored.clockMode==TrackTime);
   raw[13]=1;
-  assert(decodeOptions(restored,raw,legacySize) && !restored.eastern && restored.utcOffset==1);
+  assert(decodeOptions(restored,raw,legacySize) && restored.clockMode==FixedTime && restored.utcOffset==1);
   assert(!decodeOptions(restored,raw,legacySize-1));
+  for (size_t version:{v2Size,v3Size,v4Size}) {
+    memcpy(raw,&o,sizeof raw);
+    raw[offsetof(Options,clockMode)]=1;
+    assert(decodeOptions(restored,raw,version) && restored.clockMode==TrackTime && !restored.utcMinute);
+    raw[offsetof(Options,clockMode)]=0;
+    assert(decodeOptions(restored,raw,version) && restored.clockMode==FixedTime);
+    raw[offsetof(Options,clockMode)]=2;
+    assert(!decodeOptions(restored,raw,version));
+  }
+  memcpy(raw,&o,sizeof raw);
+  raw[offsetof(Options,clockMode)]=3;
+  assert(!decodeOptions(restored,raw,sizeof raw));
+  raw[offsetof(Options,clockMode)]=FixedTime;
+  raw[offsetof(Options,utcMinute)]=10;
+  assert(!decodeOptions(restored,raw,sizeof raw));
+  raw[offsetof(Options,utcMinute)]=45;
+  assert(decodeOptions(restored,raw,sizeof raw) && restored.fixedMinutes()==-255);
+  raw[offsetof(Options,utcOffset)]=14;
+  assert(!decodeOptions(restored,raw,sizeof raw));
+  memcpy(raw,&o,sizeof raw);
   raw[9]=2;
   assert(!decodeOptions(restored,raw,legacySize));
   memcpy(raw,&o,sizeof raw);

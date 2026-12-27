@@ -10,20 +10,25 @@ namespace tracker::web {
 constexpr size_t legacySize = 17;
 constexpr size_t v2Size = 29;
 constexpr size_t v3Size = 31;
+constexpr size_t v4Size = 32;
 inline bool decodeOptions(Options& dest, const uint8_t* raw, size_t n, bool savedIntro=true) {
   static_assert(offsetof(Options,category)==legacySize);
   static_assert(offsetof(Options,volume)==v2Size && offsetof(Options,confirmSound)==v3Size &&
-                sizeof(Options)==32);
-  if (n!=legacySize && n!=v2Size && n!=v3Size && n!=sizeof(Options)) return false;
+                offsetof(Options,clockMode)==21 && offsetof(Options,utcMinute)==v4Size && sizeof(Options)==33);
+  if (!raw || (n!=legacySize && n!=v2Size && n!=v3Size && n!=v4Size && n!=sizeof(Options))) return false;
   if (n==legacySize && raw[6]>1) return false;
   constexpr size_t flags[] = {7,8,9,10,11,12,16,offsetof(Options,autoZoom),
-                              offsetof(Options,french),offsetof(Options,eastern),offsetof(Options,introSound),
+                              offsetof(Options,french),offsetof(Options,introSound),
                               offsetof(Options,confirmSound)};
   for (auto offset:flags) if (offset<n && raw[offset]>1) return false;
   Options candidate;
   candidate.introSound=savedIntro;
   memcpy(&candidate,raw,n);
-  if (n==legacySize) candidate.eastern=candidate.utcOffset==-5;
+  if (n<sizeof(Options)) {
+    if (candidate.clockMode>1) return false;
+    bool automatic=n==legacySize ? candidate.utcOffset==-5 : candidate.clockMode!=0;
+    candidate.clockMode=automatic?TrackTime:FixedTime;
+  }
   if (!validOptions(candidate)) return false;
   dest=candidate;
   return true;

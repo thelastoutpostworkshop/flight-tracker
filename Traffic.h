@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include "Options.h"
+#include "ClockSync.h"
 #include "Weather.h"
 #include "Routes.h"
 #include "AirportLists.h"
@@ -43,7 +44,7 @@ struct Traffic {
 struct Book;
 struct Replay;
 struct Photo;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Sound, Photo, Explore, Timeline, Replay, Board, AirportInfo, Album, Exhibit, Awards, Intro };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Sound, Photo, Explore, Timeline, Replay, Board, AirportInfo, Album, Exhibit, Awards, TimeZone, NightHours, Intro };
 enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi, Confirm, AirportFavorite };
 
 enum class AirportTab { Favorites, Recent, Maps, World };
@@ -145,8 +146,19 @@ struct View {
   void nextZoom();
   void camera(int& x,int& y) const;
   void motion(int i,float& east,float& north,float& angle) const;
-  int localOffset(uint32_t when) const;
-  int offset() const { return localOffset(utc); }
+  ClockSync sync{};
+  Page zoneFrom=Page::Settings;
+  struct Zone {
+    Center point{};
+    char label[9]{};
+    int id=-1;
+    bool estimated=false,valid=false;
+  };
+  mutable Zone zones[2]{};
+  const Zone& zone(bool atHome) const;
+  int offsetMinutes(uint32_t when,bool journal=false) const;
+  int localMinutes(uint32_t when) const;
+  Action clockTap(int x,int y);
   int statsTab=0, collectionStart=0;
   bool storage=false, shortLog=false;
   const char* liveIP="";

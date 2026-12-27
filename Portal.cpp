@@ -18,7 +18,7 @@ namespace tracker {
 namespace {
 constexpr char storage[] = "flight-tracker";
 constexpr char key[] = "settings-v1";
-constexpr char optionsKey[] = "options-v4";
+constexpr char optionsKey[] = "options-v5";
 constexpr char listsKey[] = "airport-lists";
 constexpr char allowed[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
 
@@ -79,7 +79,8 @@ bool loadOptions(Options& o) {
   const char* name=optionsKey;
   size_t n=sizeof o;
   if (!prefs.isKey(optionsKey)) {
-    if (prefs.isKey("options-v3")) { name="options-v3"; n=web::v3Size; }
+    if (prefs.isKey("options-v4")) { name="options-v4"; n=web::v4Size; }
+    else if (prefs.isKey("options-v3")) { name="options-v3"; n=web::v3Size; }
     else {
       if (prefs.isKey("intro-sound")) o.introSound=prefs.getBool("intro-sound",true);
       if (prefs.isKey("options-v2")) { name="options-v2"; n=web::v2Size; }
@@ -162,10 +163,10 @@ void show() {
   snprintf(config,sizeof config,
            "{lan:%u,theme:%u,brightness:%u,sleep:%u,altitude:%u,zoom:%u,cycle:%u,metric:%u,labels:%u,"
            "trails:%u,estimate:%u,alerts:%u,sound:%u,autoDim:%u,utcOffset:%d,nightStart:%u,nightEnd:%u,map:%u,"
-           "autoZoom:%u,french:%u,eastern:%u,category:%u,retention:%u,volume:%u,introSound:%u,confirmSound:%u,watch:'%s',",
+           "autoZoom:%u,french:%u,clockMode:%u,utcMinute:%u,category:%u,retention:%u,volume:%u,introSound:%u,confirmSound:%u,watch:'%s',",
            lan,o.theme,o.brightness,o.sleep,o.altitude,o.zoom,o.cycle,o.metric,o.labels,o.trails,o.estimate,
            o.alerts,o.sound,o.autoDim,o.utcOffset,o.nightStart,o.nightEnd,o.map,
-           o.autoZoom,o.french,o.eastern,o.category,o.retention,o.volume,o.introSound,o.confirmSound,o.watch);
+           o.autoZoom,o.french,o.clockMode,o.utcMinute,o.category,o.retention,o.volume,o.introSound,o.confirmSound,o.watch);
   String html(form);
   html.replace("@lang",o.french?"fr-CA":"en");
   html.replace("@paired",prior.ssid[0] ? "true" : "false");
@@ -212,11 +213,11 @@ bool copyField(char (&dest)[N], const String& value) {
 }
 
 template<class T>
-bool readNumber(const char* name, T& field) {
+bool readNumber(const char* name, T& field,int maximum=23) {
   const String value = server.arg(name);
   if (!value.length() || value.length()>3) return false;
   const long n = value.toInt();
-  if (value!=String(n) || n < -12 || n > 23) return false;
+  if (value!=String(n) || n < -12 || n > maximum) return false;
   field = T(n);
   return true;
 }
@@ -233,7 +234,6 @@ bool readOptions(Options& o) {
   o.map = server.hasArg("map");
   o.autoZoom = server.hasArg("autoZoom");
   o.french = server.hasArg("french");
-  o.eastern = server.hasArg("eastern");
   auto watch = server.arg("watch");
   watch.trim();
   watch.toUpperCase();
@@ -243,6 +243,7 @@ bool readOptions(Options& o) {
          readNumber("theme",o.theme) && readNumber("brightness",o.brightness) &&
          readNumber("sleep",o.sleep) && readNumber("altitude",o.altitude) &&
          readNumber("zoom",o.zoom) && readNumber("cycle",o.cycle) &&
+         readNumber("clockMode",o.clockMode,2) && readNumber("utcMinute",o.utcMinute,45) &&
          readNumber("utcOffset",o.utcOffset) && readNumber("nightStart",o.nightStart) &&
          readNumber("nightEnd",o.nightEnd) && validOptions(o);
 }

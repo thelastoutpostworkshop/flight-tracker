@@ -1,3 +1,5 @@
+#include "GeoClock.h"
+#include <ctime>
 #include "Movements.h"
 #include "Airfield.h"
 #include "Replay.h"
@@ -817,7 +819,7 @@ void logPage(const View& v) {
     text(140,y+23,caption,a.type,dim);
     fit(202,y+23,126,caption,a.registration[0]?a.registration:a.hex,ink);
     if (sight->seenAt) {
-      int mins=(sight->seenAt/60+1440+v.localOffset(sight->seenAt)*60)%1440;
+      int mins=v.localMinutes(sight->seenAt);
       snprintf(s,sizeof s,"%02d:%02d",mins/60,mins%60);
     } else snprintf(s,sizeof s,tr("%us ago","Il y a %us"),unsigned((v.now-sight->timeMs)/1000));
     text(361,y+23,body,s,dim);
@@ -910,7 +912,7 @@ void extrasPage(const View& v) {
   const auto& o=v.options;
   const char* retention[]={"Session",tr("1 day","1 jour"),tr("7 days","7 jours"),tr("30 days","30 jours")};
   const char* labels[]={tr("Language","Langue"),tr("Time zone","Fuseau"),tr("Keep sightings","Conservation"),tr("Type alert","Alerte par type"),tr("Ambient","Veille"),tr("Slideshow","Diaporama")};
-  const char* values[]={o.french?"Français":"English",o.eastern?"Montréal (auto)":tr("Fixed UTC","UTC fixe"),
+  const char* values[]={o.french?"Français":"English",o.clockMode==TrackTime?tr("Auto","Auto"):o.clockMode==HomeTime?tr("Home","Domicile"):tr("Fixed UTC","UTC fixe"),
      retention[o.retention],*o.watch?o.watch:tr("Off","Non"),tr("Clock & closest","Heure et proximité"),tr("Cycle aircraft","Défilement")};
   for (int i=0;i<6;++i) {
     int x=240*(i%2)+119,y=75*(i/2);
@@ -924,7 +926,7 @@ void extrasPage(const View& v) {
 
 void ambientPage(const View& v) {
   char buf[64]="--:--";
-  if (v.clockReady) snprintf(buf,sizeof buf,"%02d:%02d",v.hour(),int(v.utc/60%60));
+  if (v.clockReady) snprintf(buf,sizeof buf,"%02d:%02d",v.hour(),v.localMinutes(v.utc)%60);
   status(v,14);
   fit(385,23,84,body,v.label,blue);
   bool slides=v.page==Page::Slides;
@@ -1203,39 +1205,37 @@ void confirmAirport(const View& v) {
 #include "AirportInfoScreen.h"
 #include "ExploreScreen.h"
 #include "ReplayScreen.h"
+#include "ClockScreen.h"
 
 void settingsPage(const View& v) {
-  const char* tabs[]={tr("Display","Écran"),"Radar",tr("Spotting","Alertes"),tr("Clock","Heure")};
+  const char* tabs[]={tr("Display","Écran"),"Radar",tr("Spotting","Alertes"),tr("Clock & sync","Heure & sync")};
   const char* labels[]={tr("Theme","Thème"),tr("Brightness","Luminosité"),tr("Night dimming","Atténuation de nuit"),tr("Sleep","Extinction"),tr("Flight labels","Étiquettes"),tr("Trails","Traces"),
-    tr("Estimate motion","Mouvement estimé"),tr("Auto select","Sélection auto"),tr("Visual alerts","Alertes visuelles"),tr("Speaker","Son"),tr("Altitude filter","Filtre altitude"),tr("Units","Unités"),
-    tr("UTC offset","Décalage UTC"),tr("Night starts","Début de la nuit"),tr("Night ends","Fin de la nuit"),tr("Local time","Heure locale")};
+    tr("Estimate motion","Mouvement estimé"),tr("Auto select","Sélection auto"),tr("Visual alerts","Alertes visuelles"),tr("Speaker","Son"),tr("Altitude filter","Filtre altitude"),tr("Units","Unités")};
   const char* themes[]={tr("Night","Nuit"),tr("Day","Jour"),tr("Automatic","Auto")};
   const char* sleeps[]={tr("Never","Jamais"),tr("After 5 min","Après 5 min"),tr("After 15 min","Après 15 min"),tr("At night","La nuit")};
   const char* bands[]={tr("All aircraft","Tous les avions"),tr("Below 10k ft","Sous 10k ft"),"10k - 25k ft",tr("Above 25k ft","Plus de 25k ft")};
   const char* meters[]={tr("All aircraft","Tous les avions"),tr("Below 3048 m","Sous 3048 m"),"3048 - 7620 m",tr("Above 7620 m","Plus de 7620 m")};
   const auto& o=v.options;
   auto yes=[](bool b) { return b?tr("On","Oui"):tr("Off","Non"); };
-  char bright[10],timer[16],zone[16],start[10],end[10],time[16],volume[8];
+  char bright[10],timer[16],volume[8];
   snprintf(bright,sizeof bright,"%d%%",20*(o.brightness+1));
   snprintf(volume,sizeof volume,"%d%%",10*o.volume);
   snprintf(timer,sizeof timer,tr("%d seconds","%d secondes"),10*o.cycle);
-  snprintf(zone,sizeof zone,o.eastern?"Auto UTC%+d":"UTC%+d",v.offset());
-  snprintf(start,sizeof start,"%02d:00",o.nightStart);
-  snprintf(end,sizeof end,"%02d:00",o.nightEnd);
-  snprintf(time,sizeof time,"%02d:%02d",v.hour(),int(v.utc/60%60));
   const char* values[]={themes[o.theme],bright,yes(o.autoDim),sleeps[o.sleep],yes(o.labels),
     yes(o.trails),yes(o.estimate),o.cycle?timer:tr("Off","Non"),yes(o.alerts),volume,
-    o.meters()?meters[o.altitude]:bands[o.altitude],o.meters()?tr("Metric","Métrique"):o.imperial()?tr("Imperial","Impérial"):"Aviation",zone,start,end,v.clockReady?time:tr("Not synced","Non réglée")};
+    o.meters()?meters[o.altitude]:bands[o.altitude],o.meters()?tr("Metric","Métrique"):o.imperial()?tr("Imperial","Impérial"):"Aviation"};
   for (int i=0;i<4;++i) {
     button(120*i,0,119,42,tabs[i],v.tab==i?aqua:dim);
     if (i==v.tab) box(120*i,40,119,3,aqua);
+    if (v.tab==3) continue;
     int k=v.tab*4+i, y=43+(182*i+3)/4;
     box(0,y,480,44,panel);
     text(15,y+27,body,labels[k],ink);
     center(344,y+27,body,values[k],aqua);
-    if (k!=9 && k!=15) arrow(241,y+22,-1,dim);
-    if (k!=15) arrow(450,y+22,1,dim);
+    if (k!=9) arrow(241,y+22,-1,dim);
+    arrow(450,y+22,1,dim);
   }
+  if (v.tab==3) clockPanel(v);
   const char* nav[]={"< Radar",tr("Airports","Aéroports"),tr("Extras","Options"),
                      tr("Live","Direct"),tr("About","À propos"),"Wi-Fi"};
   const Color colors[]={ink,aqua,aqua,v.liveLeft?gold:aqua,blue,aqua};
@@ -1277,6 +1277,8 @@ void draw(uint16_t* pixels,const View& v) {
     case Page::Exhibit: exhibitPage(v); break;
     case Page::Awards: awardsPage(v); break;
     case Page::Log: logPage(v); navigation(v); break;
+    case Page::TimeZone: zonePage(v); break;
+    case Page::NightHours: nightPage(v); break;
     case Page::Settings: settingsPage(v); break;
     case Page::Stats: statsPage(v); navigation(v); break;
     case Page::Extras: extrasPage(v); break;

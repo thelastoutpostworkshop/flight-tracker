@@ -14,10 +14,11 @@ bool says(Connection::Step step, const char* status) {
 
 void testRadio() {
   Connection c;
+  tracker::ClockSync clock;
   constexpr uint32_t start = UINT32_MAX - 45000;
   c.joining(start);
   auto tick = [&](uint32_t ms, bool busy=false) {
-    return c.tick(start+ms,false,true,busy);
+    return c.tick(start+ms,false,true,busy,clock);
   };
   assert(says(tick(14999),"Joining Wi-Fi"));
   assert(says(tick(15000),"Wi-Fi offline"));
@@ -29,16 +30,17 @@ void testRadio() {
   assert(!tick(90001,true).rejoin);
   auto step=tick(90002);
   assert(step.rejoin && !step.reconnect && !step.ready && !step.fetch);
-  step=c.tick(start+90003,true,false,false);
+  step=c.tick(start+90003,true,false,false,clock);
   assert(step.sync && !step.ready && !step.fetch && says(step,"Syncing clock"));
-  step=c.tick(start+120003,true,false,false);
+  step=c.tick(start+120003,true,false,false,clock);
   assert(!step.sync && !step.fetch && says(step,"NTP unavailable"));
-  step=c.tick(start+210003,true,false,false);
+  step=c.tick(start+210003,true,false,false,clock);
   assert(step.sync && !step.ready && !step.fetch);
-  step=c.tick(start+210004,true,true,false);
+  assert(clock.confirm(start+210004,1798369200));
+  step=c.tick(start+210004,true,true,false,clock);
   assert(step.ready && step.fetch && says(step,"Loading flights"));
   c.report(start+210100,nullptr);
-  assert(!c.tick(start+210101,true,true,false).status);
+  assert(!c.tick(start+210101,true,true,false,clock).status);
   // Auto-reconnect gets a full grace period after a successful association.
   assert(!tick(220000).reconnect && !tick(249999).reconnect);
   assert(tick(250000).reconnect);
@@ -46,12 +48,14 @@ void testRadio() {
 
 void testFeed() {
   Connection c;
+  tracker::ClockSync clock;
   constexpr uint32_t start = UINT32_MAX - 22500;
   c.joining(start);
   auto tick = [&](uint32_t ms, bool busy=false) {
-    return c.tick(start+ms,true,true,busy);
+    return c.tick(start+ms,true,true,busy,clock);
   };
   assert(tick(0).fetch);
+  assert(clock.confirm(start,1798369200));
   c.report(start,nullptr);
   assert(!tick(14999).fetch && tick(15000).fetch && !tick(15000,true).fetch);
   assert(tick(29999,true).status==nullptr);
@@ -67,19 +71,21 @@ void testFeed() {
   for (auto delay:backoff) {
     c.report(start+t,"Feed rate limited");
     if (delay==30000) assert(tick(t).age==15);
+    assert(!c.tick(start+t+500,false,true,false,clock).ready);
     c.joining(start+t+1000);
     auto step=tick(t+2000);
     assert(step.sync && !step.fetch && says(step,"Feed rate limited"));
+    assert(clock.confirm(start+t+2001,1798369200+t/1000));
     assert(c.retryMs()==delay && !tick(t+delay-1).fetch);
     t+=delay;
     assert(tick(t).fetch);
   }
   c.report(start+t+1,nullptr);
   assert(c.retryMs()==15000 && tick(t+2).age==0 && !tick(t+2).status);
-  assert(says(c.tick(start+t+3,false,true,false),"Wi-Fi offline"));
+  assert(says(c.tick(start+t+3,false,true,false,clock),"Wi-Fi offline"));
   auto step=tick(t+4);
   assert(!step.fetch && says(step,"Waiting for feed"));
-  assert(!c.tick(start+t+5,true,false,false).ready); // lost clock
+  assert(!c.tick(start+t+5,true,false,false,clock).ready); // lost clock
   assert(tick(t+15001).fetch);
 }
 
@@ -87,6 +93,7 @@ void testFeed() {
 // dependency. The first outage spans the 32-bit uptime rollover.
 void simulate72Hours() {
   Connection c;
+  tracker::ClockSync clock;
   constexpr uint32_t hour=3600, duration=72*hour;
   constexpr uint32_t start=UINT32_MAX-6*hour*1000;
   c.joining(start);
@@ -107,7 +114,8 @@ void simulate72Hours() {
       else lastSuccess=second;
       busy=false;
     }
-    auto step=c.tick(now,wifi,utc,busy);
+    auto step=c.tick(now,wifi,utc,busy,clock);
+    if (wifi && utc && clock.state!=tracker::ClockSync::State::Synced) clock.confirm(now,1798369200+second);
     assert(step.ready==(wifi && utc));
     if (!wifi || !utc) assert(!step.fetch && step.status);
     if (step.reconnect) {
@@ -140,14 +148,15 @@ void simulate72Hours() {
 
 void testConnection() {
   tracker::Connection moved;
-  moved.tick(0,true,true,false);
+  tracker::ClockSync clock;
+  moved.tick(0,true,true,false,clock);
   moved.report(1000,nullptr);
   moved.relocate(2100);
-  assert(!moved.hasFeed() && !moved.tick(2200,true,true,false).fetch);
-  assert(!moved.tick(3700,true,true,true).fetch && moved.tick(3700,true,true,false).fetch);
+  assert(!moved.hasFeed() && !moved.tick(2200,true,true,false,clock).fetch);
+  assert(!moved.tick(3700,true,true,true,clock).fetch && moved.tick(3700,true,true,false,clock).fetch);
   moved.report(3800,"Feed rate limited");
   moved.relocate(4000);
-  assert(!moved.tick(5700,true,true,false).fetch);
+  assert(!moved.tick(5700,true,true,false,clock).fetch);
   testRadio();
   testFeed();
   simulate72Hours();

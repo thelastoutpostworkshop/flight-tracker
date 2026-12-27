@@ -28,6 +28,8 @@
 #include <Wire.h>
 #include <esp_app_desc.h>
 #include <time.h>
+#include <atomic>
+#include <esp_sntp.h>
 
 namespace tracker {
 namespace {
@@ -41,6 +43,13 @@ View ui;
 Touch touch;
 bool panelReady, checksPassed, configured, needsDraw = true, setupOpen, setupFailed;
 Connection connection;
+// The network task publishes only a timestamp. UI state, flash and rendering
+// stay on the Arduino loop, including during an automatic background update.
+std::atomic<uint32_t> syncEpoch{0};
+void timeConfirmed(struct timeval* tv) {
+  if (tv && tv->tv_sec>=1577836800LL && tv->tv_sec<=UINT32_MAX)
+    syncEpoch.store(uint32_t(tv->tv_sec));
+}
 Health health;
 uint32_t lastDraw, lastTouch, lastLog, lastDemo, setupStart;
 uint32_t frames, taps;
@@ -430,14 +439,20 @@ void requestWeather(uint32_t now) {
 }
 
 void live(uint32_t now) {
-  auto step=connection.tick(now,WiFi.status()==WL_CONNECTED,ui.clockReady,busy);
+  auto before=ui.sync.state;
+  auto step=connection.tick(now,WiFi.status()==WL_CONNECTED,ui.clockReady,busy,ui.sync);
+  if (before!=ui.sync.state) needsDraw=true;
   if (step.expired) ui.clear();
   if (step.expired || ui.status!=step.status) needsDraw=true;
   ui.status=step.status;
   ui.age=step.age;
   if (step.rejoin) WiFi.begin(settings.ssid,settings.password);
   else if (step.reconnect) WiFi.reconnect();
-  if (step.sync) configTime(0,0,"pool.ntp.org","time.cloudflare.com","time.google.com");
+  if (step.sync) {
+    esp_sntp_set_time_sync_notification_cb(timeConfirmed);
+    configTime(0,0,"pool.ntp.org","time.cloudflare.com","time.google.com");
+    ui.sync.intervalMs=esp_sntp_get_sync_interval();
+  }
   if (!step.ready) return;
   if (!jobs) { ui.status="Worker unavailable"; return; }
   Job job;
@@ -635,8 +650,10 @@ void tick() {
     return;
   }
   uint32_t now=millis();
+  const auto stamp=syncEpoch.exchange(0);
+  if (stamp && ui.sync.confirm(now,stamp)) needsDraw=true;
   time_t timeNow=time(nullptr);
-  ui.clockReady=timeNow>=1735689600;
+  ui.clockReady=ui.sync.lastUtc && timeNow>=1577836800LL && timeNow<=UINT32_MAX;
   ui.utc=ui.clockReady ? uint32_t(timeNow) : 0;
   if (ui.phoneRequest() && (!portal::liveOpen() || WiFi.status()!=WL_CONNECTED)) ui.liveLeft=0;
   if (ui.advance(now)) needsDraw=true;

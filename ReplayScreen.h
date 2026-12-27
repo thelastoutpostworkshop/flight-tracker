@@ -6,7 +6,7 @@ void replayTime(const View& v,uint32_t when,char* out,size_t size,bool seconds=f
     return;
   }
   uint32_t utc=v.utc-age;
-  int m=(int(utc/60)+1440+v.localOffset(utc)*60)%1440;
+  int m=v.localMinutes(utc);
   if (seconds) snprintf(out,size,"%02d:%02d:%02u",m/60,m%60,unsigned(utc%60));
   else snprintf(out,size,"%02d:%02d",m/60,m%60);
 }

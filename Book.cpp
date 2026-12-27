@@ -168,7 +168,11 @@ int Book::listSize(int tab) const {
 
 bool Book::observe(View& view) {
   if (!view.traffic) return false;
-  int today=view.utc ? (int64_t(view.utc)+view.offset()*3600)/86400 : 0;
+  // Browsing airports across midnight must not start or erase a journal day.
+  int today=view.utc ? (int64_t(view.utc)+view.offsetMinutes(view.utc,true)*60)/86400 : 0;
+  // If a time-zone correction takes us back across midnight, keep today's
+  // IDs and older records until the adjusted calendar catches up.
+  if (today<day && day-today<=2) today=day;
   bool pruneNow=day!=today || view.options.retention!=retention;
   if (day!=today) {
     day=today;

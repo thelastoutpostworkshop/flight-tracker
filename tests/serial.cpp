@@ -38,6 +38,10 @@ void testSerial() {
   assert(r.kind==Command::Airport && !strcmp(r.code,"YUL") && r.map==-1);
   r=run("airport",R"({"map":false,"code":"C1a2"})");
   assert(r.kind==Command::Airport && !strcmp(r.code,"C1A2") && r.map==0);
+  assert(run("clock","{}").kind==Command::Clock);
+  assert(run("clock",R"({"live":true})").live);
+  assert(run("clock",R"({"live":1})").kind==Command::Invalid);
+  assert(run("clock",R"({"server":"example"})").kind==Command::Invalid);
   assert(run("health","{}").kind==Command::Health);
   r=run("health",R"({"live":true})");
   assert(r.kind==Command::Health && r.live);
@@ -61,5 +65,5 @@ void testSerial() {
     bad[bad.find(field)]='X';
     assert(parseRequest(bad.c_str()).kind==Command::Ignore);
   }
-  std::puts("PASS: AMW v1 touch, zoom, cards, airport, station, media, wifi and health requests, invalid parameters and framing");
+  std::puts("PASS: AMW v1 touch, zoom, cards, airport, station, media, wifi, clock and health requests, invalid parameters and framing");
 }

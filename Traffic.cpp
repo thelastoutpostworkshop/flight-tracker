@@ -241,27 +241,7 @@ void View::position(int i,int& x,int& y) const {
   y-=lroundf(n*k);
 }
 
-int View::localOffset(uint32_t when) const {
-  if (!options.eastern) return options.utcOffset;
-  // Modern Eastern rules, evaluated in UTC. Transition at 07:00 UTC
-  // on the second Sunday of March and at 06:00 UTC on November's first.
-  time_t t=when;
-  struct tm date{};
-#ifdef _WIN32
-  if (gmtime_s(&date,&t)) return -5;
-#else
-  if (!gmtime_r(&t,&date)) return -5;
-#endif
-  if (date.tm_mon<2 || date.tm_mon>10) return -5;
-  if (date.tm_mon>2 && date.tm_mon<10) return -4;
-  int firstSunday=1+(date.tm_mday-1-date.tm_wday+7)%7;
-  int threshold=(firstSunday+(date.tm_mon==2 ? 7:0))*24+(date.tm_mon==2 ? 7:6);
-  bool after=date.tm_mday*24+date.tm_hour>=threshold;
-  return (date.tm_mon==2 ? after:!after) ? -4:-5;
-}
-int View::hour() const {
-  return (int((utc/3600)%24)+offset()+24)%24;
-}
+int View::hour() const { return localMinutes(utc)/60; }
 bool View::night() const {
   if (!clockReady) return false;
   int a=options.nightStart,b=options.nightEnd,h=hour();
@@ -554,6 +534,7 @@ Action View::tap(int x,int y,const char* pressedLabel) {
   if (page==Page::Timeline || page==Page::Replay) return replayTap(*this,x,y);
   if (page==Page::Explore || page==Page::Board || page==Page::AirportInfo ||
       page==Page::Album || page==Page::Exhibit || page==Page::Awards) return exploreTap(x,y);
+  if (page==Page::TimeZone || page==Page::NightHours) return clockTap(x,y);
   if (page==Page::Photo) {
     if (photoLink) photoLink=false;
     else if (photo && *photo->link && x>=337 && y>=225) photoLink=true;
@@ -637,7 +618,7 @@ Action View::tap(int x,int y,const char* pressedLabel) {
     }
     switch (y/75*2+x/240) {
       case 0: options.french=!options.french; break;
-      case 1: options.eastern=!options.eastern; break;
+      case 1: zoneFrom=page; page=Page::TimeZone; return Action::Repaint;
       case 2: page=Page::Retention; return Action::Repaint;
       case 3:
         if (!options.watch[0]) return Action::None;
@@ -690,6 +671,7 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       else page=Page::Radar;
       return Action::Repaint;
     }
+    if (tab==3) return clockTap(x,y);
     int row=(y-43)*4/(navTop-43);
     auto step=[x](uint8_t& item,int n) { item=(item+n+(x<345 ? -1:1))%n; };
     auto& o=options;
@@ -706,9 +688,6 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       case 9: soundFrom=page; page=Page::Sound; return Action::Repaint;
       case 10: step(o.altitude,4); selected=pageStart=0; filter(); break;
       case 11: step(o.metric,3); break;
-      case 12: o.eastern=false; o.utcOffset=(o.utcOffset+12+27+(x<345?-1:1))%27-12; break;
-      case 13: step(o.nightStart,24); break;
-      case 14: step(o.nightEnd,24); break;
       default: return Action::None;
     }
     return Action::Save;
