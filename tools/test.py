@@ -30,7 +30,9 @@ def build(include):
     if not compiler:
         raise SystemExit("Install g++ or clang++ with C++17 support.")
     subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
-                    "-I", str(include), "Airports.cpp", "tests/airports.cpp", "tests/serial.cpp", "tests/station.cpp", "Traffic.cpp", "Feed.cpp", "Screen.cpp",
+                    "-I", str(include), "-I.", "Airfield.cpp", "Movements.cpp", "Replay.cpp", "Weather.cpp", "Album.cpp", "History.cpp",
+                    "tests/airfield.cpp", "tests/movements.cpp", "tests/replay.cpp", "tests/explore.cpp",
+                    "Airports.cpp", "tests/airports.cpp", "tests/serial.cpp", "tests/station.cpp", "Traffic.cpp", "Feed.cpp", "Screen.cpp",
                     "tests/connection.cpp", "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp", "ZoomTest.cpp",
                     "Photos.cpp", "PhotoDecoder.cpp", "tests/photos.cpp", "CardTest.cpp", "Details.cpp", "Qr.cpp",
                     "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",

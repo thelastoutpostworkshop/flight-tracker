@@ -164,14 +164,5 @@ void testInfo() {
   a.east=0; a.north=0;
   assert(std::isnan(approach(a).bearing));
 
-  a.lat=45.5206; a.lon=-73.6708; a.track=223; a.speed=140; a.altitude=1300; a.rate=-650;
-  assert(yulMovement(a)==Movement::Arrival);
-  a.rate=1200;
-  assert(yulMovement(a)==Movement::Unknown);
-  a.track=43;
-  assert(yulMovement(a)==Movement::Departure);
-  a.altitude=29000;
-  assert(yulMovement(a)==Movement::Unknown);
-  a.altitude=1300; a.lon=1;
-  assert(yulMovement(a)==Movement::Unknown);
+
 }

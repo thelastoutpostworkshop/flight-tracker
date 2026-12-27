@@ -26,6 +26,21 @@
 namespace tracker::workshop {
 // The optional online test runs on the existing worker. It never takes a
 // callsign, address or URL from USB, and never publishes the test aircraft.
+inline char weatherId[37]{};
+inline void reportWeather(const Weather& w,uint32_t utc) {
+  JsonDocument reply;
+  reply["amw"]=1;
+  reply["id"]=weatherId;
+  reply["status"]=w.recent(utc)?"passed":"failed";
+  reply["metrics"]["station"]="CYUL";
+  reply["metrics"]["state"]=int(w.state);
+  if (w.observed) reply["metrics"]["age_min"]=utc>w.observed?(utc-w.observed)/60:0;
+  if (!w.recent(utc)) reply["message"]="No recent METAR";
+  String line;
+  serializeJson(reply,line);
+  Serial.println(line);
+  weatherId[0]=0;
+}
 inline char mediaId[37]{};
 struct MediaResult {
   bool complete=false,route=false;
@@ -174,7 +189,18 @@ inline void request(const char* line,bool sensor,bool selfCheck,const View& curr
   response["id"]=r.id;
   bool passed=false;
   if (r.kind==Command::Invalid) {
-    response["message"]="Expected touch, zoom, cards, wifi or station with {}, airport {code, map?}, media or health {live?}";
+    response["message"]="Expected touch, zoom, cards, weather, wifi or station with {}, airport {code, map?}, media or health {live?}";
+  } else if (r.kind==Command::WeatherTest) {
+    static uint32_t last=0;
+    if (!current.clockReady || current.demo || current.status || !current.traffic)
+      response["message"]="Waiting for a live feed";
+    else if (*weatherId || (last && millis()-last<60000))
+      response["message"]="Weather test already requested within a minute";
+    else {
+      last=millis();
+      strcpy(weatherId,r.id);
+      return;
+    }
   } else if (r.kind==Command::Wifi) {
     passed=checkWifi(response,current.options.french);
   } else if (r.kind==Command::Station) {
@@ -293,7 +319,7 @@ inline void tick(const char* build,bool sensor,bool selfCheck,const View& curren
   static bool discard;
   if (!Serial) return;
   if (millis()-last>=1500 && Serial.availableForWrite()>=128) {
-    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","cards","airport","station","media","wifi","health"]})" "\n",
+    Serial.printf(R"({"amw":1,"type":"ready","firmware":"flight-tracker","build":"%s","boot":"%08lx","tests":["touch","zoom","cards","airport","station","media","wifi","weather","health"]})" "\n",
                   build,(unsigned long)boot);
     last=millis();
   }

@@ -19,12 +19,13 @@ void testSerial() {
   assert(run("zoom","{}").kind==Command::Zoom);
   assert(run("cards","{}").kind==Command::Cards);
   assert(run("station","{}").kind==Command::Station);
+  assert(run("weather","{}").kind==Command::WeatherTest);
   assert(run("wifi","{}").kind==Command::Wifi);
   assert(run("media","{}").kind==Command::Media);
   assert(run("media",R"({"live":true})").live);
   assert(run("media",R"({"live":1})").kind==Command::Invalid);
   assert(run("media",R"({"live":true,"hex":"400A0B"})").kind==Command::Invalid);
-  for (auto name:{"cards","station","media","wifi"}) {
+  for (auto name:{"cards","station","media","wifi","weather"}) {
     assert(run(name,"null").kind==Command::Invalid);
     assert(run(name,"[]").kind==Command::Invalid);
     assert(run(name,R"({"code":"YQB"})").kind==Command::Invalid);

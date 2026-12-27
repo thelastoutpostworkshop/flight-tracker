@@ -82,24 +82,4 @@ Approach approach(const Aircraft& a, float extraAge) {
   return result;
 }
 
-Movement yulMovement(const Aircraft& a) {
-  // The parallel 06/24 runways lie near 043/223 true. Require a low,
-  // aligned trajectory passing close to the field, with matching climb
-  // or descent. Position is referenced to CYUL, never the user's home.
-  if (!(a.seen>=0 && a.seen<=20 && a.altitude>=100 && a.altitude<=5500 &&
-        a.track>=0 && a.track<360 && a.speed>=65 && a.speed<=280 &&
-        fabsf(a.rate)>=250 && fabsf(a.rate)<=4000 &&
-        fabs(a.lat-45.4706)<.24 && fabs(a.lon+73.7408)<.35))
-    return Movement::Unknown;
-  const float e=(a.lon+73.7408)*42.1, n=(a.lat-45.4706)*60;
-  const float d=sqrtf(e*e+n*n);
-  if (d<1 || d>12 || a.altitude>1100+650*d || fabsf(cosf((a.track-43)*rad))<.951f)
-    return Movement::Unknown;
-  float de=sinf(a.track*rad), dn=cosf(a.track*rad);
-  if (fabsf(e*dn-n*de)>1.4f) return Movement::Unknown;
-  float along=e*de+n*dn;
-  if (along < -0.85f*d && a.rate<0) return Movement::Arrival;
-  if (along >  0.85f*d && a.rate>0) return Movement::Departure;
-  return Movement::Unknown;
-}
 } // namespace tracker

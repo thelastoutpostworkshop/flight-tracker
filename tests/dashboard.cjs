@@ -96,6 +96,12 @@ const fs=require('node:fs');
         return c.toDataURL('image/jpeg').split(',')[1];
       }),'base64');
       let photos=0,details=0,cdn=0;
+      let historyCode=200;
+      const logs=Array.from({length:6},(_,i)=>({
+        id:50+i,hex:traffic.planes[i][0],callsign:traffic.planes[i][1],type:traffic.planes[i][3],
+        registration:traffic.planes[i][2],age:60+80*i,distance:i===0?1.2:i*3.35,
+        altitude:i===5?null:3400+950*i,speed:i===5?null:160+20*i,overhead:i===0,count:i===5?1:5
+      }));
       const sent=[];
       let airportStatus=202;
       let saved,showLive=false,requests=0,mode='normal',frSetup=false,lan=false,directory=0;
@@ -120,8 +126,25 @@ const fs=require('node:fs');
           if(showLive)headers['Content-Language']=['fr','stale','offline'].includes(mode)?'fr-CA':'en';
           return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body,headers});
         }
-        if(['/traffic','/detail','/photo','/airport','/save','/done'].includes(path))
+        if(['/traffic','/detail','/photo','/airport','/save','/done','/history','/track'].includes(path))
           assert.equal(req.headers()['x-flight-tracker'],'1');
+        if(path==='/history'||path==='/track'){
+          assert.equal(req.method(),'GET');
+          const query=new URL(req.url()).search;
+          if(historyCode!==200)return r.fulfill({status:historyCode,body:''});
+          if(path==='/history'){
+            assert.match(query,/^\?minutes=(15|30|60)&overhead=[01]&offset=(0|4)$/);
+            const offset=Number(query.at(-1));
+            const hits=query.includes('overhead=1')?(query.includes('minutes=15')?[]:logs.slice(0,1)):logs;
+            return r.fulfill({json:{total:hits.length,rows:hits.slice(offset,offset+4)}});
+          }
+          assert.match(query,/^\?minutes=(15|30|60)&id=5[0-5]$/);
+          const points=query.endsWith('55')?[[460,0,-16.75,null,null]]:[
+            [90,-1.2,-1.5,3700,163],[75,-.65,-1.31,3550,162],[60,0,-1.2,3400,160],
+            [45,.62,-1.19,3275,157],[30,1.25,-1.27,3125,154]
+          ];
+          return r.fulfill({json:{points}});
+        }
         if(path==='/save'||path==='/done')assert.equal(req.headers()['x-setup-start'],String(started));
         if(path==='/airports.tsv'){
           directory++;
@@ -658,6 +681,54 @@ const fs=require('node:fs');
           await page.screenshot({path:'out/phone-'+name+'.png'});
         }
       };
+      const timeline=page.locator('#timeline'),toggle=page.locator('#historyToggle');
+      const recentPasses=page.locator('#passes button'),replay=page.locator('#replay');
+      await toggle.tap();
+      await recentPasses.nth(3).waitFor();
+      assert(await page.locator('#current').isHidden());
+      assert.equal(await page.locator('#passPage').innerText(),'1 / 2');
+      assert.match(await recentPasses.first().textContent(),/Overhead.*ACA418.*1.2 NM/);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await shot('history');
+      await page.locator('#passNext').tap();
+      await recentPasses.filter({hasText:'POE108'}).tap();
+      await replay.waitFor();
+      assert(await page.locator('#playPass').isDisabled());
+      assert.equal(await page.locator('#trailPlot g path').count(),0);
+      assert.match(await page.locator('#readings').innerText(),/16.8 NM.*—.*—/);
+      await page.locator('#reloadPasses').tap();
+      await page.locator('#passPrev').tap();
+      await recentPasses.nth(3).waitFor();
+      await page.locator('#overheadOnly').tap();
+      await recentPasses.first().waitFor();
+      assert.equal(await recentPasses.count(),1);
+      await timeline.getByText('15 min',{exact:true}).tap();
+      await page.locator('#passStatus').filter({hasText:/No overhead/}).waitFor();
+      await timeline.getByText('60 min',{exact:true}).tap();
+      await recentPasses.first().tap();
+      await replay.waitFor();
+      const slider=page.locator('#scrub'),play=page.locator('#playPass');
+      assert.equal(await slider.inputValue(),'0');
+      await page.locator('#closestPass').tap();
+      assert.equal(await slider.inputValue(),'2');
+      assert.equal(await page.locator('#trailPlot g path').count(),1);
+      assert.match(await page.locator('#readings').textContent(),/1.2 NM.*3400 ft.*160 kt/);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await shot('replay');
+      await play.tap();
+      await page.waitForFunction(()=>document.getElementById('scrub').value==='4',{},{timeout:4000});
+      assert.equal(await play.innerText(),'Play');
+      await slider.press('ArrowLeft');
+      assert.equal(await slider.inputValue(),'3');
+      await page.locator('#reloadPasses').tap();await recentPasses.first().waitFor();
+      historyCode=404;await recentPasses.first().tap();
+      await page.locator('#passStatus').filter({hasText:/expired/}).waitFor();
+      historyCode=503;await page.locator('#reloadPasses').tap();
+      await page.locator('#passStatus').filter({hasText:/unavailable/}).waitFor();
+      historyCode=200;await page.locator('#allPasses').tap();await recentPasses.nth(3).waitFor();
+      await toggle.tap();
+      assert(await timeline.isHidden());
+      assert.equal(await recentPasses.count(),0);
       assert.equal(details,0);assert.equal(photos,0);
       await page.locator('#more').tap();
       await active(0);
@@ -856,6 +927,21 @@ const fs=require('node:fs');
       mode='fr';await reopen();
       await language(true);
       assert.equal(await page.locator('#lock').textContent(),'Fermer la vue');
+      assert.equal(await toggle.innerText(),'Historique');
+      await toggle.tap();
+      await recentPasses.first().tap();
+      await replay.waitFor();
+      assert.equal(await play.innerText(),'Lecture');
+      assert.match(await page.locator('#readings').innerText(),/km.*m.*km\/h/);
+      await play.tap();
+      await page.locator('#lock').tap();
+      assert(await page.evaluate(()=>!passTimer&&!passReq&&!plot.childElementCount&&!passes.childElementCount));
+      assert.equal(await page.locator('#passName').textContent(),'');
+      await reopen();
+      historyCode=403;await toggle.tap();
+      await page.locator('#warning').filter({hasText:'Session terminée'}).waitFor();
+      await privacy(local,true);
+      historyCode=200;await reopen();
       await page.locator('#more').tap();
       await active(0);
       await page.waitForFunction(()=>document.querySelector('#hero').textContent.includes('Airbus A321'),undefined,{timeout:4000});
@@ -904,7 +990,7 @@ const fs=require('node:fs');
       await page.waitForFunction(()=>document.getElementById('warning').textContent.includes('hors ligne'));
       await language(true);
       assert.deepEqual(errors,[]);
-      console.log('PASS',w,'plain URL and IP, browser-independent board language, language changes, local expiry, country selection, airport search, stars, recent, maps, backup/restore, repeated LAN saves, retries, Done, three unit systems, Close view, filters, four details, airport requests, touch swipes, fullscreen photos, attribution and stale data');
+      console.log('PASS',w,'plain URL and IP, browser-independent board language, language changes, local expiry, country selection, airport search, stars, recent, maps, backup/restore, repeated LAN saves, retries, Done, three unit systems, Close view, filters, flight history, overhead, replay, four details, airport requests, touch swipes, fullscreen photos, attribution and stale data');
       await page.close();
     }
   }finally{await browser.close();}

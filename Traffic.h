@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include "Options.h"
+#include "Weather.h"
 #include "Routes.h"
 #include "AirportLists.h"
 
@@ -40,8 +41,9 @@ struct Traffic {
 };
 
 struct Book;
+struct Replay;
 struct Photo;
-enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Sound, Photo, Intro };
+enum class Page { Radar, Full, Flights, Detail, Log, Settings, Setup, Overhead, Stats, Extras, Ambient, Slides, Retention, Airports, AirportKeys, AirportConfirm, Live, About, Sound, Photo, Explore, Timeline, Replay, Board, AirportInfo, Album, Exhibit, Awards, Intro };
 enum class Action { None, Repaint, Configure, Cancel, Save, Favorite, Preview, StartLive, StopLive, TrackAirport, TrackHome, ChangeWiFi, Confirm, AirportFavorite };
 
 enum class AirportTab { Favorites, Recent, Maps, World };
@@ -84,6 +86,12 @@ struct View {
   Center origin{45.4706,-73.7408};
   Options options{};
   Book* book = nullptr;
+  Replay* replay=nullptr;
+  Weather weather{};
+  bool departing=false,runways=false;
+  int boardStart=0,runwayStart=0,albumTab=0,albumStart=0,awardStart=0;
+  char exhibit[10]{};
+  Action exploreTap(int x,int y);
   bool demo = false, sleeping = false, clockReady = false;
   uint32_t age = 0, now = 0, utc = 0, sampleTime = 0, lastCycle = 0, lastTouch = 0;
   int selected = 0, pageStart = 0, tab = 0, logStart = 0, logTab = 0;
@@ -168,7 +176,7 @@ struct View {
 // pan or pinch cannot accidentally open a flight under the first finger.
 struct Touch {
   bool held=false, pending=false, dragged=false, multi=false;
-  bool control=false, released=false, wasAuto=false, cardActive=false;
+  bool scrubbing=false, control=false, released=false, wasAuto=false, cardActive=false;
   int swipe=0;
   int startX=0,startY=0,baseX=0,baseY=0;
   char startLabel[9]{};

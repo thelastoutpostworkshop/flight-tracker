@@ -1,3 +1,4 @@
+#include "../Replay.h"
 #include "../Feed.h"
 #include "../Screen.h"
 #include "../Airports.h"
@@ -14,6 +15,10 @@
 
 using namespace tracker;
 void testFeed();
+void testAirfield();
+void testMovements();
+void testReplay();
+void testExplore();
 void testAirports();
 void testSerial();
 void testStation();
@@ -318,7 +323,7 @@ void sightings() {
   assert(v.logStart==3);
   v.tap(47,204);
   assert(!v.logStart);
-  v.tap(413,17);
+  v.tap(313,17);
   assert(v.logTab==2);
   v.tap(219,21);
   v.tap(80,92);
@@ -386,6 +391,10 @@ int main(int argc, char** argv) {
   assert(argc == 2 || argc == 4);
   testFeed();
   testAirports();
+  testAirfield();
+  testMovements();
+  testReplay();
+  testExplore();
   testSerial();
   testStation();
   testPhotos();
@@ -573,6 +582,58 @@ int main(int argc, char** argv) {
   render(argv[1], "settings", v);
   v.page=Page::Stats;
   render(argv[1],"stats",v);
+  {
+    View ex;
+    static Book journal;
+    static Replay tracks;
+    Traffic demo;
+    ex.demo=true; ex.replay=&tracks; ex.book=&journal;
+    ex.clockReady=true;
+    for (int i=0;i<8;++i) {
+      ex.now=i*15000; ex.utc=1798369200+i*15;
+      makeDemo(demo,ex.now);
+      ex.update(demo); journal.observe(ex); tracks.observe(ex);
+      if (!i) {
+        ex.page=Page::Board;
+        render(argv[1],"arrivals",ex);
+        ex.departing=true;
+        render(argv[1],"departures",ex);
+      }
+    }
+    ex.notice[0]=0;
+    ex.page=Page::Explore;
+    render(argv[1],"explore",ex);
+    ex.page=Page::Timeline;
+    render(argv[1],"timeline",ex);
+    ex.tap(200,66);
+    assert(ex.page==Page::Replay);
+    tracks.scrub(240);
+    render(argv[1],"replay",ex);
+    ex.page=Page::Album;
+    render(argv[1],"collection",ex);
+    ex.tap(70,80);
+    render(argv[1],"exhibit",ex);
+    ex.page=Page::Awards;
+    render(argv[1],"awards",ex);
+    ex.page=Page::AirportInfo;
+    ex.demo=false;
+    const char* report=R"([{"icaoId":"CYUL","obsTime":1798369200,"temp":2,"dewp":-1,"wdir":250,"wspd":6,"visib":15,"altim":1024.1,"cover":"SKC","fltCat":"VFR"}])";
+    assert(parseWeather(report,strlen(report),"CYUL",ex.weather));
+    render(argv[1],"weather",ex);
+    ex.runways=true;
+    render(argv[1],"runways",ex);
+    ex.options.french=true; ex.options.theme=1;
+    render(argv[1],"runways-fr",ex);
+    ex.weather.observed-=7200;
+    render(argv[1],"runways-stale",ex);
+    ex.weather.observed+=7200;
+    ex.runways=false;
+    render(argv[1],"weather-fr",ex);
+    ex.page=Page::Explore;
+    render(argv[1],"explore-fr",ex);
+    ex.page=Page::Awards;
+    render(argv[1],"awards-fr",ex);
+  }
   v.demo=false;
   v.storage=v.shortLog=true;
   render(argv[1],"short-log",v);

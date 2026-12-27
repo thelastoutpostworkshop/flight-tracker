@@ -17,6 +17,12 @@ struct Sighting {
   TrailPoint points[12]{};
   int count=0;
   bool nearby=false;
+  // Supplementary visit statistics are in RAM. A previous checkpoint has
+  // only a last report, so never infer its arrival time or visit count.
+  uint32_t firstUtc=0;
+  int visits=0;
+  float best=INFINITY;
+  char station[9]{};
 };
 struct Rank {
   char code[7]{};
@@ -66,6 +72,14 @@ struct SeenSummary {
 };
 struct Book {
   static constexpr int capacity=128, maxDaily=4096;
+  struct Place {
+    Center origin{};
+    char name[9]{};
+    int peak=0,passes=0;
+    float closest=INFINITY;
+  };
+  Place places[12]{};
+  int placeCount=0;
   Favorites favorites{};
   char watch[7]{};
   bool toggleWatch(const Aircraft& a);

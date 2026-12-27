@@ -1,3 +1,6 @@
+#include "Replay.h"
+#include <new>
+#include <cstdlib>
 #include "TouchTest.h"
 #include "Screen.h"
 #include "Airports.h"
@@ -175,6 +178,8 @@ void TouchTest::run(uint16_t* frame) {
   tap(430,20);
   expect(v.page==Page::Radar);
   tap(326,250);
+  expect(v.page==Page::Explore);
+  tap(334,192);
   expect(v.page==Page::Stats);
   for (int i=0;i<4;++i) { tap(60+120*i,22); expect(v.statsTab==i); }
   tap(31,246);
@@ -322,7 +327,7 @@ void TouchTest::run(uint16_t* frame) {
   expect(tap(600,250)==Action::None && tap(22,287)==Action::None);
   // Hit the first and last inset pixel in each navigation target. Exercise
   // long fingers, release and re-press in both languages and both palettes.
-  const Page destinations[]={Page::Radar,Page::Flights,Page::Log,Page::Stats,Page::Settings};
+  const Page destinations[]={Page::Radar,Page::Flights,Page::Log,Page::Explore,Page::Settings};
   for (bool fr:{false,true}) for (int theme=0;theme<2;++theme) {
     v.options.french=fr;
     v.options.theme=theme;
@@ -555,5 +560,94 @@ void TouchTest::run(uint16_t* frame) {
   }
   expect(setup.accepts(300099) && !setup.accepts(300100));
   expect(tap(50,245)==Action::Cancel);
+  // Use the real GT911 path on synthetic reports. Never mutate the live timeline.
+#ifdef ARDUINO_ARCH_ESP32
+  void* storage=ps_malloc(sizeof(Replay));
+#else
+  void* storage=malloc(sizeof(Replay));
+#endif
+  expect(storage!=nullptr);
+  if (!storage) return;
+  auto& r=*new(storage) Replay;
+  v.page=Page::Radar;
+  v.demo=true;
+  v.setStation({45.4706,-73.7408},"YUL");
+  v.status=nullptr;
+  v.sleeping=false;
+  v.options=Options{};
+  v.replay=&r;
+  v.clockReady=true;
+  for (int i=0;i<8;++i) {
+    v.utc=1798369200+i*15;
+    v.now=10000+15000*i;
+    makeDemo(sample,i*15000);
+    v.update(sample);
+    r.observe(v);
+    if (!i) {
+      tap(341,250);
+      expect(v.page==Page::Explore);
+      tap(380,66);
+      expect(v.page==Page::Board && !v.departing);
+      tap(88,79);
+      expect(v.page==Page::Detail);
+      tap(35,20);
+      tap(395,16);
+      expect(v.page==Page::Board && v.departing);
+      tap(244,247);
+      expect(v.page==Page::AirportInfo && !v.runways);
+      tap(397,24);
+      expect(v.runways);
+      tap(35,20);
+    }
+  }
+  tap(122,73);
+  expect(v.page==Page::Timeline && r.total>0);
+  tap(435,21);
+  expect(r.minutes==60);
+  tap(164,22); expect(r.overhead);
+  tap(164,22); expect(!r.overhead);
+  tap(95,63);
+  expect(v.page==Page::Replay && r.count==8);
+  tap(218,200);
+  expect(!r.playing && r.cursor>0 && r.cursor<r.duration());
+  uint8_t slide[]={0x81,0,22,0,200,0};
+  input.report(slide,v);
+  slide[2]=202; slide[3]=1;
+  expect(input.report(slide,v)==Action::Repaint && r.cursor==r.duration());
+  slide[0]=0x80; input.report(slide,v);
+  tap(299,246); expect(r.speed==30);
+  tap(153,246); expect(r.playing);
+  tap(430,246); expect(!r.playing);
+  tap(40,243); tap(40,12);
+  expect(v.page==Page::Explore);
+  tap(360,118);
+  expect(v.page==Page::Album);
+  tap(185,79); expect(v.page==Page::Exhibit);
+  tap(410,245); expect(v.page==Page::Detail && v.history);
+  tap(33,14); tap(33,14); expect(v.page==Page::Album);
+  for (int i=1;i<4;++i) {
+    tap(144+96*i,22); expect(v.albumTab==i);
+    if (i<3) {
+      tap(106,78); expect(v.page==Page::Exhibit);
+      tap(26,17);
+    }
+  }
+  tap(23,11);
+  tap(52,201); expect(v.page==Page::Awards);
+  tap(441,242); expect(v.awardStart==4);
+  tap(15,14); tap(212,240); tap(417,11); tap(34,15);
+  expect(v.page==Page::Log);
+  auto den=airports::get(airports::byCode("KDEN"));
+  expect(v.setStation({den.lat,den.lon},den.code()) && !r.count);
+  v.options.french=true;
+  v.page=Page::AirportInfo;
+  v.runways=false;
+  tap(398,19);
+  tap(454,251); expect(v.runwayStart==3);
+  tap(454,251); expect(v.runwayStart==3);
+  tap(36,251); expect(!v.runwayStart);
+  v.replay=nullptr;
+  r.~Replay();
+  free(storage);
 }
 } // namespace tracker

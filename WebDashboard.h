@@ -83,7 +83,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visi
 #pages button:disabled{opacity:.45}#pages{gap:.25rem;margin:.4rem 0}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#69e6ce" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8"/><path d="M16 16L26 6"/></svg>
-<h1>Flight Tracker</h1><span>v1.3.0</span></header>
+<h1>Flight Tracker</h1><span>v1.4.0</span></header>
 <p id="lanNote" hidden></p>
 <form id="setup" method="post" action="/save" autocomplete="off">
 <details open id="network">
@@ -645,6 +645,23 @@ main>*{min-width:0}
 #rows button span{text-align:right;font-weight:500}#rows [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 #rows small{display:block;font-weight:450}#lock{background:none;border:none;width:auto;color:var(--mint);font-size:.9rem;padding:.5rem}
 #search{max-width:45%;font-size:1rem;padding:.55rem}footer{text-align:center;padding:1.5rem 0}
+#location{overflow-wrap:anywhere}#age{white-space:nowrap;margin-left:auto}
+#historyToggle,#timeline button{min-height:44px;font-size:.9rem;padding:.58rem}
+#historyToggle{width:auto;color:var(--mint);white-space:nowrap}
+#timeline{display:grid;gap:.85rem;max-width:34rem;margin:1rem auto}
+#timeline .row>*{min-width:0}#timeline button:disabled{opacity:.45;cursor:default}
+#timeline [aria-pressed=true],#playPass{color:#071525;background:var(--mint)}
+#passes{display:grid;gap:.6rem}
+#passes button{display:grid;gap:.4rem .6rem;align-items:center;text-align:left;grid-template-columns:4rem minmax(0,1fr) minmax(0,1.4fr);background:var(--panel);overflow-wrap:anywhere}
+#passes small{display:block;font-weight:450}#passes time{color:var(--mint)}
+#passes button>:last-child{text-align:right;color:var(--gold)}
+#timeline #passPage{text-align:center;min-width:4rem}
+#replay{display:grid;gap:.75rem;padding:.85rem}
+#replay svg{max-height:38vh;background:var(--bg);border-radius:.65rem}
+#scrub{padding:0;min-height:36px;accent-color:var(--gold)}
+#passName{color:var(--gold);overflow-wrap:anywhere}#timeline time{white-space:nowrap}
+#timeline #reloadPasses{width:auto;color:var(--mint)}
+#readings{text-align:center;font-size:.94rem}
 @media(min-width:760px){main{grid-template-columns:1fr 1fr}.radar{position:sticky;top:1rem;align-self:start}svg{max-height:60vh}}
 @media(max-width:390px){#values{grid-template-columns:1fr 1fr}#rows button{font-size:.92rem;padding:.6rem}#rows button span{font-size:.8rem}}
 </style>
@@ -655,8 +672,25 @@ main>*{min-width:0}
 <output role="status" id="warning"></output>
 </article>
 <section hidden id="view">
-<div class="row top"><b id="location"></b><span id="age"></span></div>
-<main>
+<div class="row top"><b id="location"></b><span id="age"></span><button id="historyToggle" aria-controls="timeline"></button></div>
+<section id="timeline" hidden aria-labelledby="passHeading">
+<div class="row"><h2 id="passHeading"></h2><button id="reloadPasses"></button></div>
+<div class="row" id="passFilter"><button id="overheadOnly"></button><button id="allPasses"></button></div>
+<div class="row" id="passWindow"><button>15 min</button><button>30 min</button><button>60 min</button></div>
+<p id="passHint"></p>
+<output role="status" id="passStatus"></output>
+<div id="passes"></div>
+<div class="row" id="passNav" hidden><button id="passPrev"></button><span id="passPage"></span><button id="passNext"></button></div>
+<article id="replay" hidden>
+<div class="row"><h2 id="passName"></h2><time id="passTime"></time></div>
+<svg id="trailPlot" viewBox="-155 -122 310 244" role="img"></svg>
+<div id="readings"></div>
+<input id="scrub" type="range" min="0" step="1">
+<div class="row"><button id="playPass"></button><button id="closestPass"></button></div>
+<p id="trailHint"></p>
+</article>
+</section>
+<main id="current">
 <div class="radar">
 <svg viewBox="-150 -150 300 300">
 <g fill="none" stroke="#204256">
@@ -690,6 +724,7 @@ let fr=document.documentElement.matches(':lang(fr)'), chosen='', data=null, time
 const headers={'X-Flight-Tracker':'1'};
 const say=(en,frText)=>fr?frText:en;
 function closeView(message=''){
+  clearPasses();$('timeline').hidden=true;$('current').hidden=false;
   closeDetails();++epoch;data=null;chosen='';clearTimeout(timer);clearTimeout(expiry);
   polling?.abort();$('search').value='';
   $('view').hidden=$('lock').hidden=true;$('login').hidden=false;
@@ -950,7 +985,7 @@ function panel(){
     info.append(el('b',d.airline||reg||call),el('p',d.model||type||'—'));
     if(d.year)info.append(el('small',d.year+(num(d.ageYears)?' · '+d.ageYears+say(' years',' ans'):'')));
     hero.append(info);basic();
-    if(d.movement)put('note',fr?({'Likely YUL arrival':'Arrivée YUL possible','Likely YUL departure':'Départ YUL possible'})[d.movement]||d.movement:d.movement);
+    if(d.movement)put('note',fr?({'Likely arrival':'Arrivée possible','Likely departure':'Départ possible'})[d.movement]||d.movement:d.movement);
   }else if(tab===1)flight(d);
   else if(tab===2){
     cell('Altitude',altitude(alt));cell(say('Selected','Sélection'),altitude(d.selectedAltitude));cell(say('Geometric','Géom.'),altitude(d.geometric));
@@ -971,6 +1006,158 @@ function panel(){
   if(focused)$(focused)?.focus({preventScroll:true});
 }
 
+// Only fetch a page of four passes, or one track, when requested. Keep the
+// live heartbeat so an expired session or a new station clears old tracks.
+let windowMin=30,nearOnly=false,passOffset=0,passReq,passTimer;
+const timeline=$('timeline'),passes=$('passes'),plot=$('trailPlot'),scrub=$('scrub');
+const aircraftIcon='M0 -10 Q2 -9 2 -4 L10 2 V4 L2 1 L1 6 L4 8 V9 L0 8 L-4 9 V8 L-1 6 L-2 1 L-10 4 V2 L-2 -4 Q-2 -9 0 -10Z';
+function clearPasses(){
+  passReq?.abort();passReq=null;
+  clearInterval(passTimer);passTimer=null;
+  passes.replaceChildren();plot.replaceChildren();
+  $('passNav').hidden=$('replay').hidden=true;
+  scrub.oninput=$('playPass').onclick=$('closestPass').onclick=null;
+  scrub.max=scrub.value=0;
+  scrub.removeAttribute('aria-valuetext');plot.removeAttribute('aria-label');
+  for(const id of ['passName','passTime','readings','trailHint','passStatus','passPage'])put(id,'');
+}
+function passClock(now,age,detail=false){
+  return new Date(now-age*1000).toLocaleTimeString(fr?'fr-CA':'en-GB',
+    {hour:'2-digit',minute:'2-digit',second:detail?'2-digit':undefined});
+}
+async function readPasses(url,show){
+  clearPasses();
+  put('passStatus',say('Loading…','Chargement…'));
+  const req=passReq=new AbortController(),timeout=setTimeout(()=>req.abort(),6500);
+  try{
+    const response=await fetch(url,{headers,cache:'no-store',signal:req.signal});
+    if(passReq!==req)return;
+    if(response.status===403)return closeView(say('Session ended.','Session terminée.'));
+    if(response.status===404)return put('passStatus',say('Pass expired. Refresh the list.','Passage expiré. Actualisez la liste.'));
+    if(response.status===503)return put('passStatus',say('History is unavailable on this tracker.','Historique indisponible sur cet appareil.'));
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    if(passReq===req){put('passStatus','');show(result)}
+  }catch{
+    if(passReq===req)put('passStatus',say('No reply. Try again.','Aucune réponse. Réessayez.'));
+  }finally{clearTimeout(timeout);if(passReq===req)passReq=null}
+}
+function listPasses(offset=0){
+  passOffset=offset;
+  $('passWindow').hidden=$('passFilter').hidden=$('passHint').hidden=false;
+  put('passHeading',say('Flight history','Historique des vols'));
+  put('reloadPasses',say('Refresh','Actualiser'));
+  put('overheadOnly',say('Overhead','Survols'));
+  put('allPasses',say('All flights','Tous les vols'));
+  put('passPrev',say('Previous','Précédents'));put('passNext',say('Next','Suivants'));
+  $('overheadOnly').setAttribute('aria-pressed',nearOnly);
+  $('allPasses').setAttribute('aria-pressed',!nearOnly);
+  for(const button of $('passWindow').children)button.setAttribute('aria-pressed',parseInt(button.textContent)===windowMin);
+  put('passHint',say('Closest reported pass · Phone time','Passage le plus proche · Heure du téléphone'));
+  readPasses('/history?minutes='+windowMin+'&overhead='+(nearOnly?1:0)+'&offset='+offset,({rows,total})=>{
+    if(!rows.length){
+      if(offset)return listPasses();
+      return put('passStatus',nearOnly?say('No overhead passes in this period.','Aucun survol pour cette période.'):
+        say('No flights in this period.','Aucun vol pour cette période.'));
+    }
+    const now=Date.now();
+    for(const r of rows){
+      const button=el('button',''),identity=el('div',r.callsign||r.hex),range=el('div',distance(r.distance)+' ›');
+      const when=el('time',passClock(now,r.age));
+      when.append(el('small',r.overhead?say('Overhead','Survol'):''));
+      identity.append(el('small',[r.type,r.registration||r.hex].filter(Boolean).join(' · ')));
+      range.append(el('small',altitude(r.altitude)+' · '+speed(r.speed)));
+      button.append(when,identity,range);
+      button.onclick=()=>openPass(r);passes.append(button);
+    }
+    $('passNav').hidden=total<=4;
+    $('passPrev').disabled=!offset;$('passNext').disabled=offset+rows.length>=total;
+    put('passPage',(offset/4+1)+' / '+Math.ceil(total/4));
+  });
+}
+function openPass(row){
+  $('passWindow').hidden=$('passFilter').hidden=$('passHint').hidden=true;
+  put('passHeading',say('Flight replay','Revoir le vol'));
+  put('reloadPasses',say('‹ History','‹ Historique'));
+  readPasses('/track?minutes='+windowMin+'&id='+encodeURIComponent(row.id),({points})=>{
+    const last=points.length-1,now=Date.now();
+    if(last<0)return put('passStatus',say('Pass expired.','Passage expiré.'));
+    const name=row.callsign||row.hex;
+    put('passName',[name,row.registration||row.hex].filter(Boolean).join(' · '));
+    plot.setAttribute('aria-label',name+say(' flight path',' · Trajectoire'));
+    const dist=([,e,n])=>Math.hypot(e,n);
+    const extent=Math.max(1,...points.map(dist)),k=100/extent;
+    const xy=([,e,n])=>[k*e,-k*n];
+    for(const r of [50,100])svg('circle',{r,stroke:'#254760',fill:'none'},plot);
+    svg('path',{d:'M-100 0H100 M0 -100V100',stroke:'#254760','stroke-dasharray':'3 3'},plot);
+    svg('text',{x:0,y:-107},plot).textContent='N';
+    svg('text',{x:0,y:116},plot).textContent=distance(extent);
+    svg('circle',{r:4,stroke:'#68edd1',fill:'#061523'},plot);
+    const path=points.map((p,i)=>(i&&points[i-1][0]-p[0]<=90?'L':'M')+xy(p).join(' '));
+    const line=(stroke,width)=>svg('path',{stroke,'stroke-width':width,fill:'none','stroke-linecap':'round'},plot);
+    line('#7898ac',2).setAttribute('d',path.join(' '));
+    const elapsed=line('#68edd1',3);
+    const marker=svg('g',{fill:'#ffbf5e'},plot);
+    const closest=points.reduce((index,p,i)=>dist(p)<dist(points[index])?i:index,0);
+    scrub.max=last;
+    scrub.setAttribute('aria-label',say('Recorded position','Position enregistrée'));
+    put('trailHint',last?say('North up · One step per report · Center is ','Nord en haut · Un pas par relevé · Centre sur ')+data.label:
+      say('Only one recorded position.','Une seule position enregistrée.'));
+    put('closestPass',say('Closest pass','Au plus près'));
+    $('closestPass').disabled=$('playPass').disabled=scrub.disabled=!last;
+    function pause(){
+      clearInterval(passTimer);passTimer=null;
+      put('playPass',say('Play','Lecture'));
+    }
+    function seek(i){
+      scrub.value=i;
+      const p=points[i],[x,y]=xy(p),clock=passClock(now,p[0],true);
+      elapsed.setAttribute('d',path.slice(0,i+1).join(' '));
+      // Orient along the recorded segment, never across a gap. A lone
+      // position or stationary report has no direction to draw.
+      const from=points[Math.max(0,i-1)],to=points[Math.min(last,i+1)];
+      const de=to[1]-from[1],dn=to[2]-from[2];
+      marker.replaceChildren();
+      marker.setAttribute('transform','translate('+x+' '+y+')');
+      if((de||dn) && from[0]-p[0]<=90 && p[0]-to[0]<=90){
+        svg('circle',{r:13,fill:'#061523',stroke:'#ffbf5e'},marker);
+        svg('path',{d:aircraftIcon,transform:'rotate('+Math.atan2(de,dn)*180/Math.PI+')'},marker);
+      }else svg('circle',{r:6,stroke:'#061523','stroke-width':2},marker);
+      put('passTime',clock);
+      put('readings',[distance(dist(p)),altitude(p[3]),speed(p[4])].join('  ·  '));
+      scrub.setAttribute('aria-valuetext',clock+' · '+$('readings').textContent);
+      if(i===last)pause();
+    }
+    $('closestPass').onclick=()=>{pause();seek(closest)};
+    scrub.oninput=()=>{pause();seek(+scrub.value)};
+    $('playPass').onclick=()=>{
+      if(passTimer)return pause();
+      if(+scrub.value===last)seek(0);
+      put('playPass','Pause');
+      passTimer=setInterval(()=>seek(+scrub.value+1),Math.max(100,Math.min(650,18000/last)));
+    };
+    $('replay').hidden=false;
+    pause();seek(0);
+  });
+}
+$('allPasses').onclick=()=>{nearOnly=false;listPasses()};
+$('overheadOnly').onclick=()=>{nearOnly=true;listPasses()};
+$('passWindow').onclick=e=>{if(e.target.tagName==='BUTTON'){windowMin=parseInt(e.target.textContent);listPasses()}};
+$('passPrev').onclick=()=>listPasses(passOffset-4);
+$('passNext').onclick=()=>listPasses(passOffset+4);
+$('reloadPasses').onclick=()=>listPasses($('passFilter').hidden?passOffset:0);
+function viewMode(){
+  $('current').hidden=!timeline.hidden;
+  $('age').hidden=!timeline.hidden;
+  put('historyToggle',timeline.hidden?say('History','Historique'):say('‹ Live','‹ Direct'));
+  put('location',data.label+(timeline.hidden?'   /   '+distance(data.range):''));
+}
+$('historyToggle').onclick=()=>{
+  timeline.hidden=!timeline.hidden;
+  viewMode();
+  if(timeline.hidden){clearPasses();render()}
+  else{closeDetails();listPasses()}
+};
 function render(){
   if(!data)return;
   const text=$('search').value.trim().toUpperCase();
@@ -996,7 +1183,7 @@ function render(){
     const ink=active?'#ffbf5e':alt===null?'#a3bfd4':alt<10000?'#68edd1':alt>25000?'#e8a4ff':'#75cfff';
     svg('circle',{r:14,fill:active?'#071525':'transparent',stroke:active?ink:'none'},g);
     if(track===null)svg('circle',{r:5,fill:'none',stroke:ink,'stroke-width':2},g);
-    else svg('path',{fill:ink,d:'M0 -10 Q2 -9 2 -4 L10 2 V4 L2 1 L1 6 L4 8 V9 L0 8 L-4 9 V8 L-1 6 L-2 1 L-10 4 V2 L-2 -4 Q-2 -9 0 -10Z',transform:'rotate('+track+')'},g);
+    else svg('path',{fill:ink,d:aircraftIcon,transform:'rotate('+track+')'},g);
   }
   if(selected)group.append(group.children[items.indexOf(selected)]);
 }
@@ -1010,16 +1197,18 @@ async function poll(id){
     if(!response.ok)throw Error();
     const result=await response.json();
     if(id!==epoch)return;
+    const changed=data && (data.label!==result.label||data.fr!==result.fr||data.metric!==result.metric);
     data=result;fr=data.fr;
     document.documentElement.lang=fr?'fr-CA':'en';
     document.title=say('Flight Tracker · Live','Flight Tracker · Direct');
     $('view').hidden=$('lock').hidden=false;$('login').hidden=true;
     put('lock',say('Close view','Fermer la vue'));put('west',fr?'O':'W');
     $('search').placeholder=say('Filter','Filtrer');$('search').setAttribute('aria-label',$('search').placeholder);
-    put('location',data.label+'   /   '+distance(data.range));
+    viewMode();
     put('age',data.stale?say('Waiting','En attente'):say('LIVE','DIRECT')+' · '+data.age+' s');
     put('expiry','adsb.fi   ·   '+say('Closes in ','Fin dans ')+Math.ceil(data.expires/60)+' min');
-    render();load();
+    if(timeline.hidden){render();load()}
+    else if(changed)listPasses();
     clearTimeout(expiry);expiry=setTimeout(()=>closeView(say('Session ended.','Session terminée.')),data.expires*1000);
     timer=setTimeout(()=>poll(id),5000);
   }catch{if(id===epoch)closeView(say('Tracker offline or session ended.','Appareil hors ligne ou session terminée.'))}

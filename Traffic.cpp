@@ -1,3 +1,4 @@
+#include "Replay.h"
 #include "Traffic.h"
 #include "Map.h"
 #include "Book.h"
@@ -274,7 +275,7 @@ int View::brightness() const {
 }
 bool View::advance(uint32_t ms) {
   now=ms;
-  bool changed=false;
+  bool changed=page==Page::Replay && replay && replay->advance(ms);
   if (page==Page::Intro && now-introStart>=introMs) {
     page=afterIntro;
     lastCycle=now;
@@ -404,6 +405,8 @@ bool View::setStation(Center center,const char* name) {
   if (origin.lat==center.lat && origin.lon==center.lon) return false;
   clear();
   origin=center;
+  weather={};
+  if (replay) replay->clear();
   status="Loading flights";
   age=0;
   route=Route{};
@@ -541,17 +544,20 @@ const char* View::labelAt(int x,int y) const {
 
 bool View::hasPhoto() const {
   return photo && photo->validSize() && *detail.hex &&
-         !strcmp(photo->hex,detail.hex) && !history && !demo && !lost && !status;
+         !strcmp(photo->hex,detail.hex) && (!history || page==Page::Exhibit) && !demo && !lost && !status;
 }
 
 Action View::tap(int x,int y,const char* pressedLabel) {
   if (x<0 || x>=480 || y<0 || y>=272) return Action::None;
   lastCycle=lastTouch=now;
   if (sleeping) { sleeping=false; return Action::Repaint; }
+  if (page==Page::Timeline || page==Page::Replay) return replayTap(*this,x,y);
+  if (page==Page::Explore || page==Page::Board || page==Page::AirportInfo ||
+      page==Page::Album || page==Page::Exhibit || page==Page::Awards) return exploreTap(x,y);
   if (page==Page::Photo) {
     if (photoLink) photoLink=false;
     else if (photo && *photo->link && x>=337 && y>=225) photoLink=true;
-    else page=Page::Detail;
+    else page=history?Page::Exhibit:Page::Detail;
     return Action::Repaint;
   }
   if (page==Page::Intro) { page=afterIntro; return Action::Repaint; }
@@ -736,7 +742,7 @@ Action View::tap(int x,int y,const char* pressedLabel) {
       case 0: page=Page::Radar; break;
       case 1: page=Page::Flights; pageStart=selected/rowsPerPage*rowsPerPage; break;
       case 2: page=Page::Log; logStart=0; break;
-      case 3: page=Page::Stats; collectionStart=0; break;
+      case 3: page=Page::Explore; break;
       case 4: page=Page::Settings; break;
     }
     return Action::Repaint;
@@ -750,7 +756,10 @@ Action View::tap(int x,int y,const char* pressedLabel) {
     return Action::Repaint;
   }
   if (page==Page::Log && book) {
-    if (y<40) { logTab=x/160; logStart=0; }
+    if (y<40 && x>=360) {
+      if (replay) { replay->first=0; replay->returnTo=Page::Log; }
+      page=Page::Timeline;
+    } else if (y<40) { logTab=x/120; logStart=0; }
     else if (y>=185) {
       if (x<160 && logStart) logStart-=3;
       if (x>=320 && logStart+3<book->listSize(logTab)) logStart+=3;
@@ -824,6 +833,12 @@ Action View::tap(int x,int y,const char* pressedLabel) {
 Action Touch::report(const uint8_t* b, View& v,int length) {
   if (length<6 || !(b[0]&0x80)) return Action::None;
   int fingers=b[0]&15;
+  if (scrubbing) {
+    if (!fingers) scrubbing=held=false;
+    else if (fingers!=1 || v.page!=Page::Replay) scrubbing=false;
+    else if (int x=b[2]|b[3]<<8; x<480) return v.tap(x,200);
+    return Action::None;
+  }
   // Delay every card action until release. A swipe crossing an action row
   // must never favorite an aircraft, open a new page twice or start a watch.
   if (cardActive) {
@@ -878,6 +893,7 @@ Action Touch::report(const uint8_t* b, View& v,int length) {
   int x=b[2]|b[3]<<8, y=b[4]|b[5]<<8;
   if (x>=480 || y>=272 || fingers>2) { multi=true; pending=false; return Action::None; }
   if (first && fingers==1) {
+    scrubbing=!v.sleeping && v.page==Page::Replay && y>=180 && y<225;
     if (v.sleeping || v.page!=Page::Full) return v.tap(x,y);
     // A pinch may begin on top of a button. Commit all Full taps on lift.
     v.lastTouch=v.lastCycle=v.now;

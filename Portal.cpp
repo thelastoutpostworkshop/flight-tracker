@@ -1,3 +1,4 @@
+#include "History.h"
 #include "Portal.h"
 #include "Details.h"
 #include "Photos.h"
@@ -390,6 +391,37 @@ void requestAirport() {
               status==409?"Open Radar or Live":"Airport unavailable");
 }
 
+void showHistory(bool path) {
+  if (!authorized()) return;
+  if (!sample->replay) return viewer.send(503,"text/plain","Replay unavailable");
+  auto read=[](const char* key,uint32_t limit,uint32_t& target) {
+    String s=viewer.arg(key);
+    if (!s.length() || s.length()>10 || s.length()!=strspn(s.c_str(),"0123456789")) return false;
+    auto num=strtoull(s.c_str(),nullptr,10);
+    if (num>limit) return false;
+    target=uint32_t(num);
+    return true;
+  };
+  uint32_t minutes=0,id=0,offset=0,overhead=0;
+  if (!read("minutes",60,minutes) || !(minutes==15 || minutes==30 || minutes==60) ||
+      (path ? (!read("id",UINT32_MAX,id) || !id) :
+              (!read("overhead",1,overhead) || !read("offset",Replay::maxPoints*maxPlanes,offset))))
+    return viewer.send(400,"text/plain","Invalid history query");
+  const size_t capacity=path?historyBytes:2048;
+  auto* body=static_cast<char*>(ps_malloc(capacity));
+  auto* points=path?static_cast<Replay::Point*>(ps_malloc(sizeof(Replay::Point)*Replay::maxPoints)):nullptr;
+  if (!body || (path && !points)) viewer.send(503,"text/plain","Replay unavailable");
+  else {
+    if (path) new(points) Replay::Point[Replay::maxPoints];
+    size_t bytes=path?pathJson(*sample,minutes,id,points,body,capacity):
+                      timelineJson(*sample,minutes,overhead,offset,body,capacity);
+    if (bytes) viewer.send_P(200,"application/json",body,bytes);
+    else viewer.send(path?404:503,"text/plain","History unavailable");
+  }
+  free(points);
+  free(body);
+}
+
 void dispatch() {
   if (!authorized()) return;
   const size_t capacity=256u*(1+sample->count());
@@ -415,6 +447,8 @@ bool startLive(const View& v) {
     viewer.collectHeaders(headers,1);
     viewer.on("/",HTTP_GET,landing);
     viewer.on("/traffic",HTTP_GET,dispatch);
+    viewer.on("/history",HTTP_GET,[]{ showHistory(false); });
+    viewer.on("/track",HTTP_GET,[]{ showHistory(true); });
     viewer.on("/detail",HTTP_GET,[]{details(false);});
     viewer.on("/photo",HTTP_GET,[]{details(true);});
     viewer.on("/airport",HTTP_POST,requestAirport);

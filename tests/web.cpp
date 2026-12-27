@@ -195,7 +195,7 @@ void testWeb() {
     assert(data["ageYears"]==5 && data["model"]=="Airbus A320" && data["airline"]=="Air Canada");
     assert(data["owner"]==a.owner && data["source"]=="ADS-B" && data["emergency"]=="none");
     assert(data["squawk"]=="0142" && data["qnh"]==1012 && data["oat"]==0 && data["rssi"]==-10);
-    assert(data["seen"]==5 && data["movement"]=="Likely YUL arrival");
+    assert(data["seen"]==5 && data["movement"]=="Likely arrival");
     assert(data["passSeconds"]>60 && data["closest"]<1 && data["bearing"]>180);
     assert(data["flightNumber"]=="AC123" && data["fraction"]>.9 && data["seconds"]>0);
     assert(data["path"].size()==17 && data["plane"].size()==2);

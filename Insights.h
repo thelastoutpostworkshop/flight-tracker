@@ -18,5 +18,4 @@ Approach approach(const Aircraft& a, float extraAge=0);
 
 // An indication only. Uses actual latitude/longitude even for a custom center.
 enum class Movement { Unknown, Arrival, Departure };
-Movement yulMovement(const Aircraft& a);
 } // namespace tracker

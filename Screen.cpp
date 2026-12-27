@@ -1,3 +1,7 @@
+#include "Movements.h"
+#include "Airfield.h"
+#include "Replay.h"
+#include "Album.h"
 #include "Screen.h"
 #include "Version.h"
 #include "Qr.h"
@@ -164,10 +168,10 @@ void button(int x,int y,int w,int h,const char* s,Color c) {
 }
 
 void navigation(const View& v) {
-  const char* items[]={"Radar",tr("Nearby","Proches"),tr("Spotter","Journal"),"Stats",tr("More","Plus")};
+  const char* items[]={"Radar",tr("Nearby","Proches"),tr("Spotter","Journal"),tr("Explore","Explorer"),tr("More","Plus")};
   for (int i=0;i<5;++i) {
     bool on=(i==0 && v.page==Page::Radar) || (i==1 && (v.page==Page::Flights || v.page==Page::Overhead)) ||
-            (i==2 && v.page==Page::Log) || (i==3 && v.page==Page::Stats);
+            (i==2 && v.page==Page::Log) || (i==3 && (v.page==Page::Stats || v.page==Page::Explore));
     int x=i*96;
     box(x,navTop,96,47,on ? active:bar);
     box(x,navTop,96,on ? 3:1,on ? aqua:line);
@@ -185,7 +189,9 @@ void navigation(const View& v) {
       ring(cx-1,cy-1,6,c);
       for (int j=4;j<9;++j) box(cx+j,cy+j,2,2,c);
     } else if (i==3) {
-      ring(cx,cy,8,c); box(cx,cy-5,1,6,c); box(cx,cy,5,1,c);
+      ring(cx,cy,8,c);
+      stroke(cx-4,cy+4,cx-1,cy-1,c); stroke(cx-1,cy-1,cx+4,cy-4,c);
+      stroke(cx+4,cy-4,cx+1,cy+1,c); stroke(cx+1,cy+1,cx-4,cy+4,c);
     } else for (int j=-7;j<=7;j+=7) box(cx+j-1,cy-1,3,3,c);
     text(x+31,254,sizeOf(body,items[i])>62?caption:body,items[i],c);
   }
@@ -696,9 +702,9 @@ void routeView(const View& v) {
     }
     center(239,148,caption,tr("Possible route","Trajet possible"),dim);
   } else {
-    auto movement=live && v.age+a.seen<=20 ? yulMovement(a):Movement::Unknown;
-    const char* info=movement==Movement::Arrival?tr("Likely YUL arrival","Arrivée YUL possible"):
-      movement==Movement::Departure?tr("Likely YUL departure","Départ YUL possible"):kindName(category(a));
+    auto movement=live ? airportMovement(v,a,&v.route):Movement::Unknown;
+    const char* info=movement==Movement::Arrival?tr("Likely arrival","Arrivée possible"):
+      movement==Movement::Departure?tr("Likely departure","Départ possible"):kindName(category(a));
     center(240,110,body,info,blue);
     center(240,135,body,v.demo?tr("Simulated flight","Vol simulé"):!live?tr("No current route","Trajet indisponible"):
            *v.routeLabel?tr("Route unavailable","Trajet indisponible"):tr("Looking up route...","Recherche du trajet..."),dim);
@@ -786,10 +792,10 @@ void card(const View& v) {
 }
 
 void logPage(const View& v) {
-  const char* tabs[]={tr("History","Historique"),tr("Favorites","Favoris"),tr("Special","Spécial")};
-  for (int i=0;i<3;++i) {
-    button(i*160,0,159,39,tabs[i],i==v.logTab?aqua:dim);
-    if (v.logTab==i) box(i*160,37,159,2,aqua);
+  const char* tabs[]={tr("History","Historique"),tr("Favorites","Favoris"),tr("Special","Spécial"),tr("Replay","Revoir")};
+  for (int i=0;i<4;++i) {
+    button(i*120,0,119,39,tabs[i],i==v.logTab?aqua:i==3?gold:dim);
+    if (v.logTab==i) box(i*120,37,119,2,aqua);
   }
   if (!v.book) return;
   auto& b=*v.book;
@@ -1194,6 +1200,10 @@ void confirmAirport(const View& v) {
   center(315,254,body,v.demo?tr("Wi-Fi setup","Réglages Wi-Fi"):tr("Track airport","Suivre cet aéroport"),waiting?dim:background);
 }
 
+#include "AirportInfoScreen.h"
+#include "ExploreScreen.h"
+#include "ReplayScreen.h"
+
 void settingsPage(const View& v) {
   const char* tabs[]={tr("Display","Écran"),"Radar",tr("Spotting","Alertes"),tr("Clock","Heure")};
   const char* labels[]={tr("Theme","Thème"),tr("Brightness","Luminosité"),tr("Night dimming","Atténuation de nuit"),tr("Sleep","Extinction"),tr("Flight labels","Étiquettes"),tr("Trails","Traces"),
@@ -1258,6 +1268,14 @@ void draw(uint16_t* pixels,const View& v) {
     case Page::Flights: flights(v); navigation(v); break;
     case Page::Photo:
     case Page::Detail: card(v); break;
+    case Page::Timeline: timelinePage(v); break;
+    case Page::Replay: replayPage(v); break;
+    case Page::Explore: explorePage(v); navigation(v); break;
+    case Page::Board: boardPage(v); break;
+    case Page::AirportInfo: airportInfoPage(v); break;
+    case Page::Album: albumPage(v); break;
+    case Page::Exhibit: exhibitPage(v); break;
+    case Page::Awards: awardsPage(v); break;
     case Page::Log: logPage(v); navigation(v); break;
     case Page::Settings: settingsPage(v); break;
     case Page::Stats: statsPage(v); navigation(v); break;

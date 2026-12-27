@@ -1,3 +1,6 @@
+#include "Album.h"
+#include "Replay.h"
+#include "Movements.h"
 #include "Tracker.h"
 #include "Version.h"
 #include "Feed.h"
@@ -125,6 +128,8 @@ char phoneHex[9]{};
 uint32_t phoneAt=0;
 
 struct Job {
+  char station[5]{};
+  bool weatherTest=false;
   Traffic* destination=nullptr;
   Picture* image=nullptr;
 #if FLIGHT_TOUCH_TESTS
@@ -147,6 +152,8 @@ uint32_t lastLookup=0;
 Traffic* buffers=nullptr;
 Traffic* spare=nullptr;
 struct Result {
+  Weather weather{};
+  bool weatherTest=false;
   const char* error=nullptr;
   Lookup lookup{};
   Picture* image=nullptr;
@@ -163,7 +170,10 @@ void networkTask(void*) {
     Job job;
     if (xQueueReceive(jobs,&job,portMAX_DELAY)==pdTRUE) {
       Result result;
-      if (job.destination) result.error=fetchFeed(job.center,*job.destination);
+      if (*job.station) {
+        result.weather=fetchWeather(job.station);
+        result.weatherTest=job.weatherTest;
+      } else if (job.destination) result.error=fetchFeed(job.center,*job.destination);
 #if FLIGHT_TOUCH_TESTS
       else if (job.probe) result.media=workshop::probeServices();
 #endif
@@ -185,6 +195,8 @@ void networkTask(void*) {
 void publish() {
   Traffic* previous = spare == buffers ? &buffers[1] : &buffers[0];
   ui.update(*spare);
+  if (ui.replay) ui.replay->observe(ui);
+
   spare = previous;
   if (ui.book) {
     bool alert=ui.book->observe(ui);
@@ -192,6 +204,7 @@ void publish() {
     if (alert && ui.options.sound && !ui.demo && ui.page!=Page::Intro && !chirp(ui.options.volume))
       ui.announce("Speaker unavailable");
     if (ui.logStart>=ui.book->listSize(ui.logTab)) ui.logStart=0;
+    if (ui.albumStart && ui.albumStart>=albumRows(*ui.book,ui.albumTab,ui.albumStart)) ui.albumStart=0;
   }
   needsDraw = true;
 }
@@ -273,6 +286,19 @@ void receive(uint32_t now) {
     return;
   }
 #endif
+  if (r.weather.state!=Weather::Idle) {
+#if FLIGHT_TOUCH_TESTS
+    if (r.weatherTest) workshop::reportWeather(r.weather,ui.utc);
+#endif
+    if (!r.weatherTest && !discardResult && !strcmp(ui.weather.station,r.weather.station)) {
+      if (r.weather.observed || !ui.weather.observed) ui.weather=r.weather;
+      else ui.weather.state=r.weather.state;
+      ui.weather.checked=now;
+      needsDraw=true;
+    }
+    discardResult=false;
+    return;
+  }
   if (discardResult) {
     discardResult=false;
     // Never publish the old location. Feed errors still impose backoff,
@@ -321,11 +347,11 @@ const Picture* imageFor(const Aircraft& a,uint32_t now) {
   return nullptr;
 }
 
-void requestExtras(const Aircraft& a,uint32_t now,bool wantPhoto) {
+void requestExtras(const Aircraft& a,uint32_t now,bool wantPhoto,bool photoOnly=false) {
   if (busy || now-lastLookup<5000) return;
   Job job;
   job.plane=a;
-  if (!routeEligible(a) || routeFor(a,now)) {
+  if (photoOnly || !routeEligible(a) || routeFor(a,now)) {
     if (!wantPhoto || !photoEligible(a) || imageFor(a,now)) return;
     // A phone lookup must not overwrite the image open on the touchscreen.
     if (ui.page==Page::Photo && ui.photo && ui.photo==pictures[nextPicture].data)
@@ -359,9 +385,48 @@ void refreshDetails(uint32_t now) {
     }
     requestExtras(a,now,ui.detailTab==0);
   }
+  if (ui.page==Page::Exhibit && !ui.albumTab && *ui.detail.hex) {
+    const auto* hit=imageFor(ui.detail,now);
+    ui.photo=hit && hit->data->validSize()?hit->data:nullptr;
+    requestExtras(ui.detail,now,true,true);
+  }
   if (!*phoneHex) return;
   if (!portal::liveOpen() || now-phoneAt>=12000) { *phoneHex=0; return; }
   if (const auto* a=visibleAircraft(ui,phoneHex)) requestExtras(*a,now,true);
+}
+
+// Run on demand, behind traffic, with a global delay even when changing airports.
+void requestWeather(uint32_t now) {
+  static uint32_t last=0;
+  if (busy) return;
+  Job job;
+#if FLIGHT_TOUCH_TESTS
+  if (*workshop::weatherId) {
+    strcpy(job.station,"CYUL");
+    job.weatherTest=true;
+  }
+#endif
+  if (!job.weatherTest) {
+    if (ui.page!=Page::AirportInfo || ui.sleeping || (last && now-last<15000)) return;
+    int id=trackedAirport(ui);
+    if (id<0) return;
+    const char* icao=airports::get(id).icao;
+    if (!weatherStation(icao)) return;
+    const auto& w=ui.weather;
+    const uint32_t delayMs=w.state==Weather::Error?120000:900000;
+    if (w.checked && now-w.checked<delayMs && !strcmp(w.station,icao)) return;
+    strcpy(job.station,icao);
+  }
+  if (xQueueSend(jobs,&job,0)==pdTRUE) {
+    busy=true;
+    last=now;
+    if (!job.weatherTest) {
+      if (strcmp(ui.weather.station,job.station)) ui.weather={};
+      strcpy(ui.weather.station,job.station);
+      ui.weather.state=Weather::Loading;
+      needsDraw=true;
+    }
+  }
 }
 
 void live(uint32_t now) {
@@ -386,6 +451,7 @@ void live(uint32_t now) {
     if (xQueueSend(jobs,&job,0)==pdTRUE) busy=true;
   }
 #endif
+  requestWeather(now);
   refreshDetails(now);
 }
 
@@ -525,6 +591,7 @@ void begin() {
   loadAirportLists(ui.airportLists);
   appliedRetention=ui.options.retention;
   loadBook();
+  if (void* mem=ps_malloc(sizeof(Replay))) ui.replay=new(mem) Replay;
   ui.origin=ui.homeCenter=settings.center;
   ui.demo = !configured;
   ui.label = ui.homeLabel = settings.label;

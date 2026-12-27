@@ -1,6 +1,6 @@
 #include "Details.h"
 #include "AircraftInfo.h"
-#include "Insights.h"
+#include "Movements.h"
 #include "Photos.h"
 #include <ArduinoJson.h>
 #include <cmath>
@@ -77,10 +77,10 @@ size_t detailSnapshot(const View& v,const Aircraft& a,const Route& route,
   reading("bearing",pass.bearing);
   reading("closest",pass.miss);
   reading("passSeconds",pass.seconds);
-  if (v.age+a.seen<=20) {
-    auto m=yulMovement(a);
-    if (m==Movement::Arrival) d["movement"]="Likely YUL arrival";
-    if (m==Movement::Departure) d["movement"]="Likely YUL departure";
+  {
+    auto m=airportMovement(v,a,&route);
+    if (m==Movement::Arrival) d["movement"]="Likely arrival";
+    if (m==Movement::Departure) d["movement"]="Likely departure";
   }
   d["pending"]=pending;
   bool image=photo && photo->validSize() && !strcmp(photo->hex,a.hex);

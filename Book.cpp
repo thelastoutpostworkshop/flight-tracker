@@ -183,6 +183,15 @@ bool Book::observe(View& view) {
   }
   auto& t=*view.traffic;
   peak=std::max(peak,t.count);
+  int station=0;
+  while (station<placeCount && (places[station].origin.lat!=view.origin.lat ||
+         places[station].origin.lon!=view.origin.lon)) ++station;
+  Place current=station<placeCount?places[station]:Place{};
+  if (station==placeCount && placeCount<12) ++placeCount;
+  if (station) memmove(places+1,places,sizeof(Place)*std::min(station,11));
+  current.origin=view.origin;
+  snprintf(current.name,sizeof current.name,"%.8s",view.label?view.label:"");
+  current.peak=std::max(current.peak,t.count);
   const char* event=nullptr;
   const char* call=nullptr;
   int priority=0;
@@ -216,6 +225,12 @@ bool Book::observe(View& view) {
     }
     bool nearNow=a.distance<=2 && (gap || !s.nearby);
     s.nearby=a.distance<=2 || (!gap && s.nearby && a.distance<=2.5f);
+    if (!s.visits) s.firstUtc=view.utc;
+    if (gap || !s.visits || strcmp(current.name,s.station)) ++s.visits;
+    strcpy(s.station,current.name);
+    s.best=std::min(s.best,a.distance);
+    current.closest=std::min(current.closest,a.distance);
+    if (nearNow) ++current.passes;
     s.last=a;
     s.day=today;
     s.seenAt=view.utc;
@@ -239,6 +254,7 @@ bool Book::observe(View& view) {
       call=a.callsign;
     }
   }
+  places[0]=current;
   collection.dates[today%30]={today,unique,peak,passes,unusual,closest};
   if (!priority || !view.options.alerts || view.sleeping ||
       (alerted && view.now-lastAlert<15000)) return false;
