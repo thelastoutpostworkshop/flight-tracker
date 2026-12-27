@@ -106,7 +106,7 @@ The **55 built-in maps** cover the airports below and nearby airfields. The maps
 | [**Nearby**](#how-nearby-works) | Browse flights by distance or tap **Overhead** to find the next close pass. |
 | **Spotter** | Recent sightings, matching favorites and a curated selection of distinctive aircraft. |
 | **Explore** | Flight replay, arrivals and departures, airport conditions, your collection, achievements and statistics. |
-| **More** | Airports, display, filters, units, clock, language, phone views and Wi-Fi setup. Tap **About** for [volume, intro replay and Maker Tools](#about-and-sound). |
+| **More** | Airports, display, filters, units, [clock and time zone](#set-the-clock-and-time-zone), language, phone views and Wi-Fi setup. Tap **About** for [volume, intro replay and Maker Tools](#about-and-sound). |
 
 ### Explore an airport
 
@@ -126,7 +126,7 @@ Select an airport using the location at the top left of Radar. If you're trackin
 
 Open **Explore → Airport** for local time, sunrise, sunset and the latest available airport weather observation (METAR). Check its age before using it. **Runways** shows runway pairs, lengths and true bearings. **Into wind** suggests which end would have a headwind. Only the airport can confirm the runway in use.
 
-The offline directory includes 10,421 runway pairs at 7,751 airports and local clocks at 9,262 airports. Airport time follows local daylight saving rules without changing the tracker's own clock. Weather requires Wi-Fi and a reporting station. [Coverage, weather and data credits](docs/airfields.md)
+The offline directory includes 10,421 runway pairs at 7,751 airports and local clocks at 9,262 airports. The airport page always shows the airport’s time, even when you keep your [main clock](#set-the-clock-and-time-zone) on Home time. Weather requires Wi-Fi and a reporting station. [Coverage, weather and data credits](docs/airfields.md)
 
 ### Read the radar
 
@@ -203,7 +203,27 @@ The tracker keeps up to 128 recent aircraft while running and saves about once a
 
 Open **More → Extras** for **Ambient**, which displays a clock and the nearest matching aircraft, or **Slideshow**, which cycles through aircraft. Tap anywhere to return. You can also switch to French here. **Plus → Options → Langue** switches back to English.
 
-The clock follows Montréal daylight saving time by default. Set a fixed UTC offset under **More → Clock** for a different time zone. **More → Display** controls brightness, automatic night dimming and sleep. The first tap wakes a sleeping screen.
+**More → Display** controls brightness, automatic night dimming and sleep. The first tap wakes a sleeping screen.
+
+### Set the clock and time zone
+
+Open **More → Clock & sync** to see the date, local time, UTC offset and last successful sync since startup. The tracker gets the time over Wi-Fi anywhere it can reach an internet time server. It calculates local time on the device from the location you choose.
+
+| Clock & sync | Time zone |
+| --- | --- |
+| ![Montréal time with the last sync and the next expected sync](docs/clock.png) | ![London selected on Radar with Montréal saved as Home](docs/clock-zones.png) |
+
+Tap **Time zone** to choose what the main clock shows.
+
+- **Auto** follows the airport or coordinates on Radar. Switch from Montréal to London and the clock switches to London time. This is the default.
+- **Home** keeps your saved location’s time while you explore. Set your own [Home coordinates](#what-does-home-mean) first if the tracker still shows YUL.
+- **Fixed UTC offset** stays the same all year. Tap the hour and 15-minute buttons to adjust it between UTC−12:00 and UTC+14:00.
+
+**Auto** and **Home** adjust for daylight saving time. A region name such as `America/Toronto` is normal for Montréal. A **~** marks a zone estimated from coordinates. Check the offset near a border or coast. [How the offline lookup works](docs/zones.md)
+
+**Night hours** sets the start and end of night for dimming, automatic theme and night sleep. Those settings, Ambient and touchscreen replay use the main clock. Daily spotting totals follow Home in Auto and Home modes, so changing airports won’t reset your day. Fixed mode uses your chosen offset.
+
+The tracker syncs when Wi-Fi connects and normally every three hours. Tap **Sync now** for a fresh check. If Wi-Fi drops, the clock keeps running until restart and syncs again when the connection returns. After a restart the clock needs a new reply before it can show the time or load live flights.
 
 ### Use your phone
 
@@ -238,7 +258,7 @@ Open **More → About → Volume** or **More → Spotting → Speaker**. The tra
 - **No aircraft** can mean a quiet area. Increase the range, check the altitude filter and return the category on Nearby to **All**.
 - **No map** means your current view extends beyond the offline map. Zoom in or center the view.
 - **Wi-Fi offline** means the tracker is trying to reconnect. Open **More → Wi-Fi** if the network or password changed. If the tracker is still connected, select **Change Wi-Fi** and follow the two setup scans.
-- **NTP unavailable** means the tracker needs network time. Check that the Wi-Fi network has internet access and allows clock synchronization.
+- **NTP unavailable** or **No NTP reply** means a time server hasn’t answered. Check internet access and whether your Wi-Fi allows NTP (UDP port 123). **More → Clock & sync** shows the retry countdown. Tap **Sync now** to try again sooner.
 
 Flight coverage varies. Opening **Explore → Airport** sends the airport code to the [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/) for a weather report. Opening an aircraft in Collection can request a photo. Opening live details can send the callsign to [ADSBDB](https://www.adsbdb.com/) for a route and the aircraft address to [Planespotters.net](https://www.planespotters.net/photo/api) for a larger preview. If needed, the tracker asks [Airport-Data](https://airport-data.com/api/doc/) for a smaller photo using the aircraft address and available registration. [Photo sources and privacy](docs/info.md#aircraft-photos)
 

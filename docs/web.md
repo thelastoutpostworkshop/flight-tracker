@@ -115,14 +115,22 @@ On the touchscreen, **Track airport** remembers the airport after restart. **Hom
 - Under **Radar & flights → Units**, choose **Aviation** (knots and nautical miles), **Metric** (km/h and kilometers) or **Imperial** (mph and miles). This also sets units for the live viewer. [All conversions](../README.md#choose-your-units)
 - Under **Sound → Speaker volume**, set the tracker's optional speaker from **0%** (muted) to **100%**. Choose **Intro sound** for Cabin welcome and **Audible alerts** for flight alerts. To hear alerts, also enable **Spotting alerts → Aircraft alerts**.
 - **Confirmation sounds** controls the quiet tone for favorites, Watch and airport changes. Saving a new Home location or watched type from the dashboard on your usual Wi-Fi also plays the tone on the tracker.
-- Change the radar, flight cycling, display, sleep schedule and alert options. Automatic Montréal time handles seasonal time changes. Turn this off to use the fixed UTC offset. The watch field accepts an aircraft type code of up to six letters or digits. Clear it to remove the watch.
+- Change the radar, flight cycling, display, sleep schedule and alert options. The watch field accepts an aircraft type code of up to six letters or digits. Clear it to remove the watch.
 - Use **Save settings** on your usual Wi-Fi. The separate setup network offers **Save and restart** for network changes.
+
+### Choose the tracker’s clock
+
+Open **Display, clock & sleep → Main clock**. Choose **Auto** to follow Radar, **Home** to keep your saved location’s time, or **Fixed UTC offset** for a year-round offset in 15-minute steps. Set the night hours in the same section and save. The live viewer on your phone keeps using your phone’s local time.
+
+![Clock mode and night hours on the phone](phone-clock.png)
+
+Check the last time-server reply or request a new one on the touchscreen under [More → Clock & sync](../README.md#set-the-clock-and-time-zone).
 
 ### Back up or restore settings
 
 Open **Backup & restore** and tap **Download backup**. This exports the current form, including unsaved settings, as `flight-tracker.json`. Keep the file private because it contains your Home coordinates. Wi-Fi names, passwords, the last touchscreen airport selection, all favorites, recent airports and sightings are excluded.
 
-Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. If an older backup lacks the volume, intro or confirmation controls, the form keeps their current values. Review the location, alerts, volume, retention and display before saving. To discard unsaved changes, close setup on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
+Choose the file under **Restore from backup**. The page checks the settings and fills the form only after the entire file passes validation. If an older backup lacks the volume, intro or confirmation controls, the form keeps their current values. Older backups with automatic Montréal time switch to Auto. A saved fixed offset stays fixed. Review the location, clock, alerts, volume, retention and display before saving. To discard unsaved changes, close setup on the touchscreen. A restored setup needs a saved or newly entered Wi-Fi network for live tracking.
 
 ## Firmware
 

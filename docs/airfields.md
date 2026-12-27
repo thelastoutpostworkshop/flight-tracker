@@ -2,7 +2,7 @@
 
 Choose a tracking airport and open **Explore**. The airport information page has **Weather** and **Runways** tabs. A saved Home with custom coordinates has no associated field. Choose an airport on the touchscreen to use these views without replacing Home.
 
-The time beside the airport code is the local time at that field. The tracker keeps its normal clock and journal settings when you switch airports. The gold rising sun and blue setting sun show approximate local sunrise and sunset. A dash means the corresponding time is unavailable, including dates when the sun stays above or below the horizon.
+The time beside the airport code is the local time at that field. The [main clock](../README.md#set-the-clock-and-time-zone) follows that airport in Auto mode. Choosing Home or Fixed for the main clock leaves the airport page on airport time. The gold rising sun and blue setting sun show approximate local sunrise and sunset. A dash means the corresponding time is unavailable, including dates when the sun stays above or below the horizon.
 
 ## Read the weather
 
@@ -36,9 +36,10 @@ The airport clock database in `AirfieldClocks.h` is available under the [Open Da
 The checked-in headers require no Python packages or downloads to run. To regenerate after updating `AirportData.h`, use a Python 3.12 environment and run the following from the repository root.
 
 ```sh
-python -m pip install tzdata==2026.6 tzfpy==2.2.0
+python -m pip install tzdata==2026.6 tzfpy==2.2.0 numpy==2.5.3
 python tools/airfield.py
+python tools/geo_clock.py
 python tools/test.py
 ```
 
-The generator verifies the pinned CSV files by SHA-256 before using them and caches them under `out/airfield/`. To refresh the runway source, update `REV` and both `HASHES` in the generator and clear the corresponding cached CSV files. Refresh both time zone packages when updating the clock data. The generated tables use 147,064 bytes of flash. Directory checksums are verified at compile time to prevent displaying runway or clock data against the wrong index.
+The generator verifies the pinned CSV files by SHA-256 before using them and caches them under `out/airfield/`. To refresh the runway source, update `REV` and both `HASHES` in the generator and clear the corresponding cached CSV files. Refresh both time zone packages when updating the clock data. The airfield tables use 147,064 bytes of flash. Rebuild the [world time zone grid](zones.md) after the airfield tables so the zone references match. Directory checksums are verified at compile time to prevent displaying runway or clock data against the wrong index.

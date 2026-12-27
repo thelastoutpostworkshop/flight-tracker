@@ -8,7 +8,7 @@ Changing airports keeps one shared journal. The tracker clears old trails and st
 
 ## Reading the numbers
 
-- **Today** counts each aircraft address once per local calendar day, up to 4,096 addresses. The tracker changes days on the next scan. The clock uses the same UTC offset as the display.
+- **Today** counts each aircraft address once per local calendar day, up to 4,096 addresses. The tracker changes days on the next scan. In Auto and Home modes the day starts at midnight at your saved Home. You can follow airports across time zones without resetting your daily totals. In Fixed mode the day follows the selected offset. Moving the clock back across midnight keeps the current day’s totals until the calendar catches up. [Clock settings](../README.md#set-the-clock-and-time-zone)
 - **7 days** includes today and the six previous dates. **30 days** includes today and the previous 29 dates. Each sums daily counts. An aircraft spotted on three dates contributes three to that total. Shorter retention settings limit both windows.
 - **Peak** is the largest number of aircraft in a single scan during that period. **Closest** is the smallest reported horizontal distance. **Overhead** counts entries within 2 NM. Leaving the 2.5 NM radius or a gap over 90 seconds allows another pass.
 - **Top types and airlines** use the first report of each address on each date. Unknown operators and empty type codes do not contribute to those rankings. Ties are sorted by code. The collection holds up to 512 different type and operator codes combined.

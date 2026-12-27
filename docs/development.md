@@ -9,7 +9,7 @@ For first-time network setup and touchscreen controls, start with the [user guid
 3. Compile the sketch. Run `python tools/check_flash.py` to check the generated partition table and application size. Select the USB port for your ESP32-S3 and upload. This replaces the running firmware. Keep full flash erase disabled to preserve saved network settings.
 4. Watch the touchscreen or capture the startup log at 115200 baud. A normal start reports the firmware version, build ID, PSRAM, touch controller and self-test. A board with no Wi-Fi credentials enters demo mode.
 
-Versions 1.3 and 1.4 use USB for installation and recovery. The [partition table](../partitions.csv) combines the former app slots into one 3.75 MiB factory app. It keeps the v1.2 preferences, spotting log and crash dump offsets. Back up the board before changing the layout. Select **Custom** and use the normal sketch upload with the generated partition table. Flashing a padded merged image across the whole chip can erase saved data. Automatic rollback is unavailable. Keep a working USB build for recovery. [Phone setup](web.md) still handles Wi-Fi and display settings.
+Versions 1.3 and later use USB for installation and recovery. The [partition table](../partitions.csv) combines the former app slots into one 3.75 MiB factory app. It keeps the v1.2 preferences, spotting log and crash dump offsets. Back up the board before changing the layout. Select **Custom** and use the normal sketch upload with the generated partition table. Flashing a padded merged image across the whole chip can erase saved data. Automatic rollback is unavailable. Keep a working USB build for recovery. [Phone setup](web.md) still handles Wi-Fi and display settings.
 
 ## Hardware profile
 
@@ -39,6 +39,14 @@ The tracker stores the last chosen airport in a separate `last-airport` preferen
 
 The existing options record uses byte 6 for units. Values 0 and 1 retain Aviation and Metric. Value 2 enables Imperial. Changing display units leaves the flight calculations in their native units. The touchscreen saves changed settings after 1.2 seconds of inactivity. Airport selection is saved immediately.
 
+## Clock and synchronization
+
+The ESP32 requests UTC from `pool.ntp.org`, `time.cloudflare.com` and `time.google.com` on connection. Its SNTP callback hands the confirmed UTC timestamp to the main loop. The first confirmation since boot enables HTTPS traffic. The tracker can continue keeping time through a network interruption. A time-zone change does not change UTC, restart Wi-Fi or send coordinates to a time service.
+
+**More → Clock & sync** shows local timestamps for the last confirmation and the next expected poll. The poll interval comes from the ESP32 service and is three hours on the tested build. The tracker shows a missing reply after 30 seconds and restarts synchronization two minutes after the start of a failed attempt. Manual requests share a 15-second cooldown. A fresh callback is required for success.
+
+The [offline time zone data](zones.md) uses airport IDs for matching airport coordinates and a world grid for custom points. Auto mode follows the tracked location. Home uses the saved location. Both modes use Home for journal day boundaries. Fixed uses the chosen offset everywhere except the airport’s own time and the phone’s local timestamps. If an automatic lookup has no assigned zone or the date is outside the data range, the main clock falls back to UTC.
+
 ## Airport directory
 
 The touchscreen and the phone share a compressed snapshot of the [OurAirports public-domain directory](https://ourairports.com/data/). The refresh tool includes open airports and seaplane bases with IATA codes, medium and large ICAO airports and other ICAO fields with scheduled service. It retains previously listed ICAO fields that remain open. All countries use the same rules. Heliports and closed fields are excluded.
@@ -47,7 +55,7 @@ The firmware includes [AirportData.h](../AirportData.h) and [AirportIndex.h](../
 
 The separate `airport-lists` preference holds up to 32 favorite codes and 10 distinct recent codes. Using canonical airport codes keeps these lists independent of row order. Stars on the tracker save immediately. The setup page submits changed favorites with the rest of its form. Only tracking a matching airport updates Recent. Custom coordinates and browsing do not count as visits.
 
-To refresh, run `python tools/airports.py --refresh`. To rebuild a specific snapshot, use `python tools/airports.py --source PATH_TO_AIRPORTS_CSV`. The generator records the source SHA-256, preserves the original tracking coordinates for the first four map centers and invokes `node tools/airport_index.mjs`. After rebuilding the [atlas](map.md) alone, run the Node command again to update the coverage index. Recheck screen baselines and firmware size after changing either dataset.
+To refresh, run `python tools/airports.py --refresh`. To rebuild a specific snapshot, use `python tools/airports.py --source PATH_TO_AIRPORTS_CSV`. The generator records the source SHA-256, preserves the original tracking coordinates for the first four map centers and invokes `node tools/airport_index.mjs`. After rebuilding the [atlas](map.md) alone, run the Node command again to update the coverage index. After changing the directory, rebuild the [airfield and time-zone tables](airfields.md#rebuild-the-data). Recheck screen baselines and firmware size after changing either dataset.
 
 ## Run the checks
 
@@ -77,20 +85,22 @@ For browser touch testing, install Playwright Core with Chromium and run `node t
 
 ### Serial tests on the device
 
-Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Discover the serial port and call `list_firmware_tests` at 115200 baud. Compare the reported build with the first nine hex digits of the compiled ELF's SHA-256. Supply that build, the exact firmware name and the discovered port to `run_firmware_test` or `run_firmware_test_suite`. Use a 45-second timeout for one test or 90 seconds for a suite.
+Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Discover the serial port and call `list_firmware_tests` at 115200 baud. Compare the reported build with the first nine hex digits of the compiled ELF's SHA-256. Supply that build, the exact firmware name and the discovered port to `run_firmware_test` or `run_firmware_test_suite`. Use a 45-second timeout for one test or 120 seconds for a suite with live checks.
 
 | Name | Example parameters | Checks |
 | --- | --- | --- |
-| `touch` | `{}` | Touchscreen navigation, selecting YQB, aircraft label taps, both About shortcuts, volume, mute, independent sound switches, replay and skip |
+| `touch` | `{}` | Touchscreen navigation, sync controls, time zone modes, night hours, selecting YQB, aircraft label taps, both About shortcuts, volume, mute, independent sound switches, replay and skip |
 | `cards` | `{}` | Swipes, opening and closing a full-screen photo, page limits, multi-touch cancellation, flight updates, airport buttons, exact codes, phone proposals, returning to the flight, favorites, watch controls and units |
 | `weather` | `{}` | Queries a fixed CYUL METAR over HTTPS on the network worker. Requires a live feed. Checks the station and observation age, limited to one request per minute. |
 | `wifi` | `{}` | Starts and closes a temporary dashboard with an empty settings record. Checks the setup timer, mDNS startup, station mode, the same IP address and continuous association for five seconds. Close Live and setup before running this test |
-| `station` | `{}` | Writes a station, airport favorites, recent airports, Imperial units and sound settings to temporary preference keys, reopens and verifies the records, then removes the keys |
+| `station` | `{}` | Writes a station, airport favorites, recent airports, Imperial units, a UTC−03:30 offset and sound settings to temporary preference keys, reopens and verifies the records, then removes the keys |
 | `media` | `{}` | Checks the color of a baseline JPEG and fine stripes in a progressive JPEG, entirely offline |
 | `media` | `{"live":true}` | Requests a fixed route and photo, checks route geometry, decoding and credit, and reports the provider, pixel dimensions and byte count. Requires the live feed. Limited to one request per minute |
 | `zoom` | `{}` | Replays an off-center pinch and verifies scale, drift, finger lift, range limits, saving and preset animation. Reports maximum drift in pixels and drawing time in microseconds. The draw timing excludes the panel transfer. |
 | `airport` | `{"code":"CYQB","map":true}` | Types an IATA or ICAO code on the on-screen keyboard, confirms the selection, places a synthetic plane one nautical mile north, checks map coverage at 25 NM and returns home |
 | `airport` | `{"code":"SYD","map":false}` | Checks the same flow in a compass-only area. Omit `map` to report coverage without asserting it |
+| `clock` | `{}` | Requires a confirmed sync. Reports confirmation count, last and next UTC timestamps, validity, connection and expected interval in seconds |
+| `clock` | `{"live":true}` | Requests **Sync now** and waits up to 30 seconds for a new SNTP confirmation. Wait for the first sync before running this check. The touchscreen cooldown applies |
 | `health` | `{}` | Reads the actual controller and startup check results, clock, feed state, visible count, uptime, heap and PSRAM |
 | `health` | `{"live":true}` | Requires synchronized time and a healthy feed less than 30 seconds old. Tests the dashboard payload and detail serialization for every visible plane. An empty successful scan is valid |
 
@@ -106,6 +116,8 @@ Example input for the suite's `tests` field
   {"name":"wifi","params":{}},
   {"name":"weather","params":{}},
   {"name":"airport","params":{"code":"CYQB","map":true}},
+  {"name":"clock","params":{}},
+  {"name":"clock","params":{"live":true}},
   {"name":"health","params":{}}
 ]
 ```
@@ -116,7 +128,7 @@ The board decodes synthetic GT911 reports into an isolated view, journal and PSR
 
 A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for all three sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
 
-The 32-byte `options-v4` record adds the confirmation switch to the `options-v3` preferences, preserving the previous volume and intro settings. The loader also reads `options-v2` and `options-v1` and honors their separate `intro-sound` switch. The next save writes the new record. Tests use temporary keys and leave user preferences intact.
+The 33-byte `options-v5` record stores the mode in the former Eastern flag at byte 21. The fixed offset uses the floor hour at byte 13 and the additional minutes at byte 32. UTC−03:30 is stored as −4 and 30. The loader accepts `options-v1` through `options-v4`. The old automatic Eastern setting becomes Auto, and manual hours stay fixed. The earliest record has no automatic flag, so its default −5 becomes Auto. The next save writes the new format. The station test uses temporary keys.
 
 Successful favorite, Watch and airport changes share a 48 ms tone with a soft attack and falling pitch. The confirmation switch starts enabled. It works independently of flight alerts and the intro, and respects the master volume. The touchscreen plays the tone when the switch is turned on so you can listen without changing a favorite.
 
@@ -133,6 +145,16 @@ The board uses the existing HTTPS worker for weather, behind traffic requests. I
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+
+## v1.5.0 development build
+
+Arduino Maker Workshop uploaded build `e1f123e66` over USB on COM8 with full erase disabled. The JC4827W543C confirmed the same build ID. The application uses 3,330,528 bytes of the 3,932,160-byte partition, leaving 601,632 bytes. NVS and journal offsets are unchanged.
+
+All 15 serial requests passed. The board confirmed one automatic sync after startup. A manual request received a second confirmation in 1,086 ms. A separate status read reported the same new timestamp and a 10,800-second poll interval. These checks verified the scheduled interval without waiting three hours. The board had a live feed before and after the dashboard connectivity test.
+
+The board passed 1,300 touch checks with 400 simulated taps and 390 rendered frames, 266 flight card checks and 66 zoom checks. Airport probes covered SYD, YQB and LHR. The temporary preferences test round-tripped UTC−03:30 and removed its keys.
+
+The desktop suite matched 99 screens and decoded 13 QR codes. A second run with AddressSanitizer and UndefinedBehaviorSanitizer passed. The tests covered all 105 fixed offsets, seasonal changes, quarter-hour zones, journal midnight, lost connections, retry timing and timer rollover. Chromium tested English and French at 360, 412 and 1,024 pixels with simulated responses.
 
 ## v1.4.0 development build
 
