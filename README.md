@@ -2,6 +2,8 @@
 
 See which aircraft just flew over your neighborhood. Flight Tracker shows nearby traffic on the **JC4827W543C and JC4827W543R touchscreens**, with a live view you can also open on your phone. It uses Wi-Fi and public flight reports from [adsb.fi](https://adsb.fi/). You don't need an API key, a subscription or a separate receiver.
 
+**[Install Flight Tracker in your browser](https://thelastoutpostworkshop.github.io/firmware/)** · [Installation steps](#install-over-usb) · [Wi-Fi setup](#connect-for-the-first-time)
+
 ![Full-screen map of Montréal with sample aircraft](docs/map-full.png)
 
 ## Find the plane you just heard
@@ -38,18 +40,26 @@ On **Radar**, tap **Details** or tap the selected plane again. Swipe left or rig
 
 A dash means the reading is unavailable. The route line connects the airports directly. Arrival time assumes the aircraft keeps its current ground speed and flies directly to the destination. The tracker shows UTC and the phone shows local time. [How to read flight details](docs/info.md)
 
+## Install over USB
+
+Use the same steps for a first installation or an update. Uploading replaces the current firmware and may overwrite saved data. Back up anything you want to keep first.
+
+1. Connect the board to your computer with a USB **data** cable. Close any serial monitor using the board.
+2. Open the [firmware catalog](https://thelastoutpostworkshop.github.io/firmware/) in **Chrome or Edge**. Search for **Flight Tracker** and click **View firmware**.
+3. Under **Choose your board**, match the last letter of the model on your board or order. Choose **JC4827W543C** for capacitive touch or **JC4827W543R** for resistive touch.
+4. Check the confirmation box, click **Upload firmware** and select the board’s serial port. Keep the tab open and the board connected until the upload finishes.
+5. If the tracker doesn't restart automatically, press **RESET**. On a fresh board you'll see **DEMO** flights. [Connect to Wi-Fi](#connect-for-the-first-time) for live traffic.
+
 ## Choose your touchscreen
 
-Check the last letter of your board model before [installing over USB](docs/development.md#install-over-usb). Both versions have the same flight data, offline maps and phone dashboard.
+Both models show the same flight data, offline maps and phone dashboard. The USB port cannot tell you which touchscreen you have.
 
-| Board | Maker Workshop profile | How to use the screen |
+| Board | Touchscreen | How to use the screen |
 | --- | --- | --- |
-| **JC4827W543C** · capacitive | `jc4827w543c` (default) | Tap, drag or swipe. You can also pinch to zoom. |
-| **JC4827W543R** · resistive | `jc4827w543r` | Press with a finger or blunt stylus. Tap the range in the top right of **Full** to zoom. |
+| **JC4827W543C** | Capacitive (GT911) | Tap, drag or swipe. You can also pinch to zoom. |
+| **JC4827W543R** | Resistive (XPT2046) | Press with a finger or blunt stylus. Tap the range in the top right of **Full** to zoom. |
 
 **Testing the R model?** Physical testing is still needed. If a tap lands in the wrong place, hold the screen while powering on or resetting. Release when **Touch calibration** appears. Press and release each of the four corner targets, then the center. [Calibration and tester checklist](docs/resistive.md)
-
-**Upgrading?** The extra maps use the flash space previously reserved for wireless updates. Use a USB cable.
 
 ## Connect for the first time
 
@@ -414,4 +424,4 @@ Flight coverage varies. Opening **Explore → Airport** sends the airport code t
 
 Matches can be missing or outdated. Arrivals, departures and wind estimates are for spotting only. This is a hobby display for personal, noncommercial use under the [adsb.fi terms](https://github.com/adsbfi/opendata#terms). Do not use it for navigation or collision avoidance.
 
-[Installation and developer guide](docs/development.md) · [Aircraft and route data](docs/info.md) · [Map credits](docs/map.md) · [Font license](FONT-LICENSE.txt)
+[Manual USB installation](docs/INSTALL.md) · [Developer guide](docs/development.md) · [Aircraft and route data](docs/info.md) · [Map credits](docs/map.md) · [Font license](FONT-LICENSE.txt)
