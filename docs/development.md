@@ -21,7 +21,20 @@ arduino-cli compile --profile jc4827w543c --build-path build/build_jc4827w543c .
 arduino-cli compile --profile jc4827w543r --build-property compiler.cpp.extra_flags=-DFLIGHT_RESISTIVE=1 --build-path build/build_jc4827w543r .
 ```
 
-Versions 1.3 and later use USB for installation and recovery. The [partition table](../partitions.csv) combines the former app slots into one 3.75 MiB factory app. It keeps the v1.2 preferences, spotting log and crash dump offsets. Back up the board before changing the layout. Select **Custom** and use the normal sketch upload with the generated partition table. Flashing a padded merged image across the whole chip can erase saved data. Automatic rollback is unavailable. Keep a working USB build for recovery. [Phone setup](web.md) still handles Wi-Fi and display settings.
+Versions 1.3 and later use USB for installation and recovery. The [partition table](../partitions.csv) uses one 3.75 MiB application at `0x10000`. The release layout follows Arduino-ESP32’s single-slot `no_ota.csv` convention. The `otadata` entry describes the two sectors at `0xe000` already written by `boot_app0.bin`. There is no second application slot or wireless update service. It keeps the v1.2 preferences, spotting log and crash dump offsets. Back up the board before changing the layout. Select **Custom** and use the normal sketch upload with the generated partition table. Flashing a padded merged image across the whole chip can erase saved data. Automatic rollback is unavailable. Keep a working USB build for recovery. [Phone setup](web.md) still handles Wi-Fi and display settings.
+
+## Release builds
+
+For distribution, select **jc4827w543c_release** for the capacitive board or **jc4827w543r_release** for the resistive board in Arduino Maker Workshop. Both remove local build paths and set `FLIGHT_TOUCH_TESTS=0` to exclude the serial test listener. The R profile also sets `FLIGHT_RESISTIVE=1`. The two development profiles above retain the test commands.
+
+Build each profile independently and check its actual output.
+
+```sh
+python tools/check_flash.py build/build_jc4827w543c_release
+python tools/check_flash.py build/build_jc4827w543r_release
+```
+
+The [USB installation guide](INSTALL.md) describes the four matching files. Install the complete set for the board when upgrading from an earlier factory layout. Never mix binaries from different builds.
 
 ## Hardware profile
 

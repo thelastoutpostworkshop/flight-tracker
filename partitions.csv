@@ -1,7 +1,8 @@
-# JC4827W543C, 4 MiB. USB updates only. Keep the v1.2 NVS and journal offsets.
-# Arduino writes boot_app0.bin at 0xe000. Leave those two sectors unused.
+# JC4827W543C/R, 4 MiB. USB updates only. Keep the v1.2 NVS and journal offsets.
+# Arduino writes the boot selector at 0xe000. Only one application slot.
 # Name,   Type, SubType, Offset,   Size,     Flags
 nvs,      data, nvs,     0x9000,   0x5000,
-factory,  app,  factory, 0x10000,  0x3c0000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x3c0000,
 spiffs,   data, spiffs,  0x3d0000, 0x20000,
 coredump, data, coredump,0x3f0000, 0x10000,
