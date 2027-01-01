@@ -29,6 +29,12 @@ def build(include):
                                           text=True).strip()
     if not compiler:
         raise SystemExit("Install g++ or clang++ with C++17 support.")
+    # Keep the simulated board headers out of the regular desktop build.
+    boot = target.replace("desktop", "resistive-boot")
+    subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
+                    "-DFLIGHT_RESISTIVE=1", "-Itests/xpt", "tests/xpt/boot.cpp", "-o", boot],
+                   cwd=ROOT, check=True)
+    subprocess.run([*prefix, boot], cwd=ROOT, check=True)
     subprocess.run([*prefix, compiler, "-std=c++17", "-Wall", "-Wextra", "-O2",
                     "-I", str(include), "-I.", "GeoClock.cpp", "TimeZone.cpp", "tests/geo_clock.cpp", "tests/clock.cpp", "Airfield.cpp", "Movements.cpp", "Replay.cpp", "Weather.cpp", "Album.cpp", "History.cpp",
                     "tests/airfield.cpp", "tests/movements.cpp", "tests/replay.cpp", "tests/explore.cpp",
