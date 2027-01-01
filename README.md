@@ -1,5 +1,7 @@
 # Flight Tracker
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/thelastoutpostworkshop) [![Donate via PayPal](https://img.shields.io/badge/Donate_via_PayPal-003087?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=GF3QFYJ2BX9SA)
+
 See which aircraft just flew over your neighborhood. Flight Tracker shows nearby traffic on the **JC4827W543C and JC4827W543R touchscreens**, with a live view you can also open on your phone. It uses Wi-Fi and public flight reports from [adsb.fi](https://adsb.fi/). You don't need an API key, a subscription or a separate receiver.
 
 **[Install Flight Tracker in your browser](https://thelastoutpostworkshop.github.io/firmware/)** · [Installation steps](#install-over-usb) · [Wi-Fi setup](#connect-for-the-first-time)
