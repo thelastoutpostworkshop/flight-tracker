@@ -1,0 +1,111 @@
+{
+  "id": "flight-tracker",
+  "name": "Flight Tracker",
+  "category": "Aviation",
+  "summary": "See what’s flying overhead, follow aircraft and replay recent passes on a 4.3-inch touchscreen.",
+  "description": "Track flights near an airport or your home with live reports from adsb.fi. Explore the map, open a flight card or share the radar with your phone on the same Wi-Fi network. Try the built-in Demo without Wi-Fi. For personal, noncommercial spotting only.",
+  "repository": "thelastoutpostworkshop/flight-tracker",
+  "youtubeUrl": null,
+  "preferredVariantId": "jc4827w543c",
+  "boardChoicesConfirmedFor": [
+    "jc4827w543c",
+    "jc4827w543r"
+  ],
+  "upgradeNotes": "Check the C or R suffix before installing. Use all four USB files for the selected model and back up settings before upgrading. The single app slot keeps the previous Flight Tracker settings and journal offsets. The R touchscreen still needs physical verification.",
+  "board": {
+    "id": "jc4827w543",
+    "name": "Guition JC4827W543",
+    "chip": "ESP32-S3",
+    "flashBytes": 4194304,
+    "psram": "OPI",
+    "psramBytes": 8388608,
+    "display": "NV3041A · 480 × 272 · 4.3-inch IPS",
+    "fqbn": "esp32:esp32:esp32s3",
+    "options": {
+      "UploadSpeed": "921600",
+      "USBMode": "hwcdc",
+      "CDCOnBoot": "cdc",
+      "MSCOnBoot": "default",
+      "DFUOnBoot": "default",
+      "UploadMode": "default",
+      "CPUFreq": "240",
+      "FlashMode": "qio",
+      "FlashSize": "4M",
+      "PartitionScheme": "custom",
+      "DebugLevel": "none",
+      "PSRAM": "opi",
+      "LoopCore": "1",
+      "EventsCore": "1",
+      "EraseFlash": "none",
+      "JTAGAdapter": "default",
+      "ZigbeeMode": "default"
+    },
+    "offsets": {
+      "bootloader": 0,
+      "partitions": 32768,
+      "boot_app0": 57344,
+      "app": 65536
+    },
+    "appBytes": 3932160,
+    "nvs": {
+      "offset": 36864,
+      "size": 20480
+    }
+  },
+  "variants": [
+    {
+      "id": "jc4827w543c",
+      "label": "JC4827W543C — Capacitive touch",
+      "identifyBy": "Check the board or order for the C suffix and GT911 capacitive touch.",
+      "buyLinks": {
+        "aliexpress": "https://s.click.aliexpress.com/e/_oEHbBud"
+      },
+      "board": {
+        "model": "JC4827W543C",
+        "touchType": "Capacitive",
+        "touch": "GT911"
+      },
+      "profile": "jc4827w543c_release",
+      "buildProperty": "compiler.cpp.extra_flags=-DFLIGHT_TOUCH_TESTS=0",
+      "forbiddenMarkers": [
+        "{\"amw\":1,\"type\":\"ready\"",
+        "Expected touch, zoom, cards",
+        "XPT2046=READY"
+      ]
+    },
+    {
+      "id": "jc4827w543r",
+      "label": "JC4827W543R — Resistive touch",
+      "identifyBy": "Check the board or order for the R suffix and XPT2046 resistive touch. Physical testing is pending.",
+      "buyLinks": {
+        "aliexpress": "https://s.click.aliexpress.com/e/_oEHbBud"
+      },
+      "board": {
+        "model": "JC4827W543R",
+        "touchType": "Resistive",
+        "touch": "XPT2046"
+      },
+      "profile": "jc4827w543r_release",
+      "buildProperty": "compiler.cpp.extra_flags=-DFLIGHT_RESISTIVE=1 -DFLIGHT_TOUCH_TESTS=0",
+      "forbiddenMarkers": [
+        "{\"amw\":1,\"type\":\"ready\"",
+        "Expected touch, zoom, cards",
+        "GT911=OK"
+      ]
+    }
+  ],
+  "versionFile": "Version.h",
+  "versionDefine": "FLIGHT_TRACKER_VERSION",
+  "marker": "{version}",
+  "appFile": "flight-tracker.bin",
+  "screenshot": "docs/map-full.png",
+  "notes": "- Search 9,264 airports worldwide and explore 200 offline map regions. Switch between a saved Home location, recent airports and favorites.\n- Tap an aircraft or its label for flight details. Replay the last hour of passes and collect sightings.\n- Check airport weather, runways and local time. The clock follows the tracked location, Home or a fixed UTC offset.\n- Open the local phone dashboard from the tracker’s QR code. Use a trusted network because the active page has no access code.\n- Choose the exact touchscreen model before installing. On the R model, tap the range to zoom and hold the screen through reset to calibrate. Physical verification of the R model is pending.\n- Live reports may be delayed or incomplete. Never use Flight Tracker for navigation or collision avoidance.",
+  "include": [
+    "docs/INSTALL.md",
+    "FONT-LICENSE.txt",
+    "docs/TOUCH-LICENSES.md",
+    "docs/THIRD-PARTY.txt",
+    "docs/LGPL-2.1.txt"
+  ],
+  "notesVersion": "1.5.0"
+}
