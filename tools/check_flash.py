@@ -1,4 +1,4 @@
-"""Check the actual Arduino USB build against the JC4827W543C flash layout."""
+"""Check the actual Arduino USB build against the shared JC4827W543C/R flash layout."""
 import argparse
 from pathlib import Path
 import struct

@@ -1,13 +1,25 @@
 # Installing and testing Flight Tracker
 
-For first-time network setup and touchscreen controls, start with the [user guide](../README.md). This project targets the **JC4827W543C** capacitive touchscreen. The resistive R model uses a different input controller.
+For first-time network setup and touchscreen controls, start with the [user guide](../README.md). Match the last letter of your board model to the correct touch driver. The USB port alone cannot identify the panel.
 
 ## Install over USB
 
 1. Connect the board with a data-capable USB cable. Open the folder containing `flight-tracker.ino` in VS Code with Arduino Maker Workshop.
-2. Select the **jc4827w543c** profile in [sketch.yaml](../sketch.yaml). Its dependencies are Arduino-ESP32 3.3.12, GFX Library for Arduino 1.7.0, TAMC_GT911 1.0.2 and ArduinoJson 7.4.3.
-3. Compile the sketch. Run `python tools/check_flash.py` to check the generated partition table and application size. Select the USB port for your ESP32-S3 and upload. This replaces the running firmware. Keep full flash erase disabled to preserve saved network settings.
-4. Watch the touchscreen or capture the startup log at 115200 baud. A normal start reports the firmware version, build ID, PSRAM, touch controller and self-test. A board with no Wi-Fi credentials enters demo mode.
+2. Choose the matching profile in [sketch.yaml](../sketch.yaml). Both use Arduino-ESP32 3.3.12, GFX Library for Arduino 1.7.0 and ArduinoJson 7.4.3.
+3. Compile and run the matching flash check below from the sketch folder. Select your ESP32-S3's USB port and upload. This replaces the running firmware. Keep full flash erase disabled to preserve saved network settings on the same layout.
+4. Check the screen and the startup messages at 115200 baud. A board without saved Wi-Fi enters demo mode. For the R model, follow the [resistive calibration and tester guide](resistive.md).
+
+| Board | Profile | Touch library | Check the application and partition table |
+| --- | --- | --- | --- |
+| JC4827W543C (default) | `jc4827w543c` | TAMC_GT911 1.0.2 | `python tools/check_flash.py` |
+| JC4827W543R | `jc4827w543r` | XPT2046_Touchscreen 1.4.0 | `python tools/check_flash.py build/build_jc4827w543r` |
+
+Maker Workshop sets `FLIGHT_RESISTIVE=1` for all C++ files in the R profile. When building directly with Arduino CLI, pass this property explicitly. The following commands build without uploading.
+
+```sh
+arduino-cli compile --profile jc4827w543c --build-path build/build_jc4827w543c .
+arduino-cli compile --profile jc4827w543r --build-property compiler.cpp.extra_flags=-DFLIGHT_RESISTIVE=1 --build-path build/build_jc4827w543r .
+```
 
 Versions 1.3 and later use USB for installation and recovery. The [partition table](../partitions.csv) combines the former app slots into one 3.75 MiB factory app. It keeps the v1.2 preferences, spotting log and crash dump offsets. Back up the board before changing the layout. Select **Custom** and use the normal sketch upload with the generated partition table. Flashing a padded merged image across the whole chip can erase saved data. Automatic rollback is unavailable. Keep a working USB build for recovery. [Phone setup](web.md) still handles Wi-Fi and display settings.
 
@@ -18,8 +30,13 @@ Versions 1.3 and later use USB for installation and recovery. The [partition tab
 | ESP32-S3 | 4 MB flash, QIO, 8 MB OPI PSRAM, native USB CDC |
 | Flash layout | `custom`, one 3,932,160-byte app, 128 KiB for the [spotting log](journal.md) |
 | NV3041A | 480 × 272 IPS, 32 MHz QSPI, CS 45, clock 47, data 21/48/40/39, backlight 1 |
-| GT911 | Capacitive touch, SDA 8, SCL 4, interrupt 3, reset 38 |
+| GT911 (C) | Capacitive touch, SDA 8, SCL 4, interrupt 3, reset 38 |
+| XPT2046 (R) | Resistive touch, HSPI clock 12, MISO 13, MOSI 11, CS 38. Poll without IRQ. Keep microSD CS 10 high |
 | Optional speaker | P7, I2S bit clock 42, word select 2, data 41 |
+
+The R driver uses rotation 1 and the [BuoyWatch and Traffic Jam touch implementation](TOUCH-LICENSES.md). It filters pressure and position, confirms contact on two consecutive samples and bridges one lost sample. It passes a single point or a release to the shared gesture handler. Holding through reset for 700 ms starts calibration before the intro and Wi-Fi. The four corners determine axis order, direction and span. A separate center check must pass before saving to `flight-touch` / `xpt-cal1` in NVS.
+
+For the C model, `GT911=OK` confirms the controller ID. The R controller has no equivalent ID. `XPT2046=READY` means the driver initialized. `XPT2046=TOUCHED` means it also received a filtered contact during normal operation. The serial tests report `xpt2046_ready` and `touch_seen` separately. A simulated gesture cannot set the hardware contact flag.
 
 The startup line `[journal]` reports which storage mode the board could use and how many rows were restored. If the data partition isn't blank or recognized as a tracker log, the firmware leaves it alone. It uses a smaller preferences record when there is room. [Storage limits and counting](journal.md)
 
@@ -69,6 +86,8 @@ python tools/check_flash.py
 
 The first command is offline. It checks airport search and switching, feed parsing, geometry, filters, the time change, map coverage, log recovery, dashboard validation, network recovery and the same touch sequence that runs on the board. It simulates 72 hours of radio and feed state changes, including a timer wrap, and exercises 100,000 randomized contacts across 2,000 changing scans. The second command resolves the airport from the embedded directory and adds one live query for Québec City. Substitute any included IATA or ICAO code. Using `--live` alone selects YUL. The third command verifies the actual ESP32-S3 application, partition table and offsets in the merged image without writing to the device. Run it after compiling in Maker Workshop. The generic Custom profile can report a larger limit than the installed flash.
 
+The offline suite also runs the R startup code against simulated SPI, display and preference storage in [tests/xpt](../tests/xpt/boot.cpp). It checks startup with and without a held press, calibration after a restart, a missed center, timeouts, bus failure and unavailable or corrupt storage. The [gesture tests](../tests/resistive.cpp) feed raw positions and pressure through the shared touch handler. Use the [tester checklist](resistive.md) for physical alignment and pressure sensitivity.
+
 The simulator renders the real RGB565 interface to 480 × 272 PNGs in `out/`. It compares the raw pixel hashes of deterministic screens against [the checked-in baselines](../tests/screens.json). Live network responses are excluded. If a layout change is intentional, inspect the PNGs first, then use `python tools/test.py --update-screens` and review the diff. Fonts are embedded. To rebuild them, run `python tools/fonts.py PATH_TO_DEJAVU_TTF_DIRECTORY` with DejaVu Sans and DejaVu Sans Bold.
 
 To test the QR screens independently, install the optional `opencv-python` package and run `python tools/check_qr.py` after `python tools/test.py`. The decoder reads the 480 × 272 previews and checks the access point credentials, plain local and numeric URLs, photo link and both Maker Tools codes. The dashboard uses QR version 3-L with a four-module border and a maximum of 53 bytes.
@@ -101,7 +120,7 @@ Enable firmware tests in Maker Workshop's AI integration. Close Wi-Fi setup. Dis
 | `airport` | `{"code":"IPC","map":false}` | Checks the same flow in a compass-only area. Omit `map` to report coverage without asserting it |
 | `clock` | `{}` | Requires a confirmed sync. Reports confirmation count, last and next UTC timestamps, validity, connection and expected interval in seconds |
 | `clock` | `{"live":true}` | Requests **Sync now** and waits up to 30 seconds for a new SNTP confirmation. Wait for the first sync before running this check. The touchscreen cooldown applies |
-| `health` | `{}` | Reads the actual controller and startup check results, clock, feed state, visible count, uptime, heap and PSRAM |
+| `health` | `{}` | Reads controller initialization and startup check results, clock, feed state, visible count, uptime, heap and PSRAM |
 | `health` | `{"live":true}` | Requires synchronized time and a healthy feed less than 30 seconds old. Tests the dashboard payload and detail serialization for every visible plane. An empty successful scan is valid |
 
 Example input for the suite's `tests` field
@@ -124,9 +143,9 @@ Example input for the suite's `tests` field
 
 Maker Workshop sends each command as one newline-terminated AMW v1 JSON request with a unique ID. A response with the same ID reports `passed` or `failed`. For a failed gesture, `first` gives the first failed check. An unknown airport or a map expectation that disagrees with the device fails the airport test. `health` reads the current tracker independently of the simulated airport. Opening a serial port may restart the board, so allow time for Wi-Fi and the first flight report before requiring a live feed.
 
-The board decodes synthetic GT911 reports into an isolated view, journal and PSRAM framebuffer. It checks the four airport tabs, country jumps, stars, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The test checks the physical controller was detected. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport`, `test-air-lists` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `3C6444` to Planespotters.net with Airport-Data as a fallback. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
+The board decodes synthetic touch reports into an isolated view, journal and PSRAM framebuffer. It checks the four airport tabs, country jumps, stars, keyboard search, touch targets, held fingers, releases, pinch, drag, wake, both languages, the settings ranges and live sharing actions. The desktop suite also feeds simulated raw readings through the resistive filter, calibration and gesture handler. The serial zoom test injects two contacts into the shared gesture code even on an R build. The touch tests leave preferences, Wi-Fi, alerts and speaker output alone. Only the separate `station` test writes temporary keys (`test-airport`, `test-air-lists` and `test-options`). It refuses to overwrite existing keys. The online `media` test sends only the fixed examples `ACA418` to ADSBDB and `3C6444` to Planespotters.net with Airport-Data as a fallback. A change in third-party coverage can cause this test to fail. For a build without the test listener, set `FLIGHT_TOUCH_TESTS=0`.
 
-A physical acceptance check should include finger alignment in the corners, simultaneous touches, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for all three sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
+A physical acceptance check should include finger alignment in the corners, simultaneous touches on the C model, single-contact range changes on the R model, display color, optional speaker output and a real phone session. Tap the intro to skip it. Open **More → About → Volume** to change the level or replay the animation. Host tests check mute and ten increasing levels for all three sounds and render five frames of the three-second sequence. Rebuild the portrait with `node tools/portrait.mjs PATH_TO_PORTRAIT_WEBP` and FFmpeg, using the Workshop [About page](https://thelastoutpostworkshop.github.io/about/) portrait.
 
 The 33-byte `options-v5` record stores the mode in the former Eastern flag at byte 21. The fixed offset uses the floor hour at byte 13 and the additional minutes at byte 32. UTC−03:30 is stored as −4 and 30. The loader accepts `options-v1` through `options-v4`. The old automatic Eastern setting becomes Auto, and manual hours stay fixed. The earliest record has no automatic flag, so its default −5 becomes Auto. The next save writes the new format. The station test uses temporary keys.
 
@@ -145,6 +164,14 @@ The board uses the existing HTTPS worker for weather, behind traffic requests. I
 ### Observe a long run
 
 Leave the tracker powered and connected. Start a serial monitor before timing the run and leave the connection open. Every five seconds the tracker reports uptime, free heap, minimum free heap, available PSRAM, frame count, feed status and journal availability. After the first hour, `[health]` reports completed hours, full hours without any successful feed, fetch totals and the change in hourly peak free heap relative to hour one. A falling peak warrants investigation. These measurements restart on reboot. To verify a physical 72-hour run, look for uninterrupted uptime and 72 completed hours. An accelerated desktop simulation only tests the scheduling and recovery logic.
+
+## Resistive touchscreen development build
+
+Both Maker Workshop profiles compiled with the bundled Arduino CLI. The JC4827W543R application used 3,644,400 bytes and the JC4827W543C application used 3,634,960 bytes in the standard local builds. Both passed the 4 MB flash layout check with the settings and journal offsets unchanged.
+
+The startup simulation passed with AddressSanitizer and UndefinedBehaviorSanitizer. The desktop tests covered all eight axis arrangements, pressure filtering, wake, taps, drags, swipes and single-touch range changes. The full suite passed 1,300 touch checks, 105 screen comparisons and 13 QR checks.
+
+**Physical verification is pending.** Neither build was uploaded for this check. The USB results below are from earlier capacitive builds.
 
 ## Worldwide atlas development build
 

@@ -1,6 +1,6 @@
 # Flight Tracker
 
-See which aircraft just flew over your neighborhood. Flight Tracker shows nearby traffic on the **JC4827W543C touchscreen**, with a live view you can also open on your phone. It uses Wi-Fi and public flight reports from [adsb.fi](https://adsb.fi/). You don't need an API key, a subscription or a separate receiver.
+See which aircraft just flew over your neighborhood. Flight Tracker shows nearby traffic on the **JC4827W543C and JC4827W543R touchscreens**, with a live view you can also open on your phone. It uses Wi-Fi and public flight reports from [adsb.fi](https://adsb.fi/). You don't need an API key, a subscription or a separate receiver.
 
 ![Full-screen map of Montréal with sample aircraft](docs/map-full.png)
 
@@ -38,7 +38,18 @@ On **Radar**, tap **Details** or tap the selected plane again. Swipe left or rig
 
 A dash means the reading is unavailable. The route line connects the airports directly. Arrival time assumes the aircraft keeps its current ground speed and flies directly to the destination. The tracker shows UTC and the phone shows local time. [How to read flight details](docs/info.md)
 
-**Upgrading?** Use [USB installation](docs/development.md#install-over-usb). The extra maps use the flash space previously reserved for wireless updates.
+## Choose your touchscreen
+
+Check the last letter of your board model before [installing over USB](docs/development.md#install-over-usb). Both versions have the same flight data, offline maps and phone dashboard.
+
+| Board | Maker Workshop profile | How to use the screen |
+| --- | --- | --- |
+| **JC4827W543C** · capacitive | `jc4827w543c` (default) | Tap, drag or swipe. You can also pinch to zoom. |
+| **JC4827W543R** · resistive | `jc4827w543r` | Press with a finger or blunt stylus. Tap the range in the top right of **Full** to zoom. |
+
+**Testing the R model?** Physical testing is still needed. If a tap lands in the wrong place, hold the screen while powering on or resetting. Release when **Touch calibration** appears. Press and release each of the four corner targets, then the center. [Calibration and tester checklist](docs/resistive.md)
+
+**Upgrading?** The extra maps use the flash space previously reserved for wireless updates. Use a USB cable.
 
 ## Connect for the first time
 
@@ -273,8 +284,8 @@ The offline directory includes 10,421 runway pairs at 7,751 airports and local c
 
 - Tap a **plane or its label** to select it. Tap the selected plane, callsign or altitude again to open its flight details.
 - Tap **Map** to show the [offline map](#offline-maps) around your airport. The small target is your tracking point. Tap **Radar** to switch back to the compass.
-- Tap **Full** to enlarge the map. Put two fingers around the area you want to see. Spread them to zoom in or pinch them together to zoom out. The point between your fingers stays in place until you reach a map edge. Drag with one finger to pan.
-- Pinching lets you stop anywhere between 10 and 50 nautical miles. Tap the range button to cycle through **10, 25 and 50 NM**. After a restart the tracker uses the closest preset on the zoom scale.
+- Tap **Full** to enlarge the map. Drag with one finger to pan. On either model, tap the range button to cycle through **10, 25 and 50 NM**.
+- On the **C** model, spread two fingers to zoom in or pinch them together to zoom out. You can stop anywhere between 10 and 50 NM. The point between your fingers stays in place until you reach a map edge. After a restart the tracker uses the closest preset.
 - Select a plane and tap **Follow** to keep it centered. Tap **Center** to return to the current tracking point. Tap **Fit off** to adjust the range automatically. Tap **Auto off** to cycle through aircraft every 10, 20 or 30 seconds. Cycling pauses while following a plane.
 - Teal aircraft are below 10,000 ft, blue aircraft are between 10,000 and 25,000 ft, and violet aircraft are higher. Gray means altitude is unknown. Zoom in to see a gold dotted line projecting one minute of travel when estimated motion is enabled and the selected aircraft has recent speed and heading data.
 - **LIVE** shows how long ago the last update arrived. **EST** means the tracker can move aircraft between reports. Estimates stop after 20 seconds. If the feed stops updating, old traffic disappears after 90 seconds.
