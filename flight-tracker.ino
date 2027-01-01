@@ -1,4 +1,4 @@
-// Flight Tracker for the JC4827W543C (ESP32-S3, NV3041A, GT911).
+// Flight Tracker for the JC4827W543C (GT911) and JC4827W543R (XPT2046).
 #include "Tracker.h"
 #include <Arduino.h>
 

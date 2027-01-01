@@ -35,7 +35,7 @@ def build(include):
                     "Airports.cpp", "tests/airports.cpp", "tests/serial.cpp", "tests/station.cpp", "Traffic.cpp", "Feed.cpp", "Screen.cpp",
                     "tests/connection.cpp", "Journal.cpp", "tests/journal.cpp", "Map.cpp", "Book.cpp", "Insights.cpp", "Routes.cpp", "AircraftInfo.cpp", "TouchTest.cpp", "ZoomTest.cpp",
                     "Photos.cpp", "PhotoDecoder.cpp", "tests/photos.cpp", "CardTest.cpp", "Details.cpp", "Qr.cpp",
-                    "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp",
+                    "tests/test_feed.cpp", "tests/desktop.cpp", "tests/map.cpp", "tests/resistive.cpp",
                     "tests/web.cpp", "tests/info.cpp", "tests/stress.cpp", "IntroSound.cpp", "tests/intro_sound.cpp", "-lz", "-o", target],
                    cwd=ROOT, check=True)
     return [*prefix, target]

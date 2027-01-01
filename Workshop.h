@@ -6,6 +6,10 @@
 #endif
 
 #if FLIGHT_TOUCH_TESTS
+#include "Tracker.h"
+#if FLIGHT_RESISTIVE
+#include "ResistiveTouch.h"
+#endif
 #include "TouchTest.h"
 #include "TestCommand.h"
 #include "Airports.h"
@@ -24,6 +28,16 @@
 #include <new>
 
 namespace tracker::workshop {
+inline void touchMetrics(JsonObject metrics,bool ready) {
+#if FLIGHT_RESISTIVE
+  // The XPT2046 exposes no controller ID. Synthetic reports do not count.
+  metrics["xpt2046_ready"]=ready;
+  metrics["touch_seen"]=Resistive::touchSeen();
+#else
+  metrics["gt911"]=ready;
+#endif
+}
+
 // The optional online test runs on the existing worker. It never takes a
 // callsign, address or URL from USB, and never publishes the test aircraft.
 inline char weatherId[37]{};
@@ -286,7 +300,7 @@ inline void request(const char* line,bool sensor,bool selfCheck,View& current) {
     m["volume_pct"]=current.options.volume*10;
     m["intro_sound"]=current.options.introSound;
     m["confirm_sound"]=current.options.confirmSound;
-    m["gt911"]=sensor;
+    touchMetrics(m,sensor);
     m["self"]=selfCheck;
     m["live"]=live;
     m["clock"]=current.clockReady;
@@ -350,7 +364,7 @@ inline void request(const char* line,bool sensor,bool selfCheck,View& current) {
       m["taps"]=t->taps;
       m["renders"]=t->renders;
       m["elapsed_ms"]=millis()-start;
-      m["gt911"]=sensor;
+      touchMetrics(m,sensor);
       passed=sensor && !t->failures;
       t->~TouchTest();
     } else response["message"]="Need PSRAM";

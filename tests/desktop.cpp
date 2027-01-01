@@ -16,6 +16,7 @@
 using namespace tracker;
 void testFeed();
 void testClock();
+void testResistive();
 void testGeoClock();
 void testAirfield();
 void testMovements();
@@ -403,6 +404,7 @@ int main(int argc, char** argv) {
   testAirfield();
   testGeoClock();
   testClock();
+  testResistive();
   testMovements();
   testReplay();
   testExplore();

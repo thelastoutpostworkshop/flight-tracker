@@ -23,9 +23,13 @@
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
-#include <TAMC_GT911.h>
 #include <WiFi.h>
+#if FLIGHT_RESISTIVE
+#include "ResistiveTouch.h"
+#else
+#include <TAMC_GT911.h>
 #include <Wire.h>
+#endif
 #include <esp_app_desc.h>
 #include <time.h>
 #include <atomic>
@@ -36,7 +40,9 @@ namespace {
 constexpr int backlight = 1;
 Arduino_ESP32QSPI bus(45, 47, 21, 48, 40, 39); // CS, clock, D0..D3
 Arduino_NV3041A lcd(&bus, GFX_NOT_DEFINED, 0, true);
+#if !FLIGHT_RESISTIVE
 TAMC_GT911 panel(8, 4, 3, 38, width, height);  // SDA, SCL, INT, reset
+#endif
 uint16_t* pixels;
 Settings settings;
 View ui;
@@ -218,6 +224,23 @@ void publish() {
   needsDraw = true;
 }
 
+#if FLIGHT_RESISTIVE
+const char* touchStatus() {
+  if (!panelReady) return "XPT2046=FAIL";
+  return Resistive::touchSeen() ? "XPT2046=TOUCHED" : "XPT2046=READY";
+}
+
+Action pollTouch() {
+  if (!panelReady) return Action::None;
+  uint8_t data[6];
+  Resistive::read(data);
+  return touch.report(data,ui,sizeof data);
+}
+#else
+const char* touchStatus() {
+  return panelReady ? "GT911=OK" : "GT911=FAIL";
+}
+
 bool readGT(uint16_t address, uint8_t* data, size_t count) {
   Wire.beginTransmission(GT911_ADDR1);
   Wire.write(highByte(address));
@@ -252,6 +275,7 @@ Action pollTouch() {
   if (Wire.endTransmission()) return Action::None;
   return touch.report(data,ui,sizeof data);
 }
+#endif
 
 // Exercise the device's parser, touch path and actual framebuffer at boot.
 // The synthetic reports never enter a live snapshot or change preferences.
@@ -539,8 +563,8 @@ void applyDashboard() {
 
 void diagnostics() {
   health.sample(millis(),ESP.getFreeHeap());
-  Serial.printf("[tracker] v%s build=%s GT911=%s self=%s frames=%lu taps=%lu mode=%s visible=%d heap=%lu min=%lu psram=%lu journal=%s uptime=%lu\n",
-                version,build,panelReady?"OK":"FAIL",checksPassed?"PASS":"FAIL",
+  Serial.printf("[tracker] v%s build=%s %s self=%s frames=%lu taps=%lu mode=%s visible=%d heap=%lu min=%lu psram=%lu journal=%s uptime=%lu\n",
+                version,build,touchStatus(),checksPassed?"PASS":"FAIL",
                 (unsigned long)frames,(unsigned long)taps,
                 ui.page==Page::Setup?"setup":ui.demo?"demo":ui.status?ui.status:"live",
                 ui.count(),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getMinFreeHeap(),
@@ -594,15 +618,19 @@ void begin() {
     return;
   }
   cacheMap(static_cast<uint16_t*>(ps_malloc(width*height*sizeof(uint16_t))));
+  loadOptions(ui.options);
+#if FLIGHT_RESISTIVE
+  panelReady = Resistive::begin(lcd,backlight,ui.options.french);
+#else
   panelReady = beginGT();
+#endif
   checksPassed = selfCheck();
   spare->count = 0;
-  Serial.printf("[boot] Flight Tracker %s build=%s NV3041A=480x272 GT911=%s PSRAM=%lu\n",
-                version,build,panelReady?"OK":"FAIL",(unsigned long)ESP.getPsramSize());
+  Serial.printf("[boot] Flight Tracker %s build=%s NV3041A=480x272 %s PSRAM=%lu\n",
+                version,build,touchStatus(),(unsigned long)ESP.getPsramSize());
   Serial.printf("[check] parser + touch reports + framebuffer %s\n",checksPassed?"PASS":"FAIL");
   Serial.printf("[boot] %d offline map regions, USB updates\n",mapRegionCount());
   configured = loadSettings(settings);
-  loadOptions(ui.options);
   loadAirportLists(ui.airportLists);
   appliedRetention=ui.options.retention;
   loadBook();
